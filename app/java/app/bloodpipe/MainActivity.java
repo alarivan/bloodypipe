@@ -31,11 +31,12 @@ import org.json.JSONObject;
  */
 public final class MainActivity extends Activity implements Brain.Screen, VideoPage.Host {
     private final Videos videos = new Videos();
+    private final Words words = new Words();
     private float dp;
     private View root, clear;
     private Water water;
     private Surface surface;
-    private ListView results;
+    private ListView results, wordList;
     private EditText field;
     private VideoPage page;
     private TextView message;
@@ -45,8 +46,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     /** How long the list was when more was asked for: once for each length. */
     private int askedAt;
     private int top, bottom;
+    private boolean hadKeyboard;
     /** Where the search stands: 0 in the middle of the water, 1 at the bottom. */
-    private float down;
+    private float down, sinksTo;
     private ValueAnimator sinking;
 
     @Override protected void onCreate(Bundle saved) {
@@ -54,10 +56,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(R.layout.main);
         dp = getResources().getDisplayMetrics().density;
+        Brain.it.start(getFilesDir());
         root = findViewById(R.id.root);
         water = findViewById(R.id.water);
         surface = findViewById(R.id.surface);
         results = findViewById(R.id.results);
+        wordList = findViewById(R.id.words);
         field = findViewById(R.id.field);
         clear = findViewById(R.id.clear);
         message = findViewById(R.id.message);
@@ -83,30 +87,43 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
                 Brain.it.tell("more");
             }
         });
+        wordList.setAdapter(words);
+        wordList.setOnItemClickListener((list, row, i, id) -> search(words.getItem(i)));
         // On the empty page all the water is the search field.
         water.setOnClickListener(v -> {
             if (query == null || query.isEmpty()) type();
         });
         water.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         message.setOnClickListener(v -> Brain.it.tell("retry"));
-        clear.setOnClickListener(v -> empty());
+        clear.setOnClickListener(v -> {
+            if (field.hasFocus()) field.setText("");
+            else search("");
+        });
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 place();
+                if (field.hasFocus()) Brain.it.tell("typing", s.toString());
             }
         });
+        field.setOnFocusChangeListener((v, typing) -> {
+            if (typing) Brain.it.tell("typing", field.getText().toString());
+            // Left without searching, it says again what is shown.
+            else field.setText(query);
+            arrange(true);
+        });
         field.setOnEditorActionListener((v, action, key) -> {
-            putKeyboardAway();
-            // Only spaces are no search.
-            if (field.getText().toString().trim().isEmpty()) field.setText("");
-            Brain.it.tell("search", field.getText().toString());
+            search(field.getText().toString().trim());
             return true;
         });
         ((View) root.getParent()).setOnApplyWindowInsetsListener((v, insets) -> {
             page.setEdge(insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()));
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            // The keyboard was put away: so is the typing.
+            boolean keyboard = insets.isVisible(WindowInsets.Type.ime());
+            if (hadKeyboard && !keyboard) root.post(this::putKeyboardAway);
+            hadKeyboard = keyboard;
             top = bars.top;
             bottom = bars.bottom;
             // The water runs under the camera's cutout; what is read or tapped does not.
@@ -182,11 +199,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         String now = frame.getString("query");
         state = frame.getString("state");
         int count = frame.getJSONArray("videos").length();
+        boolean started = true;
         if (!now.equals(query)) {
             if (!field.hasFocus() || now.isEmpty()) field.setText(now);
             // One too long to fit shows its start.
             if (!field.hasFocus()) field.setSelection(0);
-            sink(now.isEmpty() ? 0 : 1, query != null);
+            started = query != null;
             query = now;
         }
         // Every new search passes through an empty list, one for the same words too.
@@ -194,14 +212,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean fresh = videos.getCount() == 0;
         videos.set(frame.getJSONArray("videos"));
         if (fresh) results.setSelectionFromTop(0, 0);
-        // Invisible, not gone: a list never measured starts without its space at the top.
-        results.setVisibility(count > 0 ? View.VISIBLE : View.INVISIBLE);
-        clear.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
-        boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && !now.isEmpty() && state.equals("ready");
-        message.setText(failed ? R.string.failed : R.string.nothing);
-        message.setVisibility(failed || nothing ? View.VISIBLE : View.GONE);
-        message.setClickable(failed);
-        place();
+        words.set(frame.getJSONArray("words"), field.getText().toString());
+        // The best is the last.
+        wordList.setSelection(words.getCount() - 1);
+        arrange(started);
         boolean open = page.isOpen();
         page.show(frame.optJSONObject("playing"));
         if (open != page.isOpen()) opened();
@@ -242,7 +256,24 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (page.isOpen()) turned(now);
     }
 
+    /** Shows what belongs now: what to search for while typing, else what was found. */
+    private void arrange(boolean slowly) {
+        boolean typing = field.hasFocus(), searched = query != null && !query.isEmpty();
+        int count = videos.getCount();
+        boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && searched && state.equals("ready");
+        // Invisible, not gone: a list never measured starts without its space at the top.
+        results.setVisibility(!typing && count > 0 ? View.VISIBLE : View.INVISIBLE);
+        wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
+        message.setText(failed ? R.string.failed : R.string.nothing);
+        message.setVisibility(!typing && (failed || nothing) ? View.VISIBLE : View.GONE);
+        message.setClickable(failed);
+        sink(typing || searched ? 1 : 0, slowly);
+        place();
+    }
+
     private void sink(float to, boolean slowly) {
+        if (to == sinksTo) return;
+        sinksTo = to;
         if (sinking != null) sinking.cancel();
         sinking = ValueAnimator.ofFloat(down, to).setDuration(slowly ? 500 : 0);
         sinking.setInterpolator(new DecelerateInterpolator(2));
@@ -272,8 +303,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
+        clear.setVisibility(field.length() > 0 ? View.VISIBLE : View.GONE);
+        // The words end where the search begins, which grows with larger text.
+        int end = height - Math.round(foot - 30 * dp);
+        if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) wordList.setPadding(0, top, 0, end);
         surface.set(field, down, top);
-        water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0), middle + 32 * dp);
+        water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
     }
 
     private void type() {
@@ -287,15 +322,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(), 0);
     }
 
-    private void empty() {
+    /** Searches; for nothing, goes back to the empty page. */
+    private void search(String words) {
         putKeyboardAway();
-        Brain.it.tell("search");
+        field.setText(words);
+        Brain.it.tell("search", words);
     }
 
     @SuppressWarnings("deprecation") // The manifest keeps this one.
     @Override public void onBackPressed() {
         if (page.isOpen()) page.back();
+        else if (field.hasFocus()) putKeyboardAway();
         else if (query == null || query.isEmpty()) super.onBackPressed();
-        else empty();
+        else search("");
     }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
-    <!-- From back to front: the water, the results, the water's surface over their end, and the search on it. -->
+    <!-- From back to front: the water, the results, the water's surface over their end, and on it
+         what to search for and the search. -->
     <FrameLayout android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
         android:focusableInTouchMode="true" android:defaultFocusHighlightEnabled="false">
         <app.bloodpipe.Water android:id="@+id/water" android:layout_width="match_parent" android:layout_height="match_parent" />
@@ -8,6 +9,9 @@
             android:clipToPadding="false" android:divider="@null" android:listSelector="@drawable/pressed" android:drawSelectorOnTop="false"
             android:scrollbars="none" android:overScrollMode="never" android:visibility="invisible" />
         <app.bloodpipe.Surface android:id="@+id/surface" android:layout_width="match_parent" android:layout_height="match_parent" />
+        <ListView android:id="@+id/words" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fadingEdgeLength="32dp" android:requiresFadingEdge="vertical" android:divider="@null" android:listSelector="@drawable/pressed" android:drawSelectorOnTop="false"
+            android:scrollbars="none" android:overScrollMode="never" android:stackFromBottom="true" android:visibility="invisible" />
         <TextView android:id="@+id/message" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center" android:padding="24dp" android:gravity="center" android:textColor="@color/text"
             android:textSize="18sp" android:textFontWeight="300" android:lineSpacingMultiplier="1.2"

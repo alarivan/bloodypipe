@@ -1,7 +1,8 @@
 /// The app's state. The host sends one `Event` at a time and shows the `Frame` it gets back.
 namespace bloodpipe.core
 
-/// `t`: `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
+/// `t`: `start` (text: what was last to be saved), `typing` (text: the search field now), `forget` (text: a search made
+/// before), `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
 /// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
 /// (id, ok: a request came back, its body beside the event).
 @derive(std.Json)
@@ -12,7 +13,7 @@ pub struct Event {
     pub ok: bool = false
 }
 
-/// A request for the host to send.
+/// A request for the host to send: a POST when it has a body.
 @derive(std.Json)
 pub struct Ask {
     pub id: u64 = 0
@@ -25,14 +26,23 @@ pub struct Ask {
 @derive(std.Json)
 pub struct Frame {
     pub query: str = ""
+    /// What to search for, best first, while the field is typed in.
+    pub words: Vec<Word> = []
     pub videos: Vec<Video> = []
     /// `ready`, `loading` or `failed`.
     pub state: str = "ready"
     pub playing: Option<Playing> = .None
     pub ask: Option<Ask> = .None
+    /// To be kept on the phone and handed back at the next start; empty when nothing changed.
+    pub save: str = ""
 }
 
 pub struct App {
+    typed: str = ""
+    suggestions: Vec<str> = []
+    /// The searches made, newest first, and whether they are to be saved.
+    past: Vec<str> = []
+    save: bool = false
     query: str = ""
     videos: Vec<Video> = []
     next: str = ""
@@ -41,8 +51,9 @@ pub struct App {
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
     visitor: str = ""
     renewed: bool = false
-    /// The last request's id, and the ones the list, the video and its date wait for: other answers no longer matter.
+    /// The last request's id, and the ones each part waits for: other answers no longer matter.
     id: u64 = 0
+    suggesting: u64 = 0
     searching: u64 = 0
     opening: u64 = 0
     dating: u64 = 0
@@ -62,13 +73,32 @@ fn find(mut a: App) {
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     match e.t {
+        "start" => a.past = std.json.decode<Vec<str>>(e.text) catch { std.json.Bad { .. } => [] }
+        "typing" => {
+            a.typed = e.text.clone()
+            a.suggesting = 0
+            let t = e.text.trim()
+            // Those that still fit stay until the new ones come.
+            a.suggestions.retain({ s => !t.is_empty() && s.starts_with(t.lower()) })
+            if !t.is_empty() {
+                a.suggesting = new_id(mut a)
+                a.ask = .Some(ask_words(a.suggesting, t))
+            }
+        }
+        "forget" => {
+            a.past.retain({ p => p != e.text })
+            a.save = true
+        }
         "search" => {
             a.query = e.text.trim()
             a.videos = []
             a.next = ""
             a.state = "ready"
             a.searching = 0
-            if !a.query.is_empty() { find(mut a) }
+            if !a.query.is_empty() {
+                remember(mut a, a.query.clone())
+                find(mut a)
+            }
         }
         "more" => if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "play" => for v in a.videos.clone() {
@@ -89,6 +119,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         } else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
             else if e.id == a.dating && e.ok { dated(mut a, body) }
+            else if e.id == a.suggesting && e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) }
         _ => {}
     }
 }
@@ -109,5 +140,9 @@ fn found(mut a: App, ok: bool, body: [u8]) {
 }
 
 pub fn App.frame(mut a: App) -> Frame {
-    Frame { query: a.query.clone(), videos: a.videos.clone(), state: a.state.clone(), playing: a.playing.clone(), ask: std.mem.take(mut a.ask) }
+    let save = if std.mem.take(mut a.save) { std.json.encode(a.past) } else { "" }
+    Frame {
+        query: a.query.clone(), words: words_for(a.past, a.suggestions, a.typed), videos: a.videos.clone(), state: a.state.clone()
+        playing: a.playing.clone(), ask: std.mem.take(mut a.ask), save
+    }
 }

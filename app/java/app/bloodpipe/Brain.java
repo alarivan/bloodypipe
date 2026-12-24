@@ -3,10 +3,14 @@ package app.bloodpipe;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.util.AtomicFile;
+import android.util.Log;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -33,6 +37,8 @@ final class Brain {
     private final ExecutorService net = Executors.newCachedThreadPool();
     // Blood's thread only.
     private long app;
+    /** What Blood keeps between runs. */
+    private AtomicFile saved;
     // Main thread only.
     private Screen screen;
     private JSONObject last;
@@ -60,6 +66,31 @@ final class Brain {
         return last == null;
     }
 
+    /** Hands Blood what it last asked to have saved. Only the first call counts. */
+    void start(File folder) {
+        if (saved != null) return;
+        saved = new AtomicFile(new File(folder, "saved.json"));
+        String text = "";
+        try {
+            text = new String(saved.readFully(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // Nothing yet.
+        }
+        tell("start", text);
+    }
+
+    private void save(String text) {
+        FileOutputStream out = null;
+        try {
+            out = saved.startWrite();
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            saved.finishWrite(out);
+        } catch (IOException e) {
+            Log.w("Bloodpipe", "not saved", e);
+            saved.failWrite(out);
+        }
+    }
+
     void tell(String type) {
         tell(type, "");
     }
@@ -75,6 +106,7 @@ final class Brain {
                 JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
                 JSONObject ask = frame.optJSONObject("ask");
                 if (ask != null) net.execute(() -> send(ask));
+                if (!frame.getString("save").isEmpty()) save(frame.getString("save"));
                 main.post(() -> {
                     last = frame;
                     show(frame);
@@ -101,11 +133,13 @@ final class Brain {
             c = (HttpURLConnection) new URL(ask.optString("url")).openConnection();
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
-            c.setRequestProperty("Content-Type", "application/json");
             if (!ask.optString("agent").isEmpty()) c.setRequestProperty("User-Agent", ask.optString("agent"));
-            c.setDoOutput(true);
-            try (OutputStream out = c.getOutputStream()) {
-                out.write(ask.optString("body").getBytes(StandardCharsets.UTF_8));
+            if (!ask.optString("body").isEmpty()) {
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setDoOutput(true);
+                try (OutputStream out = c.getOutputStream()) {
+                    out.write(ask.optString("body").getBytes(StandardCharsets.UTF_8));
+                }
             }
             // An error status throws here.
             try (InputStream in = c.getInputStream()) {

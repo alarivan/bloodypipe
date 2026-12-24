@@ -1,0 +1,57 @@
+/// What to search for: the searches made before, and YouTube's suggestions for what is being typed.
+namespace bloodpipe.core
+
+/// Searches remembered, and lines shown: more than fit above a keyboard.
+const PAST: u64 = 100
+const LINES: u64 = 12
+
+@derive(std.Json)
+pub struct Word {
+    pub text: str = ""
+    /// Searched before, on this phone; it can be forgotten.
+    pub mine: bool = false
+}
+
+fn ask_words(id: u64, typed: str) -> Ask {
+    let url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&xhr=t&hl=en&gl=US&q="
+    std.enc.push_percent(mut url, typed, .Component)
+    Ask { id, url }
+}
+
+/// The suggestions in an answer such as `["ble",[["blender",0,[512]],["blend",0]]]`.
+fn suggested(root: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(all) = child(root, 1) else { return out }
+    for i in 0..all.len() {
+        if child(all, i) is .Some(one) && child(one, 0) is .Some(text) && text.as_str() is .Some(s) { out.push(s) }
+    }
+    out
+}
+
+/// Whether a word of `text` starts with `typed`, both in small letters.
+fn begins(text: str, typed: str) -> bool { text.starts_with(typed) || text.contains(" $typed") }
+
+/// What to show for what is typed, best first: one's own searches, then the suggestions.
+fn words_for(past: Vec<str>, suggestions: Vec<str>, typed: str) -> Vec<Word> {
+    let t = typed.trim().lower()
+    let out: Vec<Word> = []
+    for p in past {
+        // Beside suggestions only a few, so these are seen too.
+        if out.len() >= (if t.is_empty() { LINES } else { 3 }) { break }
+        if begins(p.lower(), t) { out.push(Word { text: p.clone(), mine: true }) }
+    }
+    if t.is_empty() { return out }
+    for s in suggestions {
+        if out.len() < LINES && !out.any({ w => w.text.lower() == s.lower() }) { out.push(Word { text: s.clone() }) }
+    }
+    out
+}
+
+/// Puts a search first among those remembered.
+fn remember(mut a: App, query: str) {
+    let q = query.lower()
+    let kept: Vec<str> = [query.clone()]
+    for p in a.past { if p.lower() != q && kept.len() < PAST { kept.push(p.clone()) } }
+    a.past = move kept
+    a.save = true
+}
