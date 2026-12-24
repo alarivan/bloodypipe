@@ -1,0 +1,225 @@
+/// The channels followed, their groups, and the feed of their newest videos.
+namespace bloodpipe.core
+
+/// Channels asked at once.
+const AT_ONCE: u64 = 6
+
+/// Only what a row needs of a channel's Videos tab: 15 KB where the whole answer is 450.
+const FIELDS: str = "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(selected,endpoint.browseEndpoint.params,content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text,metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))"
+
+@derive(std.Json)
+pub struct Followed {
+    pub id: str = ""
+    pub name: str = ""
+    pub image: str = ""
+    pub groups: Vec<str> = []
+}
+
+/// What the feed's page shows.
+enum Shown {
+    All
+    Group { name: str }
+    Channels
+}
+
+struct New {
+    /// The channel's id.
+    channel: str
+    video: Video
+    /// Its place among them all, the newest first.
+    order: u64 = 0
+}
+
+struct Out {
+    id: u64
+    channel: str
+}
+
+struct Feed {
+    shown: Shown = .All
+    /// As last gathered; shown until the next is whole.
+    videos: Vec<New> = []
+    failed: bool = false
+    /// While it is renewed: the channels still to ask, last first, the requests out, what came, and whether any did.
+    waiting: Vec<str> = []
+    out: Vec<Out> = []
+    came: Vec<New> = []
+    answered: bool = false
+}
+
+fn open_feed(mut a: App) {
+    let key = new_key(mut a)
+    a.pages.push(Page { key, kind: "feed" })
+    a.feed.shown = .All
+    renew_feed(mut a)
+}
+
+fn stop_renewing(mut a: App) {
+    a.feed.waiting = []
+    a.feed.out = []
+    a.feed.came = []
+}
+
+fn renew_feed(mut a: App) {
+    stop_renewing(mut a)
+    a.feed.failed = false
+    a.feed.answered = false
+    let n = a.saved.followed.len()
+    for i in 0..n { a.feed.waiting.push(a.saved.followed[n - 1 - i].id.clone()) }
+    if n == 0 { a.feed.videos = [] }
+    send_more(mut a)
+}
+
+fn send_more(mut a: App) {
+    while a.feed.out.len() < AT_ONCE {
+        let .Some(channel) = (try a.feed.waiting.pop()).ok() else { return }
+        let id = new_id(mut a)
+        let ask = ask_browse(id, channel, VIDEOS, "")
+        ask.url.push("&$$fields=$FIELDS")
+        a.asks.push(move ask)
+        a.feed.out.push(Out { id, channel: move channel })
+    }
+}
+
+/// One channel's answer for the feed.
+fn gather(mut a: App, id: u64, ok: bool, body: [u8]) {
+    let channel = ""
+    for o in a.feed.out { if o.id == id { channel = o.channel.clone() } }
+    if channel.is_empty() { return }
+    a.feed.out.retain({ o => o.id != id })
+    let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
+    if !root.is_null() {
+        a.feed.answered = true
+        // Without a Videos tab YouTube answers with another, which is not what is new.
+        if open_tab(root) is .Some(t) && words(t, "endpoint.browseEndpoint.params").starts_with("EgZ2aWRlb3") {
+            let found = Found {}
+            collect(t, mut found)
+            for v in found.videos { a.feed.came.push(New { channel: channel.clone(), video: v.clone() }) }
+        }
+    }
+    send_more(mut a)
+    if !a.feed.out.is_empty() { return }
+    if !a.feed.answered { a.feed.failed = true; return }
+    a.feed.videos = std.mem.take(mut a.feed.came)
+    newest_first(mut a.feed.videos, a.saved.followed)
+}
+
+/// By age as YouTube writes it; of the same age, the channels take turns, each in its own order.
+fn newest_first(mut all: Vec<New>, followed: Vec<Followed>) {
+    let turns: Map<u64, u64> = Map.new()
+    for n in mut all {
+        let place: u64 = 0
+        for i in 0..followed.len() { if followed[i].id == n.channel { place = i } }
+        let age = age(n.video.about)
+        let turn = turns.lookup(age * 10_000 + place) ?? 0
+        turns.insert(age * 10_000 + place, turn + 1)
+        n.order = (age * 10_000 + turn) * 10_000 + place
+    }
+    all.sort_by_key({ n => n.order })
+}
+
+/// How long ago "… Streamed 3 hours ago" says, in seconds. What is on now or still to come has no age.
+fn age(about: str) -> u64 {
+    let w = std.text.split_whitespace(about)
+    let n = w.len()
+    if n < 3 || w[n - 1] != "ago" { return 0 }
+    let unit: u64 = 0
+    for (name, size) in [("second", 1u64), ("minute", 60), ("hour", 3600), ("day", 86_400), ("week", 604_800), ("month", 2_592_000), ("year", 31_536_000)] {
+        if w[n - 2].starts_with(name) { unit = size }
+    }
+    let count = std.num.parse_u64(w[n - 3]) ?? 0
+    std.num.min(count, 1000) * unit
+}
+
+/// Every group there is, by name.
+fn groups(followed: Vec<Followed>) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in followed { for g in f.groups { if !out.any({ had => had.lower() == g.lower() }) { out.push(g.clone()) } } }
+    out.sort_by({ x, y => std.text.cmp(x.lower(), y.lower()) })
+    out
+}
+
+fn follows(a: App, channel: str) -> bool { a.saved.followed.any({ f => f.id == channel }) }
+
+fn in_group(f: Followed, name: str) -> bool { f.groups.any({ g => g.lower() == name.lower() }) }
+
+/// The group the feed shows may be gone.
+fn tidy_shown(mut a: App) {
+    let gone = a.feed.shown is .Group { name } && !a.saved.followed.any({ f => in_group(f, name) })
+    if !gone { return }
+    a.feed.shown = .All
+    // Another list; the feed lies under all other pages.
+    if !a.pages.is_empty() && a.pages[0].kind == "feed" { a.pages[0].key = new_key(mut a) }
+}
+
+/// Follows the channel of the top page, or no longer.
+fn subscribe(mut a: App) {
+    let n = a.pages.len()
+    if n == 0 || a.pages[n - 1].kind != "channel" { return }
+    let id = a.pages[n - 1].id.clone()
+    if follows(a, id) { a.saved.followed.retain({ f => f.id != id }) }
+    else { a.saved.followed.push(Followed { id, name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone() }) }
+    tidy_shown(mut a)
+    a.save = true
+}
+
+/// Puts the channel of the top page into a group, or with `leave` takes it out of one it is in.
+fn join(mut a: App, text: str, leave: bool) {
+    let n = a.pages.len()
+    let name = text.trim()
+    if n == 0 || name.is_empty() { return }
+    // As it is written already.
+    for g in groups(a.saved.followed) { if g.lower() == name.lower() { name = g.clone() } }
+    for f in mut a.saved.followed {
+        if f.id != a.pages[n - 1].id { continue }
+        if !in_group(f, name) { f.groups.push(name.clone()) }
+        else if leave { f.groups.retain({ g => g.lower() != name.lower() }) }
+        a.save = true
+    }
+    tidy_shown(mut a)
+}
+
+/// The feed's words: all, each group, the channels.
+fn shown_words(a: App) -> Vec<Tab> {
+    let out: Vec<Tab> = [Tab { text: "All", on: a.feed.shown is .All }]
+    for g in groups(a.saved.followed) {
+        let on = a.feed.shown is .Group { name } && name.lower() == g.lower()
+        out.push(Tab { text: g.clone(), on })
+    }
+    out.push(Tab { text: "Channels", on: a.feed.shown is .Channels })
+    out
+}
+
+fn choose_shown(mut a: App, i: u64) {
+    let all = shown_words(a)
+    if i >= all.len() { return }
+    if all[i].on {
+        // The open All again asks for what is new.
+        if i == 0 { renew_feed(mut a) }
+        return
+    }
+    a.feed.shown = if i == 0 { .All } else if i == all.len() - 1 { .Channels } else { .Group { name: all[i].text.clone() } }
+    let n = a.pages.len()
+    a.pages[n - 1].key = new_key(mut a)
+}
+
+/// The feed's rows: videos, with whose they are, or the channels with their groups.
+fn feed_rows(a: App) -> Vec<Video> {
+    let out: Vec<Video> = []
+    if a.feed.shown is .Channels {
+        for f in a.saved.followed {
+            out.push(Video { kind: "channel", id: f.id.clone(), title: f.name.clone(), channel: std.text.join(f.groups, ", "), image: f.image.clone() })
+        }
+        out.sort_by({ x, y => std.text.cmp(x.title.lower(), y.title.lower()) })
+        return out
+    }
+    for n in a.feed.videos {
+        for f in a.saved.followed {
+            if f.id != n.channel || (a.feed.shown is .Group { name } && !in_group(f, name)) { continue }
+            let v = n.video.clone()
+            v.channel = f.name.clone()
+            out.push(move v)
+        }
+    }
+    out
+}

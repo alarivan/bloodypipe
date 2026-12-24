@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The top of a channel's page, a header of the list. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:paddingTop="16dp" android:paddingBottom="4dp" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+            android:paddingHorizontal="20dp">
+            <ImageView android:id="@+id/face" android:layout_width="64dp" android:layout_height="64dp" android:background="@drawable/circle"
+                android:clipToOutline="true" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+                <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
+                    android:maxLines="2" android:textColor="@color/text" android:textFontWeight="300" android:textSize="24sp" />
+                <TextView android:id="@+id/subscribers" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+            </LinearLayout>
+            <TextView android:id="@+id/subscribe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill"
+                android:gravity="center" android:minHeight="48dp" android:paddingHorizontal="16dp" android:focusable="true"
+                android:textColor="@color/text" android:textFontWeight="350" android:textSize="15sp" />
+        </LinearLayout>
+        <HorizontalScrollView android:id="@+id/grouping" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:fadingEdgeLength="24dp"
+            android:scrollbars="none">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="8dp">
+                <app.bloodpipe.TabRow android:id="@+id/groups" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/add" style="@style/Word.Small" android:text="@string/new_group" />
+                <EditText android:id="@+id/naming" style="@style/Word.Small" android:minWidth="120dp" android:background="@null"
+                    android:hint="@string/new_group" android:textColorHint="@color/soft" android:textCursorDrawable="@drawable/caret"
+                    android:inputType="textCapSentences" android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen" android:maxLength="40"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+</FrameLayout>

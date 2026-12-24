@@ -22,6 +22,8 @@ final class Surface extends View {
     /** 0 on the empty page, 1 over results. */
     private float down;
     private int top;
+    /** On the pages over the search: the haze alone, without the word. */
+    private boolean bare;
 
     public Surface(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -30,10 +32,11 @@ final class Surface extends View {
         line.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    void set(EditText field, float down, int top) {
+    void set(EditText field, float down, int top, boolean bare) {
         this.field = field;
         this.down = down;
         this.top = top;
+        this.bare = bare;
         invalidate();
     }
 
@@ -48,6 +51,7 @@ final class Surface extends View {
             canvas.drawRect(0, 0, getWidth(), top + 14 * dp, haze);
             haze.setShader(new LinearGradient(0, base - 100 * dp, 0, base - 30 * dp, below & 0xFFFFFF, below, Shader.TileMode.CLAMP));
             canvas.drawRect(0, base - 100 * dp, getWidth(), getHeight(), haze);
+            if (bare) return;
             line.setAlpha(Math.round(100 * down));
             float half = 88 * dp;
             canvas.drawLine(getWidth() / 2f - half, base + 6 * dp, getWidth() / 2f + half, base + 6 * dp, line);

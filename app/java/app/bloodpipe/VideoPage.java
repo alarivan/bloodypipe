@@ -105,6 +105,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             host.start(view);
         });
         full.setOnClickListener(v -> host.full(!isFull, shape > 1));
+        findViewById(R.id.by).setOnClickListener(v -> Brain.it.tell("channel"));
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
             Player p = Playback.get(context);

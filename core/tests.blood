@@ -305,13 +305,13 @@ test "past searches come newest first, once each, and survive a restart" {
     a.event(Event { t: "start", text: "{\"searches\":[\"old one\"]}" }, "")
     for q in ["Blender", "nasa live", "blender"] { a.event(Event { t: "search", text: q.clone() }, "") }
     let f = a.frame()
-    assert f.save == "{\"searches\":[\"blender\",\"nasa live\",\"old one\"]}"
+    assert f.save == "{\"searches\":[\"blender\",\"nasa live\",\"old one\"],\"followed\":[]}"
     assert a.frame().save == ""
     let b = App {}
     b.event(Event { t: "start", text: f.save.clone() }, "")
     assert lines(mut b) == "*blender, *nasa live, *old one, "
     b.event(Event { t: "forget", text: "nasa live" }, "")
-    assert b.frame().save == "{\"searches\":[\"blender\",\"old one\"]}"
+    assert b.frame().save == "{\"searches\":[\"blender\",\"old one\"],\"followed\":[]}"
     let c = App {}
     c.event(Event { t: "start", text: "not what was saved" }, "")
     assert lines(mut c) == ""

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A hairline pill, 40dp high in a touch target of 48. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/blank">
+    <item>
+        <inset android:insetTop="4dp" android:insetBottom="4dp">
+            <shape><corners android:radius="20dp" /><stroke android:width="1dp" android:color="@color/hairline" /><solid android:color="@android:color/transparent" /></shape>
+        </inset>
+    </item>
+</ripple>

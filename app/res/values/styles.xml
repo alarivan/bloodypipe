@@ -11,6 +11,31 @@
         <item name="android:colorAccent">@color/ink</item>
         <item name="android:textColorHighlight">#40809AA5</item>
     </style>
+    <!-- A word to tap, at the foot or under a channel's name. -->
+    <style name="Word">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">14dp</item>
+        <item name="android:paddingRight">14dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">@drawable/pressed</item>
+        <item name="android:textColor">@color/word</item>
+        <item name="android:textFontWeight">350</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Word.Small">
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <string name="subscribe">Subscribe</string>
+    <string name="subscribed">Subscribed</string>
+    <string name="new_group">New group</string>
     <string name="search">search</string>
     <string name="clear">Clear search</string>
     <string name="forget">Forget %s</string>

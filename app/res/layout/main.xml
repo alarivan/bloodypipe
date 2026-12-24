@@ -24,6 +24,13 @@
         <ImageButton android:id="@+id/clear" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="end"
             android:layout_marginEnd="12dp" android:background="@null" android:src="@drawable/clear"
             android:contentDescription="@string/clear" android:visibility="gone" />
+        <!-- The words at the foot, where the search stands over results; only as wide as they are, so that beside
+             them the water still takes a tap. -->
+        <HorizontalScrollView android:id="@+id/foot" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:overScrollMode="never" android:requiresFadingEdge="horizontal"
+            android:fadingEdgeLength="32dp" android:scrollbars="none">
+            <app.bloodpipe.TabRow android:id="@+id/tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </HorizontalScrollView>
     </FrameLayout>
     <app.bloodpipe.VideoPage android:id="@+id/page" android:defaultFocusHighlightEnabled="false" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
 </FrameLayout>

@@ -1,0 +1,587 @@
+namespace bloodpipe.core
+
+const P_VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"
+const P_SHORTS: str = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"
+const P_PLAYLISTS: str = "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"
+const P_HOME: str = "EghmZWF0dXJlZPIGBAoCMgA%3D"
+
+/// A video as a channel's tab has it.
+fn lockup_json(id: str, length: str, age: str) -> str {
+    """
+    {"richItemRenderer":{"content":{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentId":"$id",
+    "contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/$id.jpg","width":360}]},
+    "overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"$length"}}]}}]}},
+    "metadata":{"lockupMetadataViewModel":{"title":{"content":"Title $id"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+    {"metadataParts":[{"text":{"content":"10M views"}},{"text":{"content":"$age"}}]}]}}}}}}}}
+    """
+}
+
+fn short_json(id: str) -> str {
+    """
+    {"richItemRenderer":{"content":{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"$id"}}},
+    "overlayMetadata":{"primaryText":{"content":"Short $id"},"secondRow":{"metadataParts":[{"text":{"content":"596K views"}}]}},
+    "thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/$id/oar.jpg"}]}}}}}}}
+    """
+}
+
+fn playlist_json(id: str) -> str {
+    """
+    {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"$id","contentImage":{"collectionThumbnailViewModel":
+    {"primaryThumbnail":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/$id.jpg"}]},"overlays":[
+    {"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"13 videos"}}]}}]}}}},
+    "metadata":{"lockupMetadataViewModel":{"title":{"content":"List $id"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+    {"metadataParts":[{"text":{"content":"Playlist"}}]},{"metadataParts":[{"text":{"content":"View full playlist"}}]}]}}}}}}
+    """
+}
+
+fn token_json(token: str) -> str {
+    """
+    {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}
+    """
+}
+
+fn tab_json(title: str, params: str, content: str) -> str {
+    let shown = if content.is_empty() { "" } else { ",\"selected\":true,\"content\":{\"richGridRenderer\":{\"contents\":[$content]}}" }
+    """
+    {"tabRenderer":{"title":"$title","endpoint":{"browseEndpoint":{"params":"$params"}}$shown}}
+    """
+}
+
+/// A channel's page with these tabs.
+fn page_json(name: str, tabs: str) -> str {
+    """
+    {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[$tabs,{"expandableTabRenderer":{"title":"Search"}}]}},
+    "metadata":{"channelMetadataRenderer":{"title":"$name","avatar":{"thumbnails":[{"url":"https://yt3/$name=s900"}]}}},
+    "header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{
+    "image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3/$name=s72"},{"url":"https://yt3/$name=s160"}]}}}}},
+    "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@$name"}}]},
+    {"metadataParts":[{"text":{"content":"21.5M subscribers"}},{"text":{"content":"560 videos"}}]}]}}}}}}}
+    """
+}
+
+/// The usual channel: Home, Videos with these, Shorts and Playlists, in YouTube's order.
+fn videos_page(name: str, items: str) -> str {
+    page_json(name, "${tab_json("Home", P_HOME, "")},${tab_json("Videos", P_VIDEOS, items)},${tab_json("Shorts", P_SHORTS, "")},${tab_json("Playlists", P_PLAYLISTS, "")}")
+}
+
+/// The last thing asked for.
+fn asked(f: Frame) -> str { if f.asks.len() == 1 { "${f.asks[0].url} ${f.asks[0].body}" } else { "${f.asks.len()} asks" } }
+
+/// Each row as `id(about)`.
+fn listed(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push("${v.id}(${v.about}) ") }
+    out
+}
+
+/// The words at the foot, the open ones starred.
+fn foot(f: Frame) -> str {
+    let out = ""
+    for t in f.tabs { out.push(if t.on { "*${t.text} " } else { "${t.text} " }) }
+    out
+}
+
+fn grouped(f: Frame) -> str {
+    let out = ""
+    if f.head is .Some(h) { for t in h.groups { out.push(if t.on { "*${t.text} " } else { "${t.text} " }) } }
+    out
+}
+
+fn tell(mut a: App, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone() }, "") }
+
+/// An app that follows these, in this order, on the empty page.
+fn following(channels: Vec<str>) -> App {
+    let saved = Saved {}
+    for c in channels { saved.followed.push(Followed { id: "UC$c", name: c.clone(), image: "https://yt3/$c" }) }
+    let a = App {}
+    a.event(Event { t: "start", text: std.json.encode(saved) }, "")
+    a
+}
+
+/// Answers one of several requests out; an empty body is a failure.
+fn answer(mut a: App, ask: Ask, body: str) {
+    a.event(Event { t: "answer", id: ask.id, ok: !body.is_empty() }, body)
+}
+
+fn feed_answer(items: str) -> str {
+    """
+    {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"endpoint":{"browseEndpoint":{"params":"$P_HOME"}}}},
+    ${tab_json("", P_VIDEOS, items)}]}}}
+    """
+}
+
+/// Opens the channel `ch` from search results.
+fn on_channel(mut a: App) {
+    tell(mut a, "search", "ch")
+    answered(mut a, """
+    {"contents":[{"channelRenderer":{"channelId":"UCch","title":{"simpleText":"Ch"},"videoCountText":{"simpleText":"21.5M subscribers"}}}]}
+    """)
+    let _ = a.frame()
+    tell(mut a, "play", "UCch")
+}
+
+const MIXED: str = """
+    {"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
+    {"channelRenderer":{"channelId":"UCnasa","title":{"simpleText":"NASA"},"thumbnail":{"thumbnails":[{"url":"//yt3/n=s88"},{"url":"//yt3/n=s176"}]},
+    "videoCountText":{"simpleText":"15.2M subscribers"},"subscriberCountText":{"simpleText":"@NASA"}}},
+    {"gridShelfViewModel":{"contents":[{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"SHORT"}}}}}]}},
+    {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"PLmix"}},
+    {"shelfRenderer":{"content":{"verticalListRenderer":{"items":[{"videoRenderer":{"videoId":"one","title":{"simpleText":"One"},"lengthText":{"simpleText":"1:00"}}}]}}}},
+    {"videoRenderer":{"videoId":"live","title":{"simpleText":"Now"}}},
+    {"videoRenderer":{"videoId":"one","title":{"simpleText":"One again"}}},
+    {"channelRenderer":{"channelId":"UCnasa","title":{"simpleText":"NASA"}}}]}},
+    {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"MORE"}}}}]}}}
+    """
+
+const ARTIST: str = """
+    {"contents":[{"officialCardViewModel":{
+    "header":{"pageHeaderViewModel":{"title":{"dynamicTextViewModel":{"text":{"content":"Taylor Swift"}}},
+    "image":{"contentPreviewImageViewModel":{"image":{"sources":[{"url":"https://yt3/t"}]}}},
+    "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@TaylorSwift"}}]},
+    {"metadataParts":[{"text":{"content":"63.6M subscribers"}},{"text":{"content":"668 videos"}}]}]}},
+    "actions":{"flexibleActionsViewModel":{"actionsRows":[{"actions":[{"subscribeButtonViewModel":{"channelId":"UCts"}}]}]}}}},
+    "contents":[{"horizontalShelfViewModel":{"items":[{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentId":"hit",
+    "contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/hit.jpg"}]},"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"3:59"}}]}}]}},
+    "metadata":{"lockupMetadataViewModel":{"title":{"content":"Hit"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[
+    {"text":{"content":"Taylor Swift"}},{"text":{"content":"621M views"}},{"text":{"content":"1 year ago"}}]}]}}}}}}]}}]}}]}
+    """
+
+test "search shows channels and videos, no Shorts or playlists, nothing twice, and goes on" {
+    let a = App {}
+    tell(mut a, "search", "nasa")
+    assert !asked(a.frame()).contains("params")
+    answered(mut a, MIXED)
+    let f = a.frame()
+    assert listed(f) == "UCnasa(15.2M subscribers) one(1:00) live(Live) "
+    assert f.videos[0].kind == "channel" && f.videos[0].title == "NASA" && f.videos[0].image == "https://yt3/n=s176"
+    tell(mut a, "more", "")
+    assert asked(a.frame()).contains("\"continuation\":\"MORE\"")
+}
+
+test "an artist's card is a channel row, over the videos on it" {
+    let a = App {}
+    tell(mut a, "search", "taylor swift")
+    answered(mut a, ARTIST)
+    let f = a.frame()
+    assert listed(f) == "UCts(63.6M subscribers) hit(3:59 · 621M views · 1 year ago) "
+    assert f.videos[0].kind == "channel" && f.videos[0].title == "Taylor Swift" && f.videos[0].image == "https://yt3/t"
+    assert f.videos[1].title == "Hit" && f.videos[1].channel == "Taylor Swift"
+}
+
+test "a channel's page has its head, its tabs and its videos" {
+    let a = App {}
+    on_channel(mut a)
+    let f = a.frame()
+    assert f.over && f.state == "loading" && f.head is .Some(h) && h.name == "Ch" && h.about == "21.5M subscribers"
+    assert asked(f).contains("\"browseId\":\"UCch\",\"params\":\"$P_VIDEOS\"")
+    answered(mut a, videos_page("Veritasium", "${lockup_json("v1", "37:28", "2 weeks ago")},${token_json("NEXT")}"))
+    let f = a.frame()
+    assert f.state == "ready" && foot(f) == "*Videos Shorts Playlists "
+    assert f.head is .Some(h) && h.name == "Veritasium" && h.image == "https://yt3/Veritasium=s160" && !h.followed && h.groups.is_empty()
+    assert listed(f) == "v1(37:28 · 10M views · 2 weeks ago) "
+    assert f.videos[0].title == "Title v1" && f.videos[0].channel == "" && f.videos[0].image == "https://i.ytimg.com/v1.jpg"
+    // The video page still says whose it is.
+    tell(mut a, "play", "v1")
+    assert a.frame().playing is .Some(p) && p.video.channel == "Veritasium"
+}
+
+test "live and upcoming ones say so on a channel" {
+    let a = App {}
+    on_channel(mut a)
+    let _ = a.frame()
+    let live = lockup_json("l", "LIVE", "").replace("10M views", "122 watching")
+    let soon = lockup_json("u", "Upcoming", "Scheduled for 12/28/26").replace("10M views", "6 waiting")
+    answered(mut a, videos_page("Ch", "$live,$soon"))
+    assert listed(a.frame()) == "l(Live · 122 watching) u(Upcoming) "
+}
+
+test "a tab switches, and the earlier tab's late answer is not its" {
+    let a = App {}
+    on_channel(mut a)
+    let _ = a.frame()
+    let videos = a.id
+    answered(mut a, videos_page("Ch", lockup_json("v1", "1:00", "1 day ago")))
+    let first = a.frame().page
+    tell(mut a, "tab", "1")
+    let f = a.frame()
+    assert foot(f) == "Videos *Shorts Playlists " && f.videos.is_empty() && f.state == "loading" && f.page != first
+    assert asked(f).contains(P_SHORTS)
+    let shorts = a.id
+    // Back to Videos before the Shorts came.
+    tell(mut a, "tab", "0")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: shorts, ok: true }, page_json("Ch", tab_json("Shorts", P_SHORTS, short_json("s1"))))
+    a.event(Event { t: "answer", id: videos, ok: true }, videos_page("Ch", lockup_json("old", "1:00", "1 day ago")))
+    let f = a.frame()
+    assert f.videos.is_empty() && f.state == "loading"
+    tell(mut a, "tab", "1")
+    let _ = a.frame()
+    answered(mut a, page_json("Ch", "${tab_json("Videos", P_VIDEOS, "")},${tab_json("Shorts", P_SHORTS, short_json("s1"))},${tab_json("Playlists", P_PLAYLISTS, "")}"))
+    let f = a.frame()
+    assert listed(f) == "s1(596K views) " && f.videos[0].title == "Short s1" && f.videos[0].image == "https://i.ytimg.com/s1/oar.jpg"
+}
+
+test "a tab goes on for more, after a failure too" {
+    let a = App {}
+    on_channel(mut a)
+    answered(mut a, videos_page("Ch", "${lockup_json("v1", "1:00", "1 day ago")},${token_json("NEXT")}"))
+    let _ = a.frame()
+    tell(mut a, "more", "")
+    assert asked(a.frame()).contains("\"continuation\":\"NEXT\"")
+    answered(mut a, "")
+    let f = a.frame()
+    assert f.state == "failed" && listed(f).starts_with("v1(")
+    tell(mut a, "retry", "")
+    assert asked(a.frame()).contains("\"continuation\":\"NEXT\"")
+    // The header of a page has tokens of its own, which the rest of a list comes without.
+    answered(mut a, """
+    {"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[${lockup_json("v2", "2:00", "2 days ago")},${token_json("THIRD")}]}}]}
+    """)
+    let f = a.frame()
+    assert listed(f) == "v1(1:00 · 10M views · 1 day ago) v2(2:00 · 10M views · 2 days ago) " && f.state == "ready"
+    tell(mut a, "more", "")
+    assert asked(a.frame()).contains("THIRD")
+}
+
+test "a channel without a Videos tab shows the first tab it has, one with none what there is" {
+    let a = App {}
+    on_channel(mut a)
+    let _ = a.frame()
+    answered(mut a, page_json("Radio", "${tab_json("Home", P_HOME, lockup_json("x", "1:00", "1 day ago"))},${tab_json("Playlists", P_PLAYLISTS, "")}"))
+    let f = a.frame()
+    assert foot(f) == "*Playlists " && f.videos.is_empty() && f.state == "loading" && asked(f).contains(P_PLAYLISTS)
+
+    let b = App {}
+    on_channel(mut b)
+    let _ = b.frame()
+    answered(mut b, page_json("Topic", tab_json("Home", P_HOME, playlist_json("PLa"))))
+    let f = b.frame()
+    assert foot(f) == "" && f.state == "ready" && f.asks.is_empty() && listed(f) == "PLa(13 videos) "
+}
+
+test "an artist's releases are albums, which open as lists" {
+    let a = App {}
+    on_channel(mut a)
+    let _ = a.frame()
+    let release = """
+    {"richItemRenderer":{"content":{"playlistRenderer":{"playlistId":"OLAK","title":{"simpleText":"Patient Zero"},"videoCount":"3",
+        "shortBylineText":{"runs":[{"text":"Taylor Swift"},{"text":" · "},{"text":"Album"}]},"thumbnails":[{"thumbnails":[{"url":"https://i.ytimg.com/a.jpg"}]}]}}}}
+    """
+    answered(mut a, page_json("TS", "${tab_json("Releases", "ALBUMS", release)}"))
+    let _ = a.frame()
+    // Asked for Videos, which it has not: now for its releases.
+    answered(mut a, page_json("TS", "${tab_json("Releases", "ALBUMS", release)}"))
+    let f = a.frame()
+    assert foot(f) == "*Albums " && listed(f) == "OLAK(Album · 3 videos) " && f.videos[0].kind == "playlist"
+    tell(mut a, "play", "OLAK")
+    assert asked(a.frame()).contains("\"browseId\":\"VLOLAK\"")
+}
+
+test "a playlist opens as a list, and back returns to its tab as it was" {
+    let a = App {}
+    on_channel(mut a)
+    answered(mut a, videos_page("Ch", ""))
+    tell(mut a, "tab", "2")
+    let _ = a.frame()
+    answered(mut a, page_json("Ch", "${tab_json("Videos", P_VIDEOS, "")},${tab_json("Playlists", P_PLAYLISTS, "${playlist_json("PLa")},${playlist_json("PLb")}")}"))
+    let tab = a.frame()
+    assert listed(tab) == "PLa(13 videos) PLb(13 videos) " && tab.videos[0].title == "List PLa" && tab.videos[0].image == "https://i.ytimg.com/PLa.jpg"
+    tell(mut a, "play", "PLb")
+    let f = a.frame()
+    assert f.over && foot(f) == "*List PLb " && f.head.is_none() && f.playing.is_none() && f.page != tab.page
+    let item = """
+    {"lockupViewModel":{"contentId":"v9","metadata":{"lockupMetadataViewModel":{"title":{"content":"Nine"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+        {"metadataParts":[{"text":{"content":"Someone"}}]},{"metadataParts":[{"text":{"content":"6M views"}},{"text":{"content":"2 months ago"}}]}]}}}}}}
+    """
+    let more = """
+    {"continuationItemViewModel":{"continuationCommand":{"innertubeCommand":{"continuationCommand":{"token":"REST"}}}}}
+    """
+    answered(mut a, page_json("", tab_json("", "", "$item,$more")))
+    let f = a.frame()
+    assert listed(f) == "v9(6M views · 2 months ago) " && f.videos[0].channel == "Someone"
+    tell(mut a, "more", "")
+    assert asked(a.frame()).contains("REST")
+    // A playlist's rest comes with its first part again.
+    answered(mut a, """
+    {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[${tab_json("", "", item.replace("v9", "again"))}]}},
+        "onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[${item.replace("v9", "v10")}]}}]}
+    """)
+    assert listed(a.frame()) == "v9(6M views · 2 months ago) v10(6M views · 2 months ago) "
+    tell(mut a, "back", "")
+    let f = a.frame()
+    assert f.page == tab.page && listed(f) == listed(tab) && foot(f) == "Videos *Playlists " && f.asks.is_empty()
+}
+
+test "subscribing is kept, switches at once, and is there after a restart" {
+    let a = App {}
+    on_channel(mut a)
+    let _ = a.frame()
+    // Before the channel's answer came: its picture is added when it does.
+    tell(mut a, "subscribe", "")
+    let f = a.frame()
+    assert f.head is .Some(h) && h.followed
+    assert f.save.contains("\"followed\":[{\"id\":\"UCch\",\"name\":\"Ch\",\"image\":\"\",\"groups\":[]}]")
+    answered(mut a, videos_page("Ch", ""))
+    let saved = a.frame().save.clone()
+    assert saved.contains("\"image\":\"https://yt3/Ch=s160\"")
+    let b = App {}
+    tell(mut b, "start", saved)
+    assert foot(b.frame()) == "subscriptions "
+    on_channel(mut b)
+    assert b.frame().head is .Some(h) && h.followed
+    tell(mut b, "subscribe", "")
+    let f = b.frame()
+    assert f.head is .Some(h) && !h.followed
+    assert f.save.contains("\"followed\":[]")
+}
+
+test "what was saved before there were subscriptions still loads" {
+    let a = App {}
+    tell(mut a, "start", "{\"searches\":[\"dogs\"]}")
+    let f = a.frame()
+    assert f.tabs.is_empty()
+    tell(mut a, "typing", "")
+    assert lines(mut a) == "*dogs, "
+}
+
+test "the still page has its word only while someone is followed, and results have none" {
+    let a = App {}
+    assert a.frame().tabs.is_empty()
+    tell(mut a, "tab", "0")
+    assert !a.frame().over
+    let b = following(["Ch"])
+    assert foot(b.frame()) == "subscriptions "
+    tell(mut b, "search", "x")
+    assert b.frame().tabs.is_empty()
+    tell(mut b, "search", "")
+    assert foot(b.frame()) == "subscriptions "
+}
+
+test "groups are made, joined and left, without regard to case, and end with their last channel" {
+    let a = following(["other"])
+    on_channel(mut a)
+    let _ = a.frame()
+    assert grouped(a.frame()) == ""
+    // Not followed yet: nothing to group.
+    tell(mut a, "join", "Science")
+    assert a.frame().save == ""
+    tell(mut a, "subscribe", "")
+    tell(mut a, "join", " Science ")
+    assert grouped(a.frame()) == "*Science "
+    tell(mut a, "join", "art")
+    tell(mut a, "join", "science")
+    let f = a.frame()
+    assert grouped(f) == "*art *Science " && f.save.contains("\"groups\":[\"Science\",\"art\"]")
+    tell(mut a, "join", "  ")
+    tell(mut a, "group", "SCIENCE")
+    assert grouped(a.frame()) == "*art "
+    tell(mut a, "group", "art")
+    assert grouped(a.frame()) == ""
+}
+
+test "the feed's words are all, the groups and the channels, and each shows its own" {
+    let a = App {}
+    tell(mut a, "start", """
+    {"followed":[{"id":"UCz","name":"Zed","groups":["science","Art"]},{"id":"UCa","name":"abc","groups":["Science"]}]}
+    """)
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    assert f.over && foot(f) == "*All Art science Channels " && f.state == "loading" && f.asks.len() == 2
+    answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
+    answer(mut a, f.asks[1], feed_answer(lockup_json("a", "1:00", "1 day ago")))
+    let all = a.frame()
+    assert listed(all) == "a(1:00 · 10M views · 1 day ago) z(1:00 · 10M views · 2 days ago) " && all.videos[0].channel == "abc" && all.videos[1].channel == "Zed"
+    tell(mut a, "tab", "1")
+    let f = a.frame()
+    assert foot(f) == "All *Art science Channels " && listed(f).starts_with("z(") && f.videos.len() == 1 && f.page != all.page
+    tell(mut a, "tab", "3")
+    let f = a.frame()
+    assert foot(f) == "All Art science *Channels " && f.state == "ready" && f.videos.len() == 2
+    assert f.videos[0].title == "abc" && f.videos[0].channel == "Science" && f.videos[1].title == "Zed" && f.videos[1].channel == "science, Art"
+    // A channel of the list opens; leaving its only group ends the group, and the feed falls back to all.
+    tell(mut a, "tab", "1")
+    tell(mut a, "play", "z")
+    assert a.frame().playing is .Some(p) && p.video.channel == "Zed"
+    tell(mut a, "close", "")
+    tell(mut a, "tab", "3")
+    let channels = a.frame().page
+    tell(mut a, "play", "UCz")
+    let f = a.frame()
+    assert f.head is .Some(h) && h.name == "Zed" && grouped(f) == "*Art *science "
+    tell(mut a, "back", "")
+    assert a.frame().page == channels
+}
+
+test "a group that vanished while its feed was left shows all again" {
+    let a = App {}
+    tell(mut a, "start", """
+    {"followed":[{"id":"UCz","name":"Zed","groups":["Art"]}]}
+    """)
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
+    tell(mut a, "tab", "1")
+    let art = a.frame().page
+    tell(mut a, "play", "z")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER.replace("\"title\"", "\"channelId\":\"UCz\",\"title\""))
+    let _ = a.frame()
+    tell(mut a, "channel", "")
+    tell(mut a, "group", "Art")
+    tell(mut a, "back", "")
+    let f = a.frame()
+    assert foot(f) == "*All Channels " && f.videos.len() == 1 && f.page != art
+}
+
+test "the feed mixes the channels by age, and keeps each one's order" {
+    let a = following(["a", "b", "c"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    assert asks[0].url.contains("&$$fields=") && asks[0].body.contains("\"browseId\":\"UCa\",\"params\":\"$P_VIDEOS\"")
+    // Answers come in any order; nothing shows until all are in.
+    answer(mut a, asks[2], feed_answer("${lockup_json("c1", "1:00", "3 hours ago")},${lockup_json("c2", "1:00", "1 month ago")}"))
+    answer(mut a, asks[1], feed_answer("${lockup_json("b1", "1:00", "1 day ago")},${lockup_json("b2", "1:00", "1 day ago")},${lockup_json("b3", "1:00", "4 weeks ago")}"))
+    let f = a.frame()
+    assert f.videos.is_empty() && f.state == "loading"
+    answer(mut a, asks[0], feed_answer("${lockup_json("a0", "LIVE", "")},${lockup_json("a1", "1:00", "Streamed 1 day ago")},${lockup_json("a2", "1:00", "1 day ago")},${lockup_json("a3", "1:00", "1 year ago")}"))
+    let f = a.frame()
+    let order = ""
+    for v in f.videos { order.push("${v.id} ") }
+    assert f.state == "ready" && order == "a0 c1 a1 b1 a2 b2 b3 c2 a3 "
+}
+
+test "one channel failing leaves the rest; all failing keeps the earlier feed and can be tried again" {
+    let a = following(["a", "b"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer(mut a, asks[0], "")
+    answer(mut a, asks[1], feed_answer(lockup_json("b1", "1:00", "1 day ago")))
+    let f = a.frame()
+    assert f.state == "ready" && listed(f).starts_with("b1(")
+    // All again renews, the earlier feed staying meanwhile.
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    assert f.asks.len() == 2 && listed(f).starts_with("b1(") && f.state == "loading"
+    for ask in f.asks { answer(mut a, ask, "") }
+    let f = a.frame()
+    assert f.state == "failed" && listed(f).starts_with("b1(")
+    tell(mut a, "retry", "")
+    assert a.frame().asks.len() == 2
+}
+
+test "a channel without a Videos tab adds nothing to the feed" {
+    let a = following(["a"])
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    answer(mut a, f.asks[0], page_json("a", tab_json("Home", P_HOME, lockup_json("home", "1:00", "1 day ago"))))
+    let f = a.frame()
+    assert f.videos.is_empty() && f.state == "ready"
+}
+
+test "six channels are asked at once, the rest as answers come, none after the feed is left" {
+    let a = following(["a", "b", "c", "d", "e", "f", "g", "h"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    assert asks.len() == 6 && asks[5].body.contains("UCf")
+    answer(mut a, asks[3], feed_answer(""))
+    let f = a.frame()
+    assert asked(f).contains("UCg")
+    let seventh = f.asks[0].clone()
+    answer(mut a, asks[0], "")
+    let eighth = a.frame().asks[0].clone()
+    assert eighth.body.contains("UCh")
+    for i in [1u64, 2, 4, 5] { answer(mut a, asks[i], feed_answer("")) }
+    answer(mut a, seventh, feed_answer(""))
+    assert a.frame().state == "loading"
+    answer(mut a, eighth, feed_answer(lockup_json("h1", "1:00", "1 day ago")))
+    assert listed(a.frame()).starts_with("h1(")
+    // Left while answers are out: what comes is dropped and nothing more asked.
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    tell(mut a, "back", "")
+    answer(mut a, asks[0], feed_answer(lockup_json("late", "1:00", "1 day ago")))
+    let f = a.frame()
+    assert !f.over && f.asks.is_empty() && f.videos.is_empty()
+    // Opened again, the earlier one shows while it renews.
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    assert listed(f).starts_with("h1(") && f.asks.len() == 6
+}
+
+test "coming back to the feed does not renew it, and it fills while a channel is open" {
+    let a = following(["a", "b"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer(mut a, asks[0], feed_answer(lockup_json("a1", "1:00", "1 day ago")))
+    tell(mut a, "tab", "1")
+    tell(mut a, "play", "UCa")
+    let _ = a.frame()
+    // Unfollowed while the other answer is out.
+    tell(mut a, "subscribe", "")
+    answer(mut a, asks[1], feed_answer(lockup_json("b1", "1:00", "2 days ago")))
+    tell(mut a, "back", "")
+    let f = a.frame()
+    assert f.asks.is_empty() && f.videos.len() == 1 && f.videos[0].title == "b"
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    assert f.asks.is_empty() && listed(f).starts_with("b1(") && f.videos.len() == 1
+}
+
+test "back goes where one came from, and a video left for its channel does not return" {
+    let a = following(["x"])
+    tell(mut a, "tab", "0")
+    let f = a.frame()
+    answer(mut a, f.asks[0], feed_answer(lockup_json("peSv5IT5Ve4", "1:00", "1 day ago")))
+    let feed = a.frame().page
+    tell(mut a, "play", "peSv5IT5Ve4")
+    // Before the player answers, the channel is not known.
+    tell(mut a, "channel", "")
+    assert a.frame().playing.is_some()
+    a.event(Event { t: "answer", id: a.id, ok: true }, VISITOR)
+    answered(mut a, PLAYER.replace("\"title\"", "\"channelId\":\"UCch\",\"title\""))
+    let _ = a.frame()
+    tell(mut a, "channel", "")
+    let f = a.frame()
+    assert f.playing.is_none() && f.head is .Some(h) && h.name == "x" && asked(f).contains("\"browseId\":\"UCch\"")
+    answered(mut a, videos_page("Ch", lockup_json("peSv5IT5Ve4", "1:00", "1 day ago")))
+    tell(mut a, "tab", "2")
+    let _ = a.frame()
+    answered(mut a, page_json("Ch", tab_json("Playlists", P_PLAYLISTS, playlist_json("PLa"))))
+    let channel = a.frame().page
+    tell(mut a, "play", "PLa")
+    let _ = a.frame()
+    // A video over the playlist closes back to it.
+    tell(mut a, "link", "https://youtu.be/dQw4w9WgXcQ")
+    let list = a.frame().page
+    tell(mut a, "close", "")
+    assert a.frame().page == list
+    tell(mut a, "back", "")
+    assert a.frame().page == channel
+    tell(mut a, "back", "")
+    assert a.frame().page == feed
+    tell(mut a, "back", "")
+    let f = a.frame()
+    assert !f.over && foot(f) == "subscriptions " && f.query == ""
+}
+
+test "from results to a channel and back keeps the search, and a video's own channel opens once" {
+    let a = App {}
+    tell(mut a, "search", "ch")
+    answered(mut a, """
+    {"contents":[{"channelRenderer":{"channelId":"UCch","title":{"simpleText":"Ch"}}}]}
+    """)
+    let results = a.frame().page
+    tell(mut a, "play", "UCch")
+    answered(mut a, videos_page("Ch", lockup_json("peSv5IT5Ve4", "1:00", "1 day ago")))
+    tell(mut a, "play", "peSv5IT5Ve4")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.id, ok: true }, VISITOR)
+    answered(mut a, PLAYER.replace("\"title\"", "\"channelId\":\"UCch\",\"title\""))
+    let _ = a.frame()
+    tell(mut a, "channel", "")
+    let f = a.frame()
+    assert f.playing.is_none() && f.asks.is_empty() && f.videos.len() == 1
+    tell(mut a, "back", "")
+    let f = a.frame()
+    assert !f.over && f.query == "ch" && f.videos[0].id == "UCch" && f.page == results
+}

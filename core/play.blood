@@ -9,6 +9,8 @@ pub struct Playing {
     /// Another each time a video is opened, the same one again too.
     pub id: u64 = 0
     pub video: Video = Video {}
+    /// The channel's, once the player has answered.
+    pub channel_id: str = ""
     /// `loading`, `ready` or `failed`.
     pub state: str = "loading"
     /// Why YouTube will not play it, in its words; empty when it could not be reached.
@@ -127,10 +129,9 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
 fn describe(mut p: Playing, root: std.json.Value) {
     let .Some(d) = dig(root, "videoDetails") else { return }
     p.text = words(d, "shortDescription")
-    if p.video.title.is_empty() {
-        p.video.title = words(d, "title")
-        p.video.channel = words(d, "author")
-    }
+    p.channel_id = words(d, "channelId")
+    if p.video.title.is_empty() { p.video.title = words(d, "title") }
+    if p.video.channel.is_empty() { p.video.channel = words(d, "author") }
     if is_live(root) {
         // The list also knew how many are watching.
         if p.video.about.is_empty() { p.video.about = "Live" }

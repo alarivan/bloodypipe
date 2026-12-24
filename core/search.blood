@@ -1,12 +1,15 @@
-/// Searching YouTube: what to ask, and the videos in the answer.
+/// Searching YouTube: what to ask, and the videos and channels in the answer.
 namespace bloodpipe.core
 
+/// A row of a list: a video, a channel or a playlist.
 @derive(std.Json)
 pub struct Video {
+    /// Empty for a video, else `channel` or `playlist`.
+    pub kind: str = ""
     pub id: str = ""
     pub title: str = ""
     pub channel: str = ""
-    /// "8:27 · 2.5M views", "Live · 8.2K watching" or "Upcoming"
+    /// "8:27 · 2.5M views", "Live · 8.2K watching" or "Upcoming"; a channel's subscribers.
     pub about: str = ""
     pub image: str = ""
 }
@@ -25,15 +28,15 @@ fn ask_search(id: u64, query: str, next: str) -> Ask {
     Ask { id, url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body: search_body(query, next) }
 }
 
-/// The body of a search as YouTube's web page sends it, for videos only.
+/// The body of a search as YouTube's web page sends it.
 fn search_body(query: str, next: str) -> str {
     let body = "{$WEB,"
-    if next.is_empty() { body.push("\"query\":${std.json.encode(query)},\"params\":\"EgIQAQ==\"}") }
+    if next.is_empty() { body.push("\"query\":${std.json.encode(query)}}") }
     else { body.push("\"continuation\":${std.json.encode(next)}}") }
     body
 }
 
-/// Collects every video under `n`, in order.
+/// Collects every video, channel and playlist under `n`, in order, but no shelf of Shorts.
 fn collect(n: std.json.Value, mut found: Found) {
     if n.get_view("videoRenderer") is .Some(v) {
         let about = words(v, "lengthText")
@@ -48,6 +51,24 @@ fn collect(n: std.json.Value, mut found: Found) {
     if dig(n, "continuationItemRenderer.continuationEndpoint.continuationCommand") is .Some(more) {
         found.next = words(more, "token")
         return
+    }
+    if dig(n, "continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand") is .Some(more) {
+        found.next = words(more, "token")
+        return
+    }
+    // Behind a panel there are tokens for other things.
+    if n.get_view("gridShelfViewModel") is .Some(_) || n.get_view("reelShelfRenderer") is .Some(_) || n.get_view("showEngagementPanelEndpoint") is .Some(_) { return }
+    if n.get_view("channelRenderer") is .Some(v) { found.videos.push(channel_row(v)); return }
+    if n.get_view("lockupViewModel") is .Some(v) {
+        if lockup(v) is .Some(one) { found.videos.push(one.clone()) }
+        return
+    }
+    if n.get_view("shortsLockupViewModel") is .Some(v) { found.videos.push(short(v)); return }
+    if n.get_view("playlistRenderer") is .Some(v) { found.videos.push(album(v)); return }
+    // Its videos are under it too.
+    if n.get_view("officialCardViewModel") is .Some(v) {
+        let channel = card_row(v)
+        if !channel.id.is_empty() { found.videos.push(move channel) }
     }
     for i in 0..n.len() { if child(n, i) is .Some(c) { collect(c, mut found) } }
 }

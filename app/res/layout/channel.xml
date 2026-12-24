@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A channel in a list: among search results with its subscribers, among the followed with its groups at the right. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:gravity="center_vertical" android:minHeight="64dp"
+    android:paddingHorizontal="20dp" android:paddingVertical="10dp">
+    <ImageView android:id="@+id/image" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/circle"
+        android:clipToOutline="true" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="16dp" android:orientation="vertical">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textColor="@color/text" android:textFontWeight="350" android:textSize="16sp" />
+        <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/channel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:ellipsize="end" android:maxLines="1" android:maxWidth="140dp"
+        android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+</LinearLayout>

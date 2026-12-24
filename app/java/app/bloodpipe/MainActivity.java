@@ -23,20 +23,26 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
- * The search page: one word on still water, which sinks to the thumb when there are results to read. A video tapped
- * opens {@link VideoPage} over it.
+ * The search page: one word on still water, which sinks to the thumb when there are results to read. Channels, lists
+ * and the feed are shown in the same list, with their words at the foot. A video tapped opens {@link VideoPage} over it.
  */
 public final class MainActivity extends Activity implements Brain.Screen, VideoPage.Host {
     private final Videos videos = new Videos();
     private final Words words = new Words();
     private float dp;
-    private View root, clear;
+    private View root, clear, foot;
     private Water water;
     private Surface surface;
+    private TabRow tabs;
+    private Head head;
     private ListView results, wordList;
     private EditText field;
     private VideoPage page;
@@ -48,7 +54,15 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private int askedAt;
     private int top, bottom;
     private boolean hadKeyboard;
-    private final Runnable stopTyping = this::putKeyboardAway;
+    private final Runnable stopTyping = () -> {
+        putKeyboardAway();
+        head.stopNaming();
+    };
+    /** Whether a page lies over the search. */
+    private boolean over;
+    /** The list shown, as Blood counts them, and where each one left was scrolled to. */
+    private long shown;
+    private final Map<Long, int[]> places = new HashMap<>();
     /** The line under the finger. */
     private String touched;
     /** Where the search stands: 0 in the middle of the water, 1 at the bottom. */
@@ -71,11 +85,23 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         message = findViewById(R.id.message);
         page = findViewById(R.id.page);
         page.set(this);
+        foot = findViewById(R.id.foot);
+        tabs = findViewById(R.id.tabs);
+        tabs.set(R.style.Word, (i, word, open) -> {
+            // The open one again: back to the top, where what is new will show.
+            if (open) results.setSelection(0);
+            Brain.it.tell("tab", Integer.toString(i));
+        });
 
+        head = new Head(results);
+        results.addHeaderView(head.view, null, false);
+        // For the field in the header.
+        results.setItemsCanFocus(true);
         results.setAdapter(videos);
         results.setOnItemClickListener((list, row, i, id) -> {
             putKeyboardAway();
-            Brain.it.tell("play", videos.getItem(i).optString("id"));
+            head.stopNaming();
+            Brain.it.tell("play", ((JSONObject) list.getItemAtPosition(i)).optString("id"));
         });
         results.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView list, int now) {
@@ -86,7 +112,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             }
 
             @Override public void onScroll(AbsListView list, int first, int shown, int total) {
-                if (total == askedAt || first + shown < total - 6 || !state.equals("ready")) return;
+                // The header counts too, on an empty list as well.
+                if (videos.getCount() == 0 || total == askedAt || first + shown < total - 6 || !state.equals("ready")) return;
                 askedAt = total;
                 Brain.it.tell("more");
             }
@@ -106,7 +133,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         });
         // On the empty page all the water is the search field.
         water.setOnClickListener(v -> {
-            if (query == null || query.isEmpty()) type();
+            if (!over && (query == null || query.isEmpty())) type();
         });
         water.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         message.setOnClickListener(v -> Brain.it.tell("retry"));
@@ -151,6 +178,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
             });
             clear.setTranslationX(-bars.right);
+            foot.setPadding(bars.left, 0, bars.right, 0);
             place();
             return WindowInsets.CONSUMED;
         });
@@ -160,6 +188,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         };
         root.addOnLayoutChangeListener(resized);
         field.addOnLayoutChangeListener(resized);
+        foot.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
         if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
         if (saved == null) receive(getIntent());
@@ -173,6 +202,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         CharSequence text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : intent.getDataString();
         if (text == null) return;
         putKeyboardAway();
+        head.stopNaming();
         Brain.it.tell("link", text.toString());
     }
 
@@ -214,6 +244,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override public void show(JSONObject frame) throws JSONException {
         String now = frame.getString("query");
         state = frame.getString("state");
+        over = frame.getBoolean("over");
         int count = frame.getJSONArray("videos").length();
         boolean started = true;
         if (!now.equals(query)) {
@@ -227,14 +258,40 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         }
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
-        boolean fresh = videos.getCount() == 0;
-        videos.set(frame.getJSONArray("videos"));
-        if (fresh) results.setSelectionFromTop(0, 0);
+        list(frame.getLong("page"), frame.optJSONObject("head"), frame.getJSONArray("videos"));
+        tabs.show(frame.getJSONArray("tabs"));
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
         arrange(started);
         boolean open = page.isOpen();
         page.show(frame.optJSONObject("playing"));
         if (open != page.isOpen()) opened();
+    }
+
+    /** Fills the list. One left comes back where it was, and rows stay under the finger when others come above. */
+    private void list(long next, JSONObject channel, JSONArray rows) {
+        View first = results.getChildAt(0);
+        int at = results.getFirstVisiblePosition();
+        int y = first == null ? 0 : first.getTop() - results.getPaddingTop();
+        boolean turned = next != shown, fresh = videos.getCount() == 0;
+        // The header is the first position; the rows follow it.
+        JSONObject was = turned || at == 0 || at > videos.getCount() ? null : (JSONObject) results.getItemAtPosition(at);
+        if (turned) {
+            places.put(shown, new int[] {at, y});
+            shown = next;
+            askedAt = 0;
+            head.stopNaming();
+        }
+        head.show(channel);
+        videos.set(rows);
+        if (turned) {
+            int[] place = places.getOrDefault(next, new int[2]);
+            results.setSelectionFromTop(place[0], place[1]);
+        } else if (fresh) {
+            results.setSelectionFromTop(0, 0);
+        } else if (was != null) {
+            int now = videos.find(was.optString("id")) + 1;
+            if (now > 0 && now != at) results.setSelectionFromTop(now, y);
+        }
     }
 
     /** The video page came or went: under it the search rests, out of a screen reader's way too. */
@@ -276,14 +333,15 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private void arrange(boolean slowly) {
         boolean typing = field.hasFocus(), searched = query != null && !query.isEmpty();
         int count = videos.getCount();
-        boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && searched && state.equals("ready");
+        boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && (searched || over) && state.equals("ready");
         // Invisible, not gone: a list never measured starts without its space at the top.
-        results.setVisibility(!typing && count > 0 ? View.VISIBLE : View.INVISIBLE);
+        results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
+        field.setVisibility(over ? View.INVISIBLE : View.VISIBLE);
         message.setText(failed ? R.string.failed : R.string.nothing);
         message.setVisibility(!typing && (failed || nothing) ? View.VISIBLE : View.GONE);
         message.setClickable(failed);
-        sink(typing || searched ? 1 : 0, slowly);
+        sink(typing || searched || over ? 1 : 0, slowly && !over);
         place();
     }
 
@@ -314,20 +372,22 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         large = Math.min(large, fits);
         float size = large + (small - large) * down;
         if (Math.abs(field.getTextSize() - size) > .5f) field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
-        float middle = (height - bottom) * .42f, foot = height - bottom - 56 * dp;
-        float y = middle + (foot - middle) * down;
+        float middle = (height - bottom) * .42f, low = height - bottom - 56 * dp;
+        float y = middle + (low - middle) * down;
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
-        clear.setVisibility(field.length() > 0 ? View.VISIBLE : View.GONE);
+        clear.setVisibility(!over && field.length() > 0 ? View.VISIBLE : View.GONE);
+        foot.setTranslationY(low - foot.getHeight() / 2f);
+        foot.setVisibility(field.hasFocus() || hadKeyboard ? View.INVISIBLE : View.VISIBLE);
         // The words end where the search begins, which grows with larger text.
-        int end = height - Math.round(foot - 30 * dp);
+        int end = height - Math.round(low - 30 * dp);
         if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) {
             wordList.setPadding(0, top, 0, end);
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }
-        surface.set(field, down, top);
+        surface.set(field, down, top, over);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
     }
 
@@ -357,7 +417,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @SuppressWarnings("deprecation") // The manifest keeps this one.
     @Override public void onBackPressed() {
         if (page.isOpen()) page.back();
+        else if (head.isNaming()) head.stopNaming();
         else if (field.hasFocus()) putKeyboardAway();
+        else if (over) Brain.it.tell("back");
         else if (query == null || query.isEmpty()) super.onBackPressed();
         else search("");
     }

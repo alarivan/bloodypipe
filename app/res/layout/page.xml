@@ -15,7 +15,9 @@
                 android:lineSpacingMultiplier="1.1" android:textColor="@color/night_text" android:textFontWeight="300" android:textSize="22sp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
                 android:layout_marginEnd="-14dp" android:gravity="center_vertical">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <!-- Tapped, it goes to the channel. -->
+                <LinearLayout android:id="@+id/by" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
+                    android:minHeight="48dp" android:gravity="center_vertical" android:background="@drawable/pressed">
                     <TextView android:id="@+id/channel" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
                         android:maxLines="1" android:textColor="@color/night_text" android:textFontWeight="350" android:textSize="15sp" />
                     <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"

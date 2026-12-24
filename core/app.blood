@@ -3,8 +3,10 @@ namespace bloodpipe.core
 
 /// `t`: `start` (text: what was last to be saved), `typing` (text: the search field now), `forget` (text: a search made
 /// before), `search` (text; empty goes back to the empty page), `restore` (text: the same, not made by hand), `more` (the list's end is near), `play` (text: a listed
-/// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
-/// (id, ok: a request came back, its body beside the event).
+/// row's id: a video plays, a channel or playlist opens), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), `answer`
+/// (id, ok: a request came back, its body beside the event), `channel` (the playing video's), `back` (from the page over
+/// the search), `tab` (text: which word at the foot), `subscribe` (the page's channel, or no longer), `group` (text: a
+/// group to put it in or take it out of) or `join` (text: a new group's name).
 @derive(std.Json)
 pub struct Event {
     pub t: str = ""
@@ -31,6 +33,14 @@ pub struct Frame {
     pub videos: Vec<Video> = []
     /// `ready`, `loading` or `failed`.
     pub state: str = "ready"
+    /// Which list this is: another for every search, page and tab, so the host can put each back where it was.
+    pub page: u64 = 0
+    /// A page lies over the search: the videos and state are its.
+    pub over: bool = false
+    /// The top of a channel's page.
+    pub head: Option<Head> = .None
+    /// The words at the foot.
+    pub tabs: Vec<Tab> = []
     pub playing: Option<Playing> = .None
     pub asks: Vec<Ask> = []
     /// To be kept on the phone and handed back at the next start; empty when nothing changed.
@@ -42,6 +52,7 @@ pub struct Frame {
 pub struct Saved {
     /// The searches made, newest first.
     pub searches: Vec<str> = []
+    pub followed: Vec<Followed> = []
 }
 
 pub struct App {
@@ -65,6 +76,12 @@ pub struct App {
     opening: u64 = 0
     dating: u64 = 0
     asks: Vec<Ask> = []
+    /// The pages over the search, the last on top, and the feed, kept when left.
+    pages: Vec<Page> = []
+    feed: Feed = Feed {}
+    /// The last page key given out, and the search's.
+    keys: u64 = 0
+    search_key: u64 = 0
 }
 
 fn new_id(mut a: App) -> u64 {
@@ -97,6 +114,9 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.save = true
         }
         "search" | "restore" => {
+            a.pages = []
+            stop_renewing(mut a)
+            a.search_key = new_key(mut a)
             a.query = e.text.trim()
             a.videos = []
             a.next = ""
@@ -107,10 +127,18 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
                 find(mut a)
             }
         }
-        "more" => if a.state == "ready" && !a.next.is_empty() { find(mut a) }
-        "play" => for v in a.videos.clone() {
-            if v.id == e.text { play(mut a, v.clone(), 0) }
+        "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
+        "play" => for v in rows(a) {
+            if v.id == e.text { tapped(mut a, v.clone()); break }
         }
+        "channel" => if a.playing is .Some(p) && !p.channel_id.is_empty() {
+            visit(mut a, Video { kind: "channel", id: p.channel_id.clone(), title: p.video.channel.clone() })
+        }
+        "back" => back(mut a)
+        "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { choose(mut a, i) }
+        "subscribe" => subscribe(mut a)
+        "group" => join(mut a, e.text, true)
+        "join" => join(mut a, e.text, false)
         "link" => if read_link(e.text) is .Some(l) {
             play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start)
         } else {
@@ -123,10 +151,12 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "close" => a.playing = .None
         "retry" => if a.playing is .Some(p) {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
-        } else if a.state == "failed" { find(mut a) }
+        } else if !a.pages.is_empty() { again(mut a) }
+            else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
-            else if e.id == a.dating && e.ok { dated(mut a, body) }
-            else if e.id == a.suggesting && e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) }
+            else if e.id == a.dating { if e.ok { dated(mut a, body) } }
+            else if e.id == a.suggesting { if e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) } }
+            else { arrived(mut a, e.id, e.ok, body) }
         _ => {}
     }
 }
@@ -139,17 +169,49 @@ fn found(mut a: App, ok: bool, body: [u8]) {
     let found = Found {}
     collect(root, mut found)
     for v in found.videos {
-        // YouTube repeats a video now and then.
-        if !a.videos.any({ had => had.id == v.id }) { a.videos.push(v.clone()) }
+        // Playlists come later. YouTube repeats a video now and then.
+        if v.kind != "playlist" && !a.videos.any({ had => had.id == v.id }) { a.videos.push(v.clone()) }
     }
     a.next = found.next.clone()
     a.state = "ready"
 }
 
+/// The rows of the list shown.
+fn rows(a: App) -> Vec<Video> {
+    let n = a.pages.len()
+    if n == 0 { a.videos.clone() }
+    else if a.pages[n - 1].kind == "feed" { feed_rows(a) }
+    else { a.pages[n - 1].videos.clone() }
+}
+
 pub fn App.frame(mut a: App) -> Frame {
     let save = if std.mem.take(mut a.save) { std.json.encode(a.saved) } else { "" }
-    Frame {
-        query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: a.videos.clone(), state: a.state.clone()
-        playing: a.playing.clone(), asks: std.mem.take(mut a.asks), save
+    let f = Frame {
+        query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: rows(a), state: a.state.clone()
+        playing: a.playing.clone(), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
+    let n = a.pages.len()
+    if n == 0 {
+        if a.query.is_empty() && !a.saved.followed.is_empty() { f.tabs.push(Tab { text: "subscriptions" }) }
+        return f
+    }
+    f.over = true
+    f.page = a.pages[n - 1].key
+    f.state = a.pages[n - 1].state.clone()
+    if a.pages[n - 1].kind == "feed" {
+        f.tabs = shown_words(a)
+        f.state = if a.feed.shown is .Channels { "ready" } else if !a.feed.out.is_empty() { "loading" } else if a.feed.failed { "failed" } else { "ready" }
+    } else if a.pages[n - 1].kind == "playlist" {
+        f.tabs.push(Tab { text: a.pages[n - 1].name.clone(), on: true })
+    } else {
+        for s in a.pages[n - 1].tabs { f.tabs.push(Tab { text: s.name.clone(), on: s.name == a.pages[n - 1].tab }) }
+        let head = Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].subscribers.clone() }
+        for c in a.saved.followed {
+            if c.id != a.pages[n - 1].id { continue }
+            head.followed = true
+            for g in groups(a.saved.followed) { head.groups.push(Tab { text: g.clone(), on: in_group(c, g) }) }
+        }
+        f.head = .Some(move head)
+    }
+    f
 }

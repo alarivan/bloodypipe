@@ -7,5 +7,6 @@
     <color name="soft">@color/night_soft</color>
     <color name="firm">@color/night_firm</color>
     <color name="blank">#17A8C0CA</color>
+    <color name="hairline">#66A8C0CA</color>
     <bool name="light">false</bool>
 </resources>

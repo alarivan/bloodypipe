@@ -1,0 +1,365 @@
+/// Channels and playlists: the pages that lie over the search, what YouTube is asked for them, and what its newer
+/// shapes hold.
+namespace bloodpipe.core
+
+/// The params of a channel's Videos tab.
+const VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"
+
+/// The tabs shown of those a channel has, in this order.
+const TABS: [str; 5] = ["Videos", "Shorts", "Live", "Playlists", "Albums"]
+
+/// A word at the foot or under a channel's name.
+@derive(std.Json)
+pub struct Tab {
+    pub text: str = ""
+    /// The open one, or a group the channel is in.
+    pub on: bool = false
+}
+
+/// The top of a channel's page.
+@derive(std.Json)
+pub struct Head {
+    pub name: str = ""
+    pub image: str = ""
+    /// "21.5M subscribers"
+    pub about: str = ""
+    pub followed: bool = false
+    pub groups: Vec<Tab> = []
+}
+
+/// A tab the channel has, and what YouTube is asked for it.
+struct Section {
+    name: str = ""
+    params: str = ""
+}
+
+/// A page over the search.
+struct Page {
+    /// Another for every page and tab, see `Frame.page`.
+    key: u64 = 0
+    /// `feed`, `channel` or `playlist`; of the last two, the id.
+    kind: str = ""
+    id: str = ""
+    name: str = ""
+    image: str = ""
+    subscribers: str = ""
+    tabs: Vec<Section> = []
+    /// The open tab; empty on a channel with none of ours.
+    tab: str = ""
+    videos: Vec<Video> = []
+    next: str = ""
+    state: str = "ready"
+    /// The request it waits for.
+    asked: u64 = 0
+}
+
+fn ask_browse(id: u64, browse: str, params: str, next: str) -> Ask {
+    let body = "{$WEB,"
+    if !next.is_empty() { body.push("\"continuation\":${std.json.encode(next)}}") }
+    else { body.push("\"browseId\":${std.json.encode(browse)},\"params\":${std.json.encode(params)}}") }
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", body }
+}
+
+/// Asks for what the `i`th page shows, or for its rest.
+fn load(mut a: App, i: u64) {
+    let id = new_id(mut a)
+    a.pages[i].asked = id
+    a.pages[i].state = "loading"
+    let browse = a.pages[i].id.clone()
+    let params = ""
+    if a.pages[i].kind == "playlist" { browse = "VL$browse" }
+    else {
+        params = VIDEOS.clone()
+        for s in a.pages[i].tabs { if s.name == a.pages[i].tab { params = s.params.clone() } }
+    }
+    a.asks.push(ask_browse(id, browse, params, a.pages[i].next))
+}
+
+fn new_key(mut a: App) -> u64 {
+    a.keys += 1
+    a.keys
+}
+
+/// Opens a channel, as its row has it, over whatever is shown; a video is closed for it.
+fn visit(mut a: App, move c: Video) {
+    a.playing = .None
+    let n = a.pages.len()
+    if n > 0 && a.pages[n - 1].id == c.id { return }
+    let key = new_key(mut a)
+    a.pages.push(Page { key, kind: "channel", id: c.id.clone(), name: c.title.clone(), image: c.image.clone(), subscribers: c.about.clone(), tab: "Videos" })
+    load(mut a, n)
+}
+
+/// What a tap on a listed row does.
+fn tapped(mut a: App, move v: Video) {
+    match v.kind {
+        "channel" => visit(mut a, move v)
+        "playlist" => {
+            let key = new_key(mut a)
+            a.pages.push(Page { key, kind: "playlist", id: v.id.clone(), name: v.title.clone() })
+            load(mut a, a.pages.len() - 1)
+        }
+        _ => {
+            let n = a.pages.len()
+            if n > 0 && a.pages[n - 1].kind == "channel" { v.channel = a.pages[n - 1].name.clone() }
+            play(mut a, move v, 0)
+        }
+    }
+}
+
+fn back(mut a: App) {
+    if (try a.pages.pop()).ok() is .Some(p) && p.kind == "feed" { stop_renewing(mut a) }
+}
+
+/// A word at the foot: a channel's tab, one of the feed's, or on the empty page the way to the feed.
+fn choose(mut a: App, i: u64) {
+    let n = a.pages.len()
+    if n == 0 {
+        if i == 0 && a.query.is_empty() && !a.saved.followed.is_empty() { open_feed(mut a) }
+        return
+    }
+    if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }
+    if a.pages[n - 1].kind != "channel" || i >= a.pages[n - 1].tabs.len() || a.pages[n - 1].tabs[i].name == a.pages[n - 1].tab { return }
+    a.pages[n - 1].tab = a.pages[n - 1].tabs[i].name.clone()
+    a.pages[n - 1].key = new_key(mut a)
+    a.pages[n - 1].videos = []
+    a.pages[n - 1].next = ""
+    load(mut a, n - 1)
+}
+
+/// The end of the top page's list is near.
+fn further(mut a: App) {
+    let n = a.pages.len()
+    if n > 0 && a.pages[n - 1].state == "ready" && !a.pages[n - 1].next.is_empty() { load(mut a, n - 1) }
+}
+
+/// Asks once more for what failed on the top page.
+fn again(mut a: App) {
+    let n = a.pages.len()
+    if n == 0 { return }
+    if a.pages[n - 1].kind == "feed" {
+        if a.feed.failed { renew_feed(mut a) }
+    } else if a.pages[n - 1].state == "failed" { load(mut a, n - 1) }
+}
+
+/// The answer to a request of some page's, or of the feed's; to none when what asked is gone.
+fn arrived(mut a: App, id: u64, ok: bool, body: [u8]) {
+    for i in 0..a.pages.len() {
+        if a.pages[i].asked != id { continue }
+        a.pages[i].asked = 0
+        a.pages[i].state = "failed"
+        if !ok { return }
+        let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+        fill(mut a, i, root)
+        return
+    }
+    gather(mut a, id, ok, body)
+}
+
+fn fill(mut a: App, i: u64, root: std.json.Value) {
+    let found = Found {}
+    // The rest of a list comes by itself, though a playlist's brings its first part along again.
+    if dig(root, "onResponseReceivedActions") is .Some(more) {
+        collect(more, mut found)
+    } else {
+        if a.pages[i].kind == "channel" {
+            heading(mut a, i, root)
+            let tabs = sections(root)
+            if !tabs.is_empty() { a.pages[i].tabs = move tabs }
+            if !a.pages[i].tabs.any({ s => s.name == a.pages[i].tab }) {
+                if a.pages[i].tabs.is_empty() { a.pages[i].tab = "" }
+                else {
+                    // No Videos tab: the first there is.
+                    a.pages[i].tab = a.pages[i].tabs[0].name.clone()
+                    load(mut a, i)
+                    return
+                }
+            }
+        }
+        if open_tab(root) is .Some(t) { collect(t, mut found) }
+    }
+    for v in found.videos {
+        let row = v.clone()
+        // The page says whose they are.
+        if a.pages[i].kind == "channel" { row.channel = "" }
+        if !a.pages[i].videos.any({ had => had.id == row.id }) { a.pages[i].videos.push(move row) }
+    }
+    a.pages[i].next = found.next.clone()
+    a.pages[i].state = "ready"
+}
+
+/// The channel's name, picture and subscribers; what is kept of a followed one is brought up to date.
+fn heading(mut a: App, i: u64, root: std.json.Value) {
+    let name = words(root, "metadata.channelMetadataRenderer.title")
+    if !name.is_empty() { a.pages[i].name = name }
+    let image = url_at(root, "header.pageHeaderRenderer.content.pageHeaderViewModel.image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources", true)
+    if image.is_empty() { image = url_at(root, "metadata.channelMetadataRenderer.avatar.thumbnails", false) }
+    if !image.is_empty() { a.pages[i].image = image }
+    let subscribers = subscribers_in(root, "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows")
+    if !subscribers.is_empty() { a.pages[i].subscribers = subscribers }
+    for f in mut a.saved.followed {
+        if f.id == a.pages[i].id && (f.name != a.pages[i].name || f.image != a.pages[i].image) {
+            f.name = a.pages[i].name.clone()
+            f.image = a.pages[i].image.clone()
+            a.save = true
+        }
+    }
+}
+
+/// The `i`th of a channel's tabs, the search among them.
+fn tab_at(root: std.json.Value, i: u64) -> Option<view std.json.Value> from { root } {
+    let .Some(all) = dig(root, "contents.twoColumnBrowseResultsRenderer.tabs") else { return .None }
+    let .Some(one) = child(all, i) else { return .None }
+    child(one, 0)
+}
+
+fn open_tab(root: std.json.Value) -> Option<view std.json.Value> from { root } {
+    let i: u64 = 0
+    while tab_at(root, i) is .Some(t) {
+        let on = if t.get_view("selected") is .Some(yes) { yes.as_bool() ?? false } else { false }
+        if on { return .Some(t) }
+        i += 1
+    }
+    .None
+}
+
+fn sections(root: std.json.Value) -> Vec<Section> {
+    let out: Vec<Section> = []
+    for name in TABS {
+        let i: u64 = 0
+        while tab_at(root, i) is .Some(t) {
+            let title = words(t, "title")
+            if title == name || (name == "Albums" && title == "Releases") {
+                out.push(Section { name: name.clone(), params: words(t, "endpoint.browseEndpoint.params") })
+                break
+            }
+            i += 1
+        }
+    }
+    out
+}
+
+/// The address of the first picture of a list of sizes, or of the last, which is the largest.
+fn url_at(n: std.json.Value, path: str, last: bool) -> str {
+    let .Some(all) = dig(n, path) else { return "" }
+    if all.len() == 0 { return "" }
+    let .Some(one) = child(all, if last { all.len() - 1 } else { 0 }) else { return "" }
+    let url = words(one, "url")
+    if url.starts_with("//") { "https:$url" } else { url }
+}
+
+/// The texts of the `i`th line under a title.
+fn line(rows: std.json.Value, i: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(row) = child(rows, i) else { return out }
+    let .Some(parts) = row.get_view("metadataParts") else { return out }
+    for j in 0..parts.len() {
+        if child(parts, j) is .Some(part) {
+            let text = words(part, "text.content")
+            if !text.is_empty() { out.push(text) }
+        }
+    }
+    out
+}
+
+fn subscribers_in(n: std.json.Value, path: str) -> str {
+    let .Some(rows) = dig(n, path) else { return "" }
+    for i in 0..rows.len() { for text in line(rows, i) { if text.contains("subscriber") { return text.clone() } } }
+    ""
+}
+
+/// The words on a thumbnail: a length, "LIVE", "13 videos".
+fn badges(n: std.json.Value, mut out: Vec<str>) {
+    if n.get_view("thumbnailBadgeViewModel") is .Some(badge) {
+        let text = words(badge, "text")
+        if !text.is_empty() { out.push(text) }
+        return
+    }
+    for i in 0..n.len() { if child(n, i) is .Some(c) { badges(c, mut out) } }
+}
+
+/// A video, playlist or album as channels, playlists and artists' cards show it.
+fn lockup(v: std.json.Value) -> Option<Video> {
+    let kind = words(v, "contentType")
+    let list = kind.ends_with("PLAYLIST") || kind.ends_with("ALBUM")
+    // A trimmed answer does not say, and holds videos only.
+    if !list && !kind.is_empty() && !kind.ends_with("VIDEO") { return .None }
+    let out = Video { id: words(v, "contentId"), title: words(v, "metadata.lockupMetadataViewModel.title.content") }
+    let marks: Vec<str> = []
+    if v.get_view("contentImage") is .Some(c) { badges(c, mut marks) }
+    if list {
+        out.kind = "playlist"
+        out.image = url_at(v, "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources", false)
+        if !marks.is_empty() { out.about = marks[0].clone() }
+        return .Some(move out)
+    }
+    out.image = url_at(v, "contentImage.thumbnailViewModel.image.sources", false)
+    if out.image.is_empty() { out.image = "https://i.ytimg.com/vi/${out.id}/mqdefault.jpg" }
+    let about: Vec<str> = []
+    let under: Vec<str> = []
+    if dig(v, "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) && rows.len() > 0 {
+        under = line(rows, rows.len() - 1)
+        // The channel is named on a line of its own, or before the views and the age.
+        if rows.len() > 1 { for text in line(rows, 0) { if out.channel.is_empty() { out.channel = text.clone() } } }
+        else if under.len() > 2 {
+            out.channel = under[0].clone()
+            under = under.slice(1, under.len())
+        }
+    }
+    if marks.any({ m => m.lower() == "upcoming" }) { out.about = "Upcoming"; return .Some(move out) }
+    if marks.any({ m => m.lower() == "live" }) { about.push("Live") }
+    for m in marks { if m.contains(":") { about.push(m.clone()) } }
+    for text in under { about.push(text.clone()) }
+    out.about = std.text.join(about, " · ")
+    .Some(move out)
+}
+
+/// A Short on a channel's tab.
+fn short(v: std.json.Value) -> Video {
+    let views = words(v, "overlayMetadata.secondaryText.content")
+    if dig(v, "overlayMetadata.secondRow.metadataParts") is .Some(parts) && child(parts, 0) is .Some(part) { views = words(part, "text.content") }
+    Video {
+        id: words(v, "onTap.innertubeCommand.reelWatchEndpoint.videoId"), title: words(v, "overlayMetadata.primaryText.content"), about: views
+        image: url_at(v, "thumbnailViewModel.thumbnailViewModel.image.sources", false)
+    }
+}
+
+/// A channel among search results.
+fn channel_row(v: std.json.Value) -> Video {
+    // Where there is a handle, YouTube writes the subscribers in the place of the video count.
+    let about = words(v, "videoCountText")
+    if !about.contains("subscriber") { about = words(v, "subscriberCountText") }
+    if !about.contains("subscriber") { about = "" }
+    Video { kind: "channel", id: words(v, "channelId"), title: words(v, "title"), about, image: url_at(v, "thumbnail.thumbnails", true) }
+}
+
+/// An artist's card at the top of the results, as the channel it is; its id is empty when it names none.
+fn card_row(card: std.json.Value) -> Video {
+    let out = Video { kind: "channel" }
+    let .Some(head) = dig(card, "header.pageHeaderViewModel") else { return out }
+    out.title = words(head, "title.dynamicTextViewModel.text.content")
+    out.image = url_at(head, "image.contentPreviewImageViewModel.image.sources", true)
+    out.about = subscribers_in(head, "metadata.contentMetadataViewModel.metadataRows")
+    let .Some(rows) = dig(head, "actions.flexibleActionsViewModel.actionsRows") else { return out }
+    for i in 0..rows.len() {
+        let .Some(row) = child(rows, i) else { continue }
+        let .Some(actions) = row.get_view("actions") else { continue }
+        for j in 0..actions.len() {
+            if child(actions, j) is .Some(action) && out.id.is_empty() { out.id = words(action, "subscribeButtonViewModel.channelId") }
+        }
+    }
+    out
+}
+
+/// An album on an artist's channel.
+fn album(v: std.json.Value) -> Video {
+    let count = words(v, "videoCount")
+    let about = if count == "1" { "1 video" } else { "$count videos" }
+    // "Taylor Swift · Album": the last says what it is.
+    if dig(v, "shortBylineText.runs") is .Some(runs) && runs.len() > 2 && child(runs, runs.len() - 1) is .Some(last) {
+        about = "${words(last, "text")} · $about"
+    }
+    let image = ""
+    if dig(v, "thumbnails") is .Some(all) && child(all, 0) is .Some(first) { image = url_at(first, "thumbnails", false) }
+    Video { kind: "playlist", id: words(v, "playlistId"), title: words(v, "title"), about, image }
+}
