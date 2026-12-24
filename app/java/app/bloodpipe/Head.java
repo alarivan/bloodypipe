@@ -44,9 +44,6 @@ final class Head {
             stopNaming();
             return true;
         });
-        naming.setOnFocusChangeListener((v, focused) -> {
-            if (!focused) stopNaming();
-        });
     }
 
     /** Shows Blood's head of the page; null on a page without one. */
