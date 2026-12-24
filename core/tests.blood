@@ -1,0 +1,87 @@
+namespace bloodpipe.core
+
+/// A video, a live stream, one to come and the way to more, in the shape YouTube answers.
+const ANSWER: str = """
+    {"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
+    {"videoRenderer":{"videoId":"peSv5IT5Ve4","title":{"runs":[{"text":"Blender "},{"text":"basics"}]},"lengthText":{"simpleText":"8:27"},
+    "shortViewCountText":{"simpleText":"2.5M views"},"shortBylineText":{"runs":[{"text":"RoBuilder"}]},
+    "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg","width":360},{"url":"https://i.ytimg.com/large.jpg","width":720}]}}},
+    {"videoRenderer":{"videoId":"HuP9HDzVJi8","title":{"runs":[{"text":"Harbour"}]},"shortViewCountText":{"runs":[{"text":"8.2K"},{"text":" watching"}]}}},
+    {"videoRenderer":{"videoId":"PhI1EBqEcmc","title":{"runs":[{"text":"Launch"}]},"upcomingEventData":{"startTime":"1798400000"}}}]}},
+    {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"MORE"}}}}]}}}
+    """
+
+fn ids(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push("${v.id} ") }
+    out
+}
+
+fn searched() -> App {
+    let a = App {}
+    a.event(Event { t: "search", text: " blender " }, "")
+    let id = if a.frame().ask is .Some(ask) { ask.id } else { 0 }
+    a.event(Event { t: "answer", id, ok: true }, ANSWER)
+    a
+}
+
+test "a search shows its videos, live and upcoming ones too" {
+    let a = searched()
+    let f = a.frame()
+    assert f.query == "blender"
+    assert f.state == "ready"
+    assert ids(f) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
+    assert f.videos[0].title == "Blender basics"
+    assert f.videos[0].channel == "RoBuilder"
+    assert f.videos[0].about == "8:27 · 2.5M views"
+    assert f.videos[0].image == "https://i.ytimg.com/small.jpg"
+    assert f.videos[1].about == "Live · 8.2K watching"
+    assert f.videos[2].about == "Upcoming"
+}
+
+test "more goes on where the list ended, once, without repeats" {
+    let a = searched()
+    a.event(Event { t: "more" }, "")
+    let first = a.frame().ask
+    assert first is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
+    a.event(Event { t: "more" }, "")
+    assert a.frame().ask is .None
+    a.event(Event { t: "answer", id: a.id, ok: true }, ANSWER)
+    let f = a.frame()
+    assert ids(f) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
+    assert f.state == "ready"
+}
+
+test "when more fails, trying again keeps the list and goes on from the same place" {
+    let a = searched()
+    a.event(Event { t: "more" }, "")
+    a.event(Event { t: "answer", id: a.id, ok: false }, "")
+    a.event(Event { t: "retry" }, "")
+    let f = a.frame()
+    assert ids(f) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
+    assert f.ask is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
+}
+
+test "an answer to an earlier search is ignored" {
+    let a = searched()
+    let old = a.id
+    a.event(Event { t: "search", text: "cats" }, "")
+    a.event(Event { t: "answer", id: old, ok: true }, ANSWER)
+    assert a.frame().videos.is_empty()
+    a.event(Event { t: "search", text: "" }, "")
+    let f = a.frame()
+    assert f.query == "" && f.state == "ready" && f.ask is .None
+}
+
+test "a failed search can be tried again" {
+    let a = App {}
+    a.event(Event { t: "search", text: "a \"quoted\" word" }, "")
+    a.event(Event { t: "answer", id: a.id, ok: true }, "<html>")
+    assert a.frame().state == "failed"
+    a.event(Event { t: "retry" }, "")
+    let f = a.frame()
+    assert f.state == "loading"
+    assert f.ask is .Some(ask) && ask.body.contains("\"query\":\"a \\\"quoted\\\" word\"")
+    a.event(Event { t: "answer", id: a.id, ok: false }, "")
+    assert a.frame().state == "failed"
+}

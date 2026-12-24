@@ -1,0 +1,36 @@
+/// Finding things in YouTube's deep answers.
+namespace bloodpipe.core
+
+/// The `i`th element of a list or value of an object.
+fn child(n: std.json.Value, i: u64) -> Option<view std.json.Value> from { n } {
+    match n {
+        .List { items } => if i < items.len() { .Some(items[i]) } else { .None }
+        .Object { values, .. } => if i < values.len() { .Some(values[i]) } else { .None }
+        _ => .None
+    }
+}
+
+/// The value at a dotted path of keys.
+fn dig(n: std.json.Value, path: str) -> Option<view std.json.Value> from { n } {
+    let at: view std.json.Value = n
+    let from: u64 = 0
+    while from <= path.len() {
+        let to = path.find_from(".", from) ?? path.len()
+        let .Some(next) = at.get_view(path[from..to]) else { return .None }
+        at = next
+        from = to + 1
+    }
+    .Some(at)
+}
+
+/// The text at a path, in any of the ways YouTube writes it: a string, `simpleText` or `runs`.
+fn words(n: std.json.Value, path: str) -> str {
+    let .Some(v) = dig(n, path) else { return "" }
+    if v.as_str() is .Some(s) { return s }
+    if v.get_view("simpleText") is .Some(s) { return s.as_str() ?? "" }
+    let out = ""
+    if v.get_view("runs") is .Some(runs) {
+        for i in 0..runs.len() { if child(runs, i) is .Some(run) { out.push(words(run, "text")) } }
+    }
+    out
+}

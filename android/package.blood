@@ -1,0 +1,9 @@
+/// `bloodpipe.core` as an Android library.
+Package {
+    name: "bloodpipe.android"
+    deps: [Dep { name: "bloodpipe.core" }]
+    ffi: Ffi {
+        symbols: ["bloodpipe_*", "JNI_OnLoad"]
+        common: Link { c_sources: ["jni.c"], c_flags: ["-std=c23"] }
+    }
+}

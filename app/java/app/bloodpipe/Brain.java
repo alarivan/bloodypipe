@@ -1,0 +1,120 @@
+package app.bloodpipe;
+
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The app's one brain: runs Blood on a thread of its own, sends the requests it asks for, and hands every frame to
+ * the screen. It lives as long as the process, so turning the phone loses nothing.
+ */
+final class Brain {
+    interface Screen {
+        void show(JSONObject frame) throws JSONException;
+    }
+
+    static final Brain it = new Brain();
+    private static final byte[] NOTHING = {};
+
+    private final Handler blood;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService net = Executors.newCachedThreadPool();
+    // Blood's thread only.
+    private long app;
+    // Main thread only.
+    private Screen screen;
+    private JSONObject last;
+
+    private Brain() {
+        HandlerThread thread = new HandlerThread("blood");
+        thread.start();
+        blood = new Handler(thread.getLooper());
+        blood.post(() -> app = Core.open());
+    }
+
+    /** Shows the frames on {@code screen} from now on. */
+    void watch(Screen screen) {
+        this.screen = screen;
+        if (last != null) show(last);
+    }
+
+    /** {@code screen} went away; the one after it may be watching already. */
+    void leave(Screen screen) {
+        if (this.screen == screen) this.screen = null;
+    }
+
+    /** Whether nothing has happened yet in this process. */
+    boolean isNew() {
+        return last == null;
+    }
+
+    void tell(String type) {
+        tell(type, "");
+    }
+
+    void tell(String type, String text) {
+        step("{\"t\":\"" + type + "\",\"text\":" + JSONObject.quote(text) + "}", NOTHING);
+    }
+
+    private void step(String event, byte[] body) {
+        blood.post(() -> {
+            byte[] out = Core.step(app, event.getBytes(StandardCharsets.UTF_8), body);
+            try {
+                JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
+                JSONObject ask = frame.optJSONObject("ask");
+                if (ask != null) net.execute(() -> send(ask));
+                main.post(() -> {
+                    last = frame;
+                    show(frame);
+                });
+            } catch (JSONException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private void show(JSONObject frame) {
+        try {
+            if (screen != null) screen.show(frame);
+        } catch (JSONException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private void send(JSONObject ask) {
+        byte[] answer = NOTHING;
+        boolean ok = false;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(ask.optString("url")).openConnection();
+            c.setConnectTimeout(10_000);
+            c.setReadTimeout(20_000);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setDoOutput(true);
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(ask.optString("body").getBytes(StandardCharsets.UTF_8));
+            }
+            // An error status throws here.
+            try (InputStream in = c.getInputStream()) {
+                answer = in.readAllBytes();
+            }
+            ok = true;
+        } catch (IOException e) {
+            // Blood hears that it failed.
+            if (c != null) c.disconnect();
+        }
+        step("{\"t\":\"answer\",\"id\":" + ask.optLong("id") + ",\"ok\":" + ok + "}", answer);
+    }
+}

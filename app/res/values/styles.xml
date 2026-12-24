@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/water_top</item>
+        <item name="android:windowSplashScreenBackground">@color/water_top</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar">@bool/light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:textColorHighlight">#40809AA5</item>
+    </style>
+    <string name="search">search</string>
+    <string name="clear">Clear search</string>
+    <string name="nothing">Nothing found</string>
+    <string name="failed">Couldn\'t reach YouTube.\nTap to try again.</string>
+</resources>

@@ -1,0 +1,25 @@
+/// The one way in: an event goes in, the frame to show comes out, both JSON. The host calls from one thread.
+namespace bloodpipe.android
+
+extern service Host {
+    fn emit(data: [u8]) = "bloodpipe_emit";
+    fn on_load(vm: std.ffi.CSize) -> i32 = "bloodpipe_onload";
+}
+
+/// Blood's link script exports only Blood exports, so `jni.c`'s comes through here.
+@export("JNI_OnLoad")
+pub fn jni_on_load(vm: std.ffi.CSize, _reserved: std.ffi.CSize) -> i32 { provide { Host } { Host.on_load(vm) } }
+
+@export("bloodpipe_open")
+pub fn open() -> u64 { std.hot.box_new<bloodpipe.core.App>(bloodpipe.core.App {}) }
+
+@export("bloodpipe_step")
+pub fn step(handle: u64, event: [u8], body: [u8]) -> bool {
+    let .Some(app) = std.hot.try_box_take<bloodpipe.core.App>(handle) else { return false }
+    defer { std.hot.box_put<bloodpipe.core.App>(handle, move app) }
+    let e = std.json.decode_bytes<bloodpipe.core.Event>(event) catch { std.json.Bad { .. } => return false }
+    app.event(e, body)
+    let out = std.json.encode(app.frame())
+    provide { Host } { Host.emit(out) }
+    true
+}

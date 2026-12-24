@@ -1,0 +1,207 @@
+package app.bloodpipe;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.graphics.Insets;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextPaint;
+import android.text.TextWatcher;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AbsListView;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The search page: one word on still water, which sinks to the thumb when there are results to read. */
+public final class MainActivity extends Activity implements Brain.Screen {
+    private final Videos videos = new Videos();
+    private float dp;
+    private View root, clear;
+    private Water water;
+    private Surface surface;
+    private ListView results;
+    private EditText field;
+    private TextView message;
+    /** The search shown, null before the first frame. */
+    private String query;
+    private String state = "";
+    /** How long the list was when more was asked for: once for each length. */
+    private int askedAt;
+    private int top, bottom;
+    /** Where the search stands: 0 in the middle of the water, 1 at the bottom. */
+    private float down;
+    private ValueAnimator sinking;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().setDecorFitsSystemWindows(false);
+        setContentView(R.layout.main);
+        dp = getResources().getDisplayMetrics().density;
+        root = findViewById(R.id.root);
+        water = findViewById(R.id.water);
+        surface = findViewById(R.id.surface);
+        results = findViewById(R.id.results);
+        field = findViewById(R.id.field);
+        clear = findViewById(R.id.clear);
+        message = findViewById(R.id.message);
+
+        results.setAdapter(videos);
+        results.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView list, int now) {
+                if (now == SCROLL_STATE_IDLE) return;
+                putKeyboardAway();
+                // The rest of the list did not come: a new scroll asks again.
+                if (state.equals("failed")) Brain.it.tell("retry");
+            }
+
+            @Override public void onScroll(AbsListView list, int first, int shown, int total) {
+                if (total == askedAt || first + shown < total - 6 || !state.equals("ready")) return;
+                askedAt = total;
+                Brain.it.tell("more");
+            }
+        });
+        // On the empty page all the water is the search field.
+        water.setOnClickListener(v -> {
+            if (query == null || query.isEmpty()) type();
+        });
+        water.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        message.setOnClickListener(v -> Brain.it.tell("retry"));
+        clear.setOnClickListener(v -> empty());
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                place();
+            }
+        });
+        field.setOnEditorActionListener((v, action, key) -> {
+            putKeyboardAway();
+            // Only spaces are no search.
+            if (field.getText().toString().trim().isEmpty()) field.setText("");
+            Brain.it.tell("search", field.getText().toString());
+            return true;
+        });
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            top = bars.top;
+            bottom = bars.bottom;
+            // The water runs under the camera's cutout; what is read or tapped does not.
+            results.setPadding(bars.left, top + Math.round(4 * dp), bars.right, bottom + Math.round(120 * dp));
+            clear.setTranslationX(-bars.right);
+            place();
+            return WindowInsets.CONSUMED;
+        });
+        // The field too: it grows with its words, and stands by its middle.
+        View.OnLayoutChangeListener resized = (v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) root.post(this::place);
+        };
+        root.addOnLayoutChangeListener(resized);
+        field.addOnLayoutChangeListener(resized);
+        // Android ended the app while it was away: search again.
+        if (saved != null && Brain.it.isNew()) Brain.it.tell("search", saved.getString("query", ""));
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        Brain.it.watch(this);
+    }
+
+    @Override protected void onStop() {
+        Brain.it.leave(this);
+        super.onStop();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("query", query);
+    }
+
+    @Override public void show(JSONObject frame) throws JSONException {
+        String now = frame.getString("query");
+        state = frame.getString("state");
+        int count = frame.getJSONArray("videos").length();
+        if (!now.equals(query)) {
+            if (!field.hasFocus() || now.isEmpty()) field.setText(now);
+            // One too long to fit shows its start.
+            if (!field.hasFocus()) field.setSelection(0);
+            sink(now.isEmpty() ? 0 : 1, query != null);
+            query = now;
+        }
+        // Every new search passes through an empty list, one for the same words too.
+        if (count == 0) askedAt = 0;
+        boolean fresh = videos.getCount() == 0;
+        videos.set(frame.getJSONArray("videos"));
+        if (fresh) results.setSelectionFromTop(0, 0);
+        // Invisible, not gone: a list never measured starts without its space at the top.
+        results.setVisibility(count > 0 ? View.VISIBLE : View.INVISIBLE);
+        clear.setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && !now.isEmpty() && state.equals("ready");
+        message.setText(failed ? R.string.failed : R.string.nothing);
+        message.setVisibility(failed || nothing ? View.VISIBLE : View.GONE);
+        message.setClickable(failed);
+        place();
+    }
+
+    private void sink(float to, boolean slowly) {
+        if (sinking != null) sinking.cancel();
+        sinking = ValueAnimator.ofFloat(down, to).setDuration(slowly ? 500 : 0);
+        sinking.setInterpolator(new DecelerateInterpolator(2));
+        sinking.addUpdateListener(a -> {
+            down = (float) a.getAnimatedValue();
+            place();
+        });
+        sinking.start();
+    }
+
+    /** Puts the search where it stands now, above the keyboard, as large as its words allow. */
+    private void place() {
+        int height = root.getHeight(), room = field.getWidth();
+        if (height == 0 || room == 0) return;
+        CharSequence words = field.length() > 0 ? field.getText() : field.getHint();
+        float px = getResources().getDisplayMetrics().scaledDensity, small = 26 * px, large = 58 * px;
+        TextPaint paint = new TextPaint(field.getPaint());
+        paint.setTextSize(large);
+        // Long words are written smaller, with a little room left for the caret; past the least size they scroll.
+        float fits = Math.max(18 * px, large * .94f * room / Math.max(1, paint.measureText(words, 0, words.length())));
+        small = Math.min(small, fits);
+        large = Math.min(large, fits);
+        float size = large + (small - large) * down;
+        if (Math.abs(field.getTextSize() - size) > .5f) field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
+        float middle = (height - bottom) * .42f, foot = height - bottom - 56 * dp;
+        float y = middle + (foot - middle) * down;
+        field.setTranslationY(y - field.getHeight() / 2f);
+        clear.setTranslationY(y - clear.getHeight() / 2f);
+        clear.setAlpha(down);
+        surface.set(field, down, top);
+        water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0), middle + 32 * dp);
+    }
+
+    private void type() {
+        field.requestFocus();
+        getSystemService(InputMethodManager.class).showSoftInput(field, 0);
+    }
+
+    private void putKeyboardAway() {
+        if (!field.hasFocus()) return;
+        root.requestFocus();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(), 0);
+    }
+
+    private void empty() {
+        putKeyboardAway();
+        Brain.it.tell("search");
+    }
+
+    @SuppressWarnings("deprecation") // The manifest keeps this one.
+    @Override public void onBackPressed() {
+        if (query == null || query.isEmpty()) super.onBackPressed();
+        else empty();
+    }
+}

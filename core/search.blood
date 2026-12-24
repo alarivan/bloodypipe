@@ -1,0 +1,51 @@
+/// Searching YouTube: what to ask, and the videos in the answer.
+namespace bloodpipe.core
+
+@derive(std.Json)
+pub struct Video {
+    pub id: str = ""
+    pub title: str = ""
+    pub channel: str = ""
+    /// "8:27 · 2.5M views", "Live · 8.2K watching" or "Upcoming"
+    pub about: str = ""
+    pub image: str = ""
+}
+
+struct Found {
+    videos: Vec<Video> = []
+    /// Asks for the rest.
+    next: str = ""
+}
+
+/// The body of a search as YouTube's web page sends it, for videos only; `next` goes on with an earlier one.
+fn search_body(query: str, next: str) -> str {
+    let body = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20260805.01.00\",\"hl\":\"en\",\"gl\":\"US\"}},"
+    if next.is_empty() { body.push("\"query\":${std.json.encode(query)},\"params\":\"EgIQAQ==\"}") }
+    else { body.push("\"continuation\":${std.json.encode(next)}}") }
+    body
+}
+
+/// Collects every video under `n`, in order.
+fn collect(n: std.json.Value, mut found: Found) {
+    if n.get_view("videoRenderer") is .Some(v) {
+        let about = words(v, "lengthText")
+        if about.is_empty() { about = if v.get_view("upcomingEventData") is .Some(_) { "Upcoming" } else { "Live" } }
+        let views = words(v, "shortViewCountText")
+        if !views.is_empty() { about.push(" · $views") }
+        found.videos.push(Video {
+            id: words(v, "videoId"), title: words(v, "title"), channel: words(v, "shortBylineText"), about, image: picture(v)
+        })
+        return
+    }
+    if dig(n, "continuationItemRenderer.continuationEndpoint.continuationCommand") is .Some(more) {
+        found.next = words(more, "token")
+        return
+    }
+    for i in 0..n.len() { if child(n, i) is .Some(c) { collect(c, mut found) } }
+}
+
+/// The smallest thumbnail, 360 wide: as large as a list shows it.
+fn picture(video: std.json.Value) -> str {
+    let .Some(all) = dig(video, "thumbnail.thumbnails") else { return "" }
+    if child(all, 0) is .Some(small) { words(small, "url") } else { "" }
+}

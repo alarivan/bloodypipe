@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The meditation app's lake: water from top to bottom, and what is written on it. -->
+<resources>
+    <color name="water_top">#E4EAEC</color>
+    <color name="water_bottom">#D3DDE0</color>
+    <color name="ink">#314A54</color>
+    <color name="text">#3E5660</color>
+    <color name="soft">#4A6069</color>
+    <color name="firm">#1D333D</color>
+    <!-- Where a picture is still to come. -->
+    <color name="blank">#17314A54</color>
+    <color name="icon_water">#0F181D</color>
+    <bool name="light">true</bool>
+</resources>
