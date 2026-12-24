@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextPaint;
 import android.text.TextWatcher;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -47,6 +48,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private int askedAt;
     private int top, bottom;
     private boolean hadKeyboard;
+    private final Runnable stopTyping = this::putKeyboardAway;
+    /** The line under the finger. */
+    private String touched;
     /** Where the search stands: 0 in the middle of the water, 1 at the bottom. */
     private float down, sinksTo;
     private ValueAnimator sinking;
@@ -88,7 +92,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             }
         });
         wordList.setAdapter(words);
-        wordList.setOnItemClickListener((list, row, i, id) -> search(words.getItem(i)));
+        // The line meant is the one touched: others may take its place before the finger is up.
+        wordList.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                int i = wordList.pointToPosition(Math.round(e.getX()), Math.round(e.getY()));
+                touched = i < 0 ? null : words.getItem(i);
+            }
+            return false;
+        });
+        wordList.setOnItemClickListener((list, row, i, id) -> {
+            search(touched == null ? words.getItem(i) : touched);
+            touched = null;
+        });
         // On the empty page all the water is the search field.
         water.setOnClickListener(v -> {
             if (query == null || query.isEmpty()) type();
@@ -120,9 +135,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         ((View) root.getParent()).setOnApplyWindowInsetsListener((v, insets) -> {
             page.setEdge(insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()));
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            // The keyboard was put away: so is the typing.
+            // The keyboard was put away: so is the typing. Turning the phone hides it too, but only for a moment.
             boolean keyboard = insets.isVisible(WindowInsets.Type.ime());
-            if (hadKeyboard && !keyboard) root.post(this::putKeyboardAway);
+            if (keyboard) root.removeCallbacks(stopTyping);
+            else if (hadKeyboard) root.postDelayed(stopTyping, 300);
             hadKeyboard = keyboard;
             top = bars.top;
             bottom = bars.bottom;
@@ -145,7 +161,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         root.addOnLayoutChangeListener(resized);
         field.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
-        if (saved != null && Brain.it.isNew()) Brain.it.tell("search", saved.getString("query", ""));
+        if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
         if (saved == null) receive(getIntent());
     }
 
@@ -201,9 +217,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         int count = frame.getJSONArray("videos").length();
         boolean started = true;
         if (!now.equals(query)) {
-            if (!field.hasFocus() || now.isEmpty()) field.setText(now);
-            // One too long to fit shows its start.
-            if (!field.hasFocus()) field.setSelection(0);
+            if (!field.hasFocus()) {
+                field.setText(now);
+                // One too long to fit shows its start.
+                field.setSelection(0);
+            }
             started = query != null;
             query = now;
         }
@@ -212,9 +230,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean fresh = videos.getCount() == 0;
         videos.set(frame.getJSONArray("videos"));
         if (fresh) results.setSelectionFromTop(0, 0);
-        words.set(frame.getJSONArray("words"), field.getText().toString());
-        // The best is the last.
-        wordList.setSelection(words.getCount() - 1);
+        if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
         arrange(started);
         boolean open = page.isOpen();
         page.show(frame.optJSONObject("playing"));
@@ -306,9 +322,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         clear.setVisibility(field.length() > 0 ? View.VISIBLE : View.GONE);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(foot - 30 * dp);
-        if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) wordList.setPadding(0, top, 0, end);
+        if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) {
+            wordList.setPadding(0, top, 0, end);
+            // It counts with the new space only once laid out.
+            wordList.post(this::toBest);
+        }
         surface.set(field, down, top);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
+    }
+
+    /** The best line is the last. */
+    private void toBest() {
+        wordList.setSelection(words.getCount() - 1);
     }
 
     private void type() {

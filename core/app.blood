@@ -2,7 +2,7 @@
 namespace bloodpipe.core
 
 /// `t`: `start` (text: what was last to be saved), `typing` (text: the search field now), `forget` (text: a search made
-/// before), `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
+/// before), `search` (text; empty goes back to the empty page), `restore` (text: the same, not made by hand), `more` (the list's end is near), `play` (text: a listed
 /// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
 /// (id, ok: a request came back, its body beside the event).
 @derive(std.Json)
@@ -89,14 +89,14 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.past.retain({ p => p != e.text })
             a.save = true
         }
-        "search" => {
+        "search" | "restore" => {
             a.query = e.text.trim()
             a.videos = []
             a.next = ""
             a.state = "ready"
             a.searching = 0
             if !a.query.is_empty() {
-                remember(mut a, a.query.clone())
+                if e.t == "search" { remember(mut a, a.query.clone()) }
                 find(mut a)
             }
         }

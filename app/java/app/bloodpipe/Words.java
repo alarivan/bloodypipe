@@ -18,10 +18,13 @@ final class Words extends BaseAdapter {
     private JSONArray all = new JSONArray();
     private String typed = "";
 
-    void set(JSONArray words, String typed) {
+    /** Whether they are for something else typed than before. */
+    boolean set(JSONArray words, String typed) {
+        String before = this.typed;
         all = words;
         this.typed = typed.trim().toLowerCase(Locale.ROOT);
         notifyDataSetChanged();
+        return !before.equals(this.typed);
     }
 
     @Override public int getCount() {
@@ -45,7 +48,7 @@ final class Words extends BaseAdapter {
         String text = getItem(i);
         SpannableString words = new SpannableString(text);
         // What is typed already is fainter: the eye goes to what is not.
-        int at = typed.isEmpty() ? -1 : text.toLowerCase(Locale.ROOT).indexOf(typed);
+        int at = typed.isEmpty() ? -1 : (" " + text.toLowerCase(Locale.ROOT)).indexOf(" " + typed);
         if (at >= 0 && at + typed.length() <= text.length()) {
             words.setSpan(new ForegroundColorSpan(list.getContext().getColor(R.color.soft)), at, at + typed.length(), 0);
         }

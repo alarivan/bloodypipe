@@ -13,7 +13,8 @@ pub struct Word {
 }
 
 fn ask_words(id: u64, typed: str) -> Ask {
-    let url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&xhr=t&hl=en&gl=US&q="
+    // Without `oe` the answer is not UTF-8.
+    let url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&xhr=t&oe=utf-8&hl=en&gl=US&q="
     std.enc.push_percent(mut url, typed, .Component)
     Ask { id, url }
 }

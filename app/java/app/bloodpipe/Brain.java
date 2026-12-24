@@ -106,11 +106,11 @@ final class Brain {
                 JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
                 JSONObject ask = frame.optJSONObject("ask");
                 if (ask != null) net.execute(() -> send(ask));
-                if (!frame.getString("save").isEmpty()) save(frame.getString("save"));
                 main.post(() -> {
                     last = frame;
                     show(frame);
                 });
+                if (!frame.getString("save").isEmpty()) save(frame.getString("save"));
             } catch (JSONException e) {
                 throw new AssertionError(e);
             }

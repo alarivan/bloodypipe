@@ -343,3 +343,28 @@ test "suggestions for what is no longer typed are ignored" {
     answered(mut a, WORDS)
     assert lines(mut a) == ""
 }
+
+test "a hundred searches are kept, and room is left for suggestions" {
+    let a = App {}
+    for i in 0..105 { a.event(Event { t: "search", text: "blend $i" }, "") }
+    let kept = std.json.decode<Vec<str>>(a.frame().save)?
+    assert kept.len() == 100 && kept[0] == "blend 104" && kept[99] == "blend 5"
+    a.event(Event { t: "typing", text: "" }, "")
+    assert a.frame().words.len() == 12
+    a.event(Event { t: "typing", text: " ble " }, "")
+    assert a.frame().ask is .Some(ask) && ask.url.contains("&oe=utf-8&") && ask.url.ends_with("&q=ble")
+    a.event(Event { t: "answer", id: a.id, ok: false }, WORDS)
+    assert lines(mut a) == "*blend 104, *blend 103, *blend 102, "
+    a.event(Event { t: "answer", id: a.id, ok: true }, "[\"ble\",[[\"a\"],[\"b\"],[\"c\"],[\"d\"],[\"e\"],[\"f\"],[\"g\"],[\"h\"],[\"i\"],[\"beyoncé\"]]]")
+    assert lines(mut a) == "*blend 104, *blend 103, *blend 102, a, b, c, d, e, f, g, h, i, "
+}
+
+test "a search restored after the app was ended is not one made again" {
+    let a = App {}
+    a.event(Event { t: "start", text: "[\"dogs\"]" }, "")
+    a.event(Event { t: "restore", text: "cats" }, "")
+    let f = a.frame()
+    assert f.query == "cats" && f.state == "loading" && f.save == ""
+    a.event(Event { t: "typing", text: "" }, "")
+    assert lines(mut a) == "*dogs, "
+}
