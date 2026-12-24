@@ -2,19 +2,19 @@ namespace bloodpipe.core
 
 /// As the player reports them: a landscape video with each height in two codecs, three subtitles and one sound.
 const FILM: str = """
-    {"pictures":[{"width":1920,"height":1080},{"width":256,"height":144},{"width":1280,"height":720},{"width":1280,"height":720},{"width":854,"height":480},{"width":1920,"height":1080}],
+    {"heights":[1080,144,720,720,480,1080],
     "sounds":[{"name":"Default","on":true}],
     "subtitles":[{"name":"English","language":"en"},{"name":"Deutsch (Deutschland)","language":"de-de"},{"name":"日本語","language":"ja"}],
-    "now":{"width":1920,"height":1080}}
+    "now":1080}
     """
 
 /// An upright one with dubbed sounds, each listed for both bit rates, and no subtitles.
 const SHORT: str = """
-    {"pictures":[{"width":1080,"height":1920},{"width":720,"height":1280},{"width":144,"height":256}],
+    {"heights":[1080,720,144],
     "sounds":[{"name":"bn - dubbed","language":"bn","own":"বাংলা"},{"name":"Deutsch - dubbed","language":"de","own":"Deutsch"},
     {"name":"American English - original","language":"en-us","own":"English (United States)","on":true},
     {"name":"bn - dubbed","language":"bn","own":"বাংলা"},{"name":"American English - original","language":"en-us","own":"English (United States)","on":true}],
-    "now":{"width":720,"height":1280}}
+    "now":720}
     """
 
 fn hear(mut a: App, t: str, text: str) {
@@ -56,7 +56,7 @@ fn wished(mut a: App) -> str {
     "${w.height}/${w.most} ${w.subtitles}|${w.sound} ${w.speed} ${w.pitch}"
 }
 
-test "the rows of a video, and its heights highest first, an upright one by its short side" {
+test "the rows of a video, and its heights highest first" {
     let a = searched()
     watching(mut a, FILM)
     assert menu(mut a) == ""

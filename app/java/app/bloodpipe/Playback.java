@@ -121,20 +121,20 @@ final class Playback {
         // None while it opens, or opens again: what was found stays.
         if (tracks.isEmpty()) return;
         try {
-            JSONArray pictures = new JSONArray(), sounds = new JSONArray(), subtitles = new JSONArray();
+            JSONArray heights = new JSONArray(), sounds = new JSONArray(), subtitles = new JSONArray();
             for (Tracks.Group group : tracks.getGroups()) {
                 for (int i = 0; i < group.length; i++) {
                     // Not what this phone cannot play.
                     if (!group.isTrackSupported(i)) continue;
                     Format f = group.getTrackFormat(i);
-                    if (group.getType() == C.TRACK_TYPE_VIDEO) pictures.put(size(f.width, f.height));
+                    if (group.getType() == C.TRACK_TYPE_VIDEO) heights.put(height(f.width, f.height));
                     else if (group.getType() == C.TRACK_TYPE_AUDIO) sounds.put(track(f, group.isSelected()));
                     else if (group.getType() == C.TRACK_TYPE_TEXT) subtitles.put(track(f, group.isSelected()));
                 }
             }
             VideoSize now = player.getVideoSize();
-            String found = new JSONObject().put("pictures", pictures).put("sounds", sounds).put("subtitles", subtitles)
-                    .put("now", size(now.width, now.height)).put("live", player.isCurrentMediaItemLive()).toString();
+            String found = new JSONObject().put("heights", heights).put("sounds", sounds).put("subtitles", subtitles)
+                    .put("now", height(now.width, now.height)).put("live", player.isCurrentMediaItemLive()).toString();
             if (found.equals(told)) return;
             told = found;
             Brain.it.tell("tracks", found);
@@ -143,8 +143,9 @@ final class Playback {
         }
     }
 
-    private static JSONObject size(int width, int height) throws JSONException {
-        return new JSONObject().put("width", Math.max(0, width)).put("height", Math.max(0, height));
+    /** As YouTube names it, by the 16:9 frame the picture fits in, either way up: 1080 for 1080x1920 and 1920x804 too. */
+    private static int height(int width, int height) {
+        return Math.max(0, Math.max(Math.min(width, height), Math.round(Math.max(width, height) * 9 / 16f)));
     }
 
     private static JSONObject track(Format f, boolean on) throws JSONException {
@@ -172,7 +173,7 @@ final class Playback {
                     if (f.label != null && f.label.equals(group.getType() == C.TRACK_TYPE_AUDIO ? sound : subtitles)) chosen.add(i);
                     continue;
                 }
-                int side = Math.min(f.width, f.height);
+                int side = height(f.width, f.height);
                 if (side == height) chosen.add(i);
                 if (side <= most) {
                     wide = Math.max(wide, f.width);

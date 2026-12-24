@@ -8,12 +8,6 @@ const SPEEDS: [u64; 9] = [50, 75, 100, 125, 150, 175, 200, 250, 300]
 /// In half-steps.
 const PITCHES: [i64; 7] = [-4, -2, -1, 0, 1, 2, 4]
 
-@derive(std.Json, Copy)
-pub struct Size {
-    pub width: u64 = 0
-    pub height: u64 = 0
-}
-
 /// A sound or subtitles, as the playlist has them.
 @derive(std.Json)
 pub struct Track {
@@ -28,11 +22,12 @@ pub struct Track {
 /// What the player found in the video it plays.
 @derive(std.Json)
 pub struct Tracks {
-    pub pictures: Vec<Size> = []
+    /// The heights of its pictures as YouTube names them: 1080 for each of 1920x1080, 1080x1920 and 1920x804.
+    pub heights: Vec<u64> = []
     pub sounds: Vec<Track> = []
     pub subtitles: Vec<Track> = []
-    /// The picture playing now.
-    pub now: Size = Size {}
+    /// The height playing now.
+    pub now: u64 = 0
     pub live: bool = false
 }
 
@@ -66,7 +61,7 @@ pub struct Choice {
 /// What the player is to do.
 @derive(std.Json)
 pub struct Wish {
-    /// The picture's short side; 0 to adapt to the network, then not above `most`, if that is not 0.
+    /// 0 to adapt to the network, then not above `most`, if that is not 0.
     pub height: u64 = 0
     pub most: u64 = 0
     /// Names of tracks: an empty sound is the video's own, empty subtitles are none.
@@ -137,15 +132,10 @@ fn wish(a: App) -> Wish {
     Wish { height, most, sound: a.choosing.sound.clone(), subtitles, speed, pitch }
 }
 
-fn short_side(s: Size) -> u64 { std.num.min(s.width, s.height) }
-
 /// The heights the video has, highest first.
 fn heights(a: App) -> Vec<u64> {
     let out: Vec<u64> = []
-    for s in a.choosing.found.pictures {
-        let h = short_side(s)
-        if h > 0 && !out.contains(h) { out.push(h) }
-    }
+    for h in a.choosing.found.heights { if h > 0 && !out.contains(h) { out.push(h) } }
     out.sort_by { x, y => y.cmp(x) }
     out
 }
@@ -224,7 +214,7 @@ fn choice(key: str, name: str, on: bool) -> Choice { Choice { key: key.clone(), 
 
 fn rows(a: App, made_in: str) -> Vec<Choice> {
     let h = height(a)
-    let now = short_side(a.choosing.found.now)
+    let now = a.choosing.found.now
     let quality = if h > 0 { "${h}p" } else if now > 0 { "Auto, ${now}p" } else { "Auto" }
     let out: Vec<Choice> = [setting("quality", "Quality", quality)]
     let none = a.choosing.found.subtitles.is_empty()
@@ -247,7 +237,7 @@ fn options(a: App, made_in: str) -> Vec<Choice> {
         "quality" => {
             let h = height(a)
             for x in heights(a) { out.push(choice("$x", "${x}p", x == h)) }
-            let now = short_side(a.choosing.found.now)
+            let now = a.choosing.found.now
             out.push(choice("0", if now > 0 { "Auto, now ${now}p" } else { "Auto" }, h == 0))
         }
         "subtitles" => {
