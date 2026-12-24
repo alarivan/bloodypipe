@@ -19,6 +19,7 @@
     <string name="pause">Pause</string>
     <string name="full">Fullscreen</string>
     <string name="small">Leave fullscreen</string>
+    <string name="video">Video</string>
     <string name="position">Position</string>
     <string name="live">Live</string>
     <string name="failed">Couldn\'t reach YouTube.\nTap to try again.</string>

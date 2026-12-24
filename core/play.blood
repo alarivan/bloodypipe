@@ -14,6 +14,8 @@ pub struct Playing {
     /// The playlist, and the user agent to fetch it as.
     pub url: str = ""
     pub agent: str = ""
+    /// The language the video was made in, such as `en-US`; empty with only one sound.
+    pub language: str = ""
 }
 
 /// What each request to the player starts with.
@@ -57,6 +59,19 @@ fn fail_playing(mut a: App, why: str) {
     a.playing = .Some(Playing { video: p.video.clone(), state: "failed", why: why.clone() })
 }
 
+/// The playlist does not say which of its sounds is no dub, but the list of streams beside it does: "en-US.4".
+fn original(root: std.json.Value) -> str {
+    let .Some(streams) = dig(root, "streamingData.adaptiveFormats") else { return "" }
+    for i in 0..streams.len() {
+        let .Some(sound) = child(streams, i) else { continue }
+        if dig(sound, "audioTrack.audioIsDefault") is .Some(yes) && (yes.as_bool() ?? false) {
+            let id = words(sound, "audioTrack.id")
+            return id[0..id.find(".") ?? id.len()].clone()
+        }
+    }
+    ""
+}
+
 /// The answer to what `open` asked: a visitor's id, or the player's.
 fn opened(mut a: App, ok: bool, body: [u8]) {
     let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
@@ -69,7 +84,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
         let .Some(p) = std.mem.take(mut a.playing) else { return }
-        a.playing = .Some(Playing { video: p.video.clone(), state: "ready", url, agent: AGENT })
+        a.playing = .Some(Playing { video: p.video.clone(), state: "ready", url, agent: AGENT, language: original(root) })
         return
     }
     if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && renew(mut a) { return }

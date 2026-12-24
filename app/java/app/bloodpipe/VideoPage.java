@@ -13,6 +13,7 @@ import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.SeekBar;
@@ -21,6 +22,7 @@ import android.widget.TextView;
 import androidx.media3.common.C;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.common.VideoSize;
 
 import org.json.JSONObject;
@@ -28,15 +30,13 @@ import org.json.JSONObject;
 /** A video on night water: the picture above, what moves it near the thumb. In fullscreen the picture is everything. */
 final class VideoPage extends ViewGroup implements Player.Listener {
     interface Host {
-        void leave();
-
         /** @param wide whether the picture is wider than high */
         void full(boolean on, boolean wide);
     }
 
     private static final int JUMP = 10;
     /** How long the controls stay in fullscreen. */
-    private static final long SHOWN_MS = 3000;
+    private static final int SHOWN_MS = 3000;
 
     private final float dp = getResources().getDisplayMetrics().density;
     private final Paint water = new Paint();
@@ -59,7 +59,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     public VideoPage(Context context, AttributeSet attributes) {
         super(context, attributes);
         setWillNotDraw(false);
-        setClickable(true);
+        // For a screen reader or a keyboard; a finger's taps go to `taps`.
+        setOnClickListener(v -> {
+            if (isFull) reveal(!revealed);
+        });
+        setContentDescription(context.getString(R.string.video));
         LayoutInflater.from(context).inflate(R.layout.page, this);
         picture = findViewById(R.id.picture);
         still = findViewById(R.id.still);
@@ -81,8 +85,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
             Player p = Playback.get(context);
-            if (p.getPlaybackState() == Player.STATE_ENDED) p.seekTo(0);
-            p.setPlayWhenReady(!p.getPlayWhenReady() || p.getPlaybackState() == Player.STATE_ENDED);
+            boolean ended = p.getPlaybackState() == Player.STATE_ENDED;
+            if (ended) p.seekTo(0);
+            p.setPlayWhenReady(ended || !p.getPlayWhenReady());
             reveal(true);
         });
         line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -148,10 +153,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (failed) still.setVisibility(VISIBLE);
         pause.setEnabled(!failed);
         if (state.equals("ready")) {
-            // Opened again after it broke off, it goes on from there; a live one from now.
-            Player p = Playback.get(getContext());
-            long from = p.getCurrentMediaItem() == null || p.isCurrentMediaItemLive() ? C.TIME_UNSET : p.getCurrentPosition();
-            Playback.play(getContext(), playing.optString("url"), playing.optString("agent"), from);
+            Playback.play(getContext(), playing.optString("url"), playing.optString("agent"), playing.optString("language"));
         }
         time();
     }
@@ -218,14 +220,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     void back() {
         if (isFull) host.full(false, shape > 1);
-        else host.leave();
+        else Brain.it.tell("close");
     }
 
     private void jump(int seconds) {
         Player p = Playback.get(getContext());
         if (!p.isCurrentMediaItemSeekable()) return;
         long to = Math.max(0, p.getCurrentPosition() + seconds * 1000L), end = p.getDuration();
-        p.seekTo(end == C.TIME_UNSET ? to : Math.min(to, end));
+        long now = p.getCurrentTimeline().getWindow(p.getCurrentMediaItemIndex(), new Timeline.Window()).getDefaultPositionMs();
+        // Past what a live stream has sent there is nothing to see yet.
+        if (p.isCurrentMediaItemLive() && to >= now) p.seekToDefaultPosition();
+        else p.seekTo(end == C.TIME_UNSET ? to : Math.min(to, end));
         jump.show(seconds);
         time();
     }
@@ -241,7 +246,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             v.animate().alpha(to).setDuration(200).withEndAction(to > 0 ? null : () -> v.setVisibility(INVISIBLE));
         }
         if (revealed && isOpen()) time();
-        if (isFull && revealed && Playback.get(getContext()).isPlaying()) postDelayed(sink, SHOWN_MS);
+        if (!isFull || !revealed || !Playback.get(getContext()).isPlaying()) return;
+        // Longer for who asked the phone for more time.
+        postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
+                .getRecommendedTimeoutMillis(SHOWN_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS));
     }
 
     private void time() {
@@ -260,7 +268,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
         boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
-        boolean on = p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED;
+        // Idle: not begun, or broken off.
+        boolean on = p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
         pause.setImageResource(on ? R.drawable.pause : R.drawable.play);
         pause.setContentDescription(getContext().getString(on ? R.string.pause : R.string.play));
         // Faint while there is nothing to pause yet.
@@ -289,10 +298,16 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     @Override public void onRenderedFirstFrame() {
         still.setVisibility(GONE);
+        Brain.it.tell("works");
     }
 
     @Override public void onPlayerError(PlaybackException error) {
-        if (isOpen()) Brain.it.tell("broken");
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            // Paused for longer than a live stream looks back: on from now.
+            Player p = Playback.get(getContext());
+            p.seekToDefaultPosition();
+            p.prepare();
+        } else if (isOpen()) Brain.it.tell("broken");
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -339,12 +354,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(shade, 0, edge.top, w, y);
             y += px(22);
             words(title, 22, 3);
+            int foot = h - edge.bottom - px(56), times = foot - px(70);
             for (View v : new View[] {title, channel, about}) {
                 high = height(v, right - left);
+                // On a short page, what does not fit above the line is left out.
+                if (y + high > times - px(28)) high = 0;
                 put(v, left, y, right, y + high);
                 y += high + (v == title ? px(12) : 0);
             }
-            int foot = h - edge.bottom - px(56), times = foot - px(70);
             middle(back, left + px(36), foot);
             middle(pause, w / 2, foot);
             middle(full, right - px(36), foot);

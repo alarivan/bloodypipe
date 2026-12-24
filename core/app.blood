@@ -2,7 +2,7 @@
 namespace bloodpipe.core
 
 /// `t`: `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
-/// video's id), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
+/// video's id), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
 /// (id, ok: a request came back, its body beside the event).
 @derive(std.Json)
 pub struct Event {
@@ -76,9 +76,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.renewed = false
             open(mut a)
         }
-        // The playlist's address lasts some hours; a new one may do.
+        // Should it break later, that is another matter.
+        "works" => a.renewed = false
+        // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
-        "close" => { a.playing = .None; a.opening = 0 }
+        "close" => a.playing = .None
         "retry" => if a.playing is .Some(p) {
             if p.state == "failed" { a.renewed = false; open(mut a) }
         } else if a.state == "failed" { find(mut a) }

@@ -135,10 +135,14 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     @Override protected void onStop() {
         Brain.it.leave(this);
-        page.detach();
         // Until sound can go on in the background, leaving the app pauses; a new theme or language does not.
         if (page.isOpen() && !isChangingConfigurations()) Playback.get(this).pause();
         super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        page.detach();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -185,13 +189,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
-    @Override public void leave() {
-        Brain.it.tell("close");
-    }
-
     @Override public void full(boolean on, boolean wide) {
-        setRequestedOrientation(!wide ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                : on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+        if (!on) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+        else if (wide) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         fill(on);
     }
 

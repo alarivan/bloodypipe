@@ -87,7 +87,7 @@ test "a failed search can be tried again" {
 }
 
 const VISITOR: str = "{\"responseContext\":{\"visitorData\":\"ME\"}}"
-const PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"hlsManifestUrl\":\"https://playlist\"}}"
+const PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"hlsManifestUrl\":\"https://playlist\",\"adaptiveFormats\":[{\"itag\":1},{\"audioTrack\":{\"id\":\"ar.3\",\"audioIsDefault\":false}},{\"audioTrack\":{\"id\":\"en-US.4\",\"audioIsDefault\":true}}]}}"
 const ROBOT: str = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in\"}}"
 
 /// The answer to the last request; the host has taken that with the frame before.
@@ -149,6 +149,39 @@ test "a stream that stops working is opened again once" {
     answered(mut a, PLAYER)
     a.event(Event { t: "broken" }, "")
     assert playing(mut a) == "failed "
+}
+
+test "a stream that worked may break again and again" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    for _ in 0..3 {
+        answered(mut a, PLAYER)
+        a.event(Event { t: "works" }, "")
+        a.event(Event { t: "broken" }, "")
+        assert playing(mut a) == "loading  asks visitor"
+        answered(mut a, VISITOR)
+    }
+}
+
+test "of two videos opened, the last one plays, with a try of its own" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    // The first video's second try is spent.
+    answered(mut a, ROBOT)
+    answered(mut a, VISITOR)
+    let first = a.id
+    a.event(Event { t: "play", text: "HuP9HDzVJi8" }, "")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: first, ok: true }, PLAYER)
+    assert a.frame().playing is .Some(p) && p.state == "loading" && p.video.id == "HuP9HDzVJi8"
+    answered(mut a, ROBOT)
+    assert playing(mut a) == "loading  asks visitor"
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.state == "ready" && p.video.id == "HuP9HDzVJi8" && p.agent == AGENT && p.language == "en-US"
 }
 
 test "the list goes on loading while a video opens" {
