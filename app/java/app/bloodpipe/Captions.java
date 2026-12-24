@@ -14,7 +14,9 @@ import android.widget.TextView;
 
 import androidx.media3.common.text.Cue;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** The subtitles' lines at the foot of the picture, written as the phone's caption settings say. */
 final class Captions extends TextView {
@@ -36,15 +38,15 @@ final class Captions extends TextView {
         super(context, attributes);
         settings = context.getSystemService(CaptioningManager.class);
         setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        style();
     }
 
-    /** Several at once stand one below the other. */
+    /** Several at once stand one below the other; one that goes on into the next piece of the playlist comes twice. */
     void show(List<Cue> cues) {
         this.cues = cues;
         SpannableStringBuilder lines = new SpannableStringBuilder();
+        Set<String> had = new HashSet<>();
         for (Cue cue : cues) {
-            if (cue.text == null) continue;
+            if (cue.text == null || !had.add(cue.text.toString())) continue;
             if (lines.length() > 0) lines.append('\n');
             lines.append(cue.text);
         }

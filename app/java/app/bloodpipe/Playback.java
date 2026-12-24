@@ -28,12 +28,16 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * The one player. It belongs to the process, so a screen drawn anew finds its video still playing. It tells Blood what
  * it finds in a video and does as Blood wishes. Main thread only.
  */
 final class Playback {
+    /** What YouTube names its qualities by. */
+    private static final int[] HEIGHTS = {144, 240, 360, 480, 720, 1080, 1440, 2160, 4320};
+
     private static ExoPlayer player;
     private static String playing = "";
     /** What Blood last heard of this video. */
@@ -143,9 +147,16 @@ final class Playback {
         }
     }
 
-    /** As YouTube names it, by the 16:9 frame the picture fits in, either way up: 1080 for 1080x1920 and 1920x804 too. */
+    /**
+     * As YouTube names it: of its heights the nearest to that of the 16:9 frame the picture fits in, either way up, so
+     * 1080 for 1080x1920 and 2048x858 too; 0 while there is no picture.
+     */
     private static int height(int width, int height) {
-        return Math.max(0, Math.max(Math.min(width, height), Math.round(Math.max(width, height) * 9 / 16f)));
+        int side = Math.max(Math.min(width, height), Math.round(Math.max(width, height) * 9 / 16f));
+        if (side <= 0) return 0;
+        int named = HEIGHTS[0];
+        for (int h : HEIGHTS) if (Math.abs(h - side) < Math.abs(named - side)) named = h;
+        return named;
     }
 
     private static JSONObject track(Format f, boolean on) throws JSONException {
@@ -166,6 +177,8 @@ final class Playback {
         int wide = 0, high = 0;
         for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
             List<Integer> chosen = new ArrayList<>();
+            // Of one height one codec: a change between them shows.
+            String codec = null;
             for (int i = 0; i < group.length; i++) {
                 if (!group.isTrackSupported(i)) continue;
                 Format f = group.getTrackFormat(i);
@@ -174,7 +187,10 @@ final class Playback {
                     continue;
                 }
                 int side = height(f.width, f.height);
-                if (side == height) chosen.add(i);
+                if (side == height) {
+                    if (chosen.isEmpty()) codec = f.sampleMimeType;
+                    if (Objects.equals(codec, f.sampleMimeType)) chosen.add(i);
+                }
                 if (side <= most) {
                     wide = Math.max(wide, f.width);
                     high = Math.max(high, f.height);

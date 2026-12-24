@@ -429,8 +429,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
             put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
-            // A tall picture takes at most half the page, or a third of a short one.
-            int high = Math.min(Math.round((w - edge.left - edge.right) / shape), h > px(560) ? h / 2 : h / 3), y = edge.top + high;
+            // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
+            int high = Math.min(Math.round((w - edge.left - edge.right) / shape), !choosing && h > px(560) ? h / 2 : h / 3), y = edge.top + high;
             picture(edge.left, edge.top, w - edge.right, y);
             put(jump, 0, edge.top, w, y);
             put(shade, 0, edge.top, w, y);

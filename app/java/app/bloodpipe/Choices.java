@@ -17,7 +17,8 @@ final class Choices extends ScrollView {
     private final LinearLayout rows;
     /** The lines shown, to know when they are others. */
     private String keys = "";
-    private boolean others;
+    /** Whether the chosen line is to be brought into sight. */
+    private boolean seek;
     /** Opens the phone's caption settings. */
     Runnable phone;
 
@@ -57,14 +58,19 @@ final class Choices extends ScrollView {
         }
         if (now.toString().equals(keys)) return;
         keys = now.toString();
-        others = true;
+        seek = true;
         requestLayout();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        seek = true;
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
-        if (!others || rows.getChildCount() == 0) return;
-        others = false;
+        if (!seek || rows.getChildCount() == 0) return;
+        seek = false;
         // The chosen one in sight; without one, the bottom.
         View seen = rows.getChildAt(rows.getChildCount() - 1);
         for (int i = 0; i < rows.getChildCount(); i++) if (rows.getChildAt(i).isActivated()) seen = rows.getChildAt(i);
