@@ -72,17 +72,12 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "more" => if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "play" => for v in a.videos.clone() {
-            if v.id != e.text { continue }
-            a.playing = .Some(playing_of(v.clone(), 0))
-            a.renewed = false
-            open(mut a)
+            if v.id == e.text { play(mut a, v.clone(), 0) }
         }
         "link" => if read_link(e.text) is .Some(l) {
-            a.playing = .Some(playing_of(Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start))
-            a.renewed = false
-            open(mut a)
+            play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start)
         } else {
-            a.playing = .Some(Playing { state: "failed", why: "That isn't a link to a YouTube video." })
+            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a link to a YouTube video." })
         }
         // Should it break later, that is another matter.
         "works" => a.renewed = false

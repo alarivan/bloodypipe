@@ -6,6 +6,8 @@ const AGENT: str = "com.google.visionos.youtube/1.04 (RealityDevice17,1; U; CPU 
 
 @derive(std.Json)
 pub struct Playing {
+    /// Another each time a video is opened, the same one again too.
+    pub id: u64 = 0
     pub video: Video = Video {}
     /// `loading`, `ready` or `failed`.
     pub state: str = "loading"
@@ -24,9 +26,12 @@ pub struct Playing {
     pub link: str = ""
 }
 
-fn playing_of(move video: Video, start: u64) -> Playing {
+/// Starts on `video`, at `start` seconds.
+fn play(mut a: App, move video: Video, start: u64) {
     let link = "https://youtu.be/${video.id}"
-    Playing { video: move video, start, link }
+    a.playing = .Some(Playing { id: new_id(mut a), video: move video, start, link })
+    a.renewed = false
+    open(mut a)
 }
 
 /// What each request to the player starts with.
@@ -58,6 +63,8 @@ fn open(mut a: App) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     let id = new_id(mut a)
     a.opening = id
+    // The date still to come may be another video's.
+    a.dating = 0
     a.ask = .Some(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
     a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
 }
@@ -104,6 +111,8 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), ..p })
+        // A live stream's would be the day it was announced.
+        if is_live(root) { return }
         a.dating = new_id(mut a)
         a.ask = .Some(ask_date(a.dating, video))
         return
@@ -122,18 +131,20 @@ fn describe(mut p: Playing, root: std.json.Value) {
         p.video.title = words(d, "title")
         p.video.channel = words(d, "author")
     }
-    if d.get_view("isLive") is .Some(live) && (live.as_bool() ?? false) {
+    if is_live(root) {
         // The list also knew how many are watching.
         if p.video.about.is_empty() { p.video.about = "Live" }
-    } else if (try std.num.parse_u64(words(d, "viewCount"))).ok() is .Some(n) { p.video.about = views(n) }
+    } else if (try std.num.parse_u64(words(d, "viewCount"))).ok() is .Some(n) && n > 0 { p.video.about = views(n) }
 }
+
+fn is_live(root: std.json.Value) -> bool { dig(root, "videoDetails.isLive") is .Some(live) && (live.as_bool() ?? false) }
 
 /// "23.7M views"
 fn views(n: u64) -> str {
     if n == 1 { return "1 view" }
     for (size, name) in [(1_000_000_000u64, "B"), (1_000_000, "M"), (1000, "K")] {
         if n < size { continue }
-        let tenth = n * 10 / size % 10
+        let tenth = n / (size / 10) % 10
         return if n / size < 100 && tenth > 0 { "${n / size}.$tenth$name views" } else { "${n / size}$name views" }
     }
     "$n views"

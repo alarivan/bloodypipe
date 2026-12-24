@@ -60,8 +60,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final Runnable sink = () -> reveal(false);
     private Host host;
     private Insets edge = Insets.NONE;
-    private String id = "", link = "";
-    private boolean isOpen, isFull, dragging, revealed = true;
+    private String link = "";
+    /** Which opening of a video this shows; 0 while closed. */
+    private long id;
+    private boolean isFull, dragging, revealed = true;
     private float shape = 16 / 9f;
 
     public VideoPage(Context context, AttributeSet attributes) {
@@ -96,8 +98,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
                     new ComponentName[] {new ComponentName(context, MainActivity.class)}));
         });
         // The browser itself: a plain address could come back to this app.
-        findViewById(R.id.browser).setOnClickListener(v -> host.start(
-                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse(link))));
+        findViewById(R.id.browser).setOnClickListener(v -> {
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE);
+            // Who opens any address at all.
+            view.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE));
+            host.start(view);
+        });
         full.setOnClickListener(v -> host.full(!isFull, shape > 1));
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
@@ -149,7 +155,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     boolean isOpen() {
-        return isOpen;
+        return id != 0;
     }
 
     /** Shows what Blood says is playing; null closes the page. */
@@ -159,13 +165,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             return;
         }
         JSONObject video = playing.optJSONObject("video");
-        if (!isOpen || !id.equals(video.optString("id"))) open(video);
+        if (id != playing.optLong("id")) open(playing.optLong("id"), video.optString("image"));
         link = playing.optString("link");
-        write(R.id.title, video.optString("title"));
-        write(R.id.name, video.optString("title"));
-        write(R.id.channel, video.optString("channel"));
-        write(R.id.about, video.optString("about"));
-        write(R.id.text, playing.optString("text"));
+        write(findViewById(R.id.title), video.optString("title"));
+        write(name, video.optString("title"));
+        write(findViewById(R.id.channel), video.optString("channel"));
+        write(findViewById(R.id.about), video.optString("about"));
+        write(findViewById(R.id.text), playing.optString("text"));
         // Nothing to share before there is an address.
         findViewById(R.id.share).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
         findViewById(R.id.browser).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
@@ -186,18 +192,16 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     /** Writes words where they changed, so what is being read or scrolled stays put. */
-    private void write(int where, String words) {
-        TextView v = findViewById(where);
+    private static void write(TextView v, String words) {
         if (!words.contentEquals(v.getText())) v.setText(words);
     }
 
-    private void open(JSONObject video) {
-        if (isOpen) Playback.stop();
-        isOpen = true;
-        id = video.optString("id");
+    private void open(long id, String image) {
+        if (isOpen()) Playback.stop();
+        this.id = id;
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
-        Pictures.show(still, video.optString("image"));
+        Pictures.show(still, image);
         shape = 16 / 9f;
         line.setProgress(0);
         attach();
@@ -205,8 +209,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     private void close() {
-        if (!isOpen) return;
-        isOpen = false;
+        if (!isOpen()) return;
+        id = 0;
         removeCallbacks(tick);
         removeCallbacks(sink);
         Playback.stop();
@@ -228,7 +232,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The screen goes away; the player stays. */
     void detach() {
         removeCallbacks(tick);
-        if (!isOpen) return;
+        if (!isOpen()) return;
         Playback.get(getContext()).removeListener(this);
         Playback.get(getContext()).clearVideoSurfaceView(picture);
     }
@@ -239,6 +243,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
         for (TextView v : new TextView[] {at, length}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+        details.setVisibility(on ? INVISIBLE : VISIBLE);
         reveal(true);
         requestLayout();
         invalidate();
@@ -276,7 +281,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             if (to > 0) v.setVisibility(VISIBLE);
             v.animate().alpha(to).setDuration(200).withEndAction(to > 0 ? null : () -> v.setVisibility(INVISIBLE));
         }
-        if (revealed && isOpen) time();
+        if (revealed && isOpen()) time();
         if (!isFull || !revealed || !Playback.get(getContext()).isPlaying()) return;
         // Longer for who asked the phone for more time.
         postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
@@ -285,17 +290,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     private void time() {
         removeCallbacks(tick);
-        if (!isOpen) return;
+        if (!isOpen()) return;
         Player p = Playback.get(getContext());
         boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
         int now = (int) (p.getCurrentPosition() / 1000), end = known ? (int) (p.getDuration() / 1000) : 0;
         if (!dragging) {
             line.setMax(Math.max(1, end));
             line.setProgress(known ? now : 0);
-            at.setText(live ? getContext().getString(R.string.live) : clock(now));
+            write(at, live ? getContext().getString(R.string.live) : clock(now));
             line.setStateDescription(live ? at.getText() : clock(now) + " / " + clock(end));
         }
-        length.setText(known ? clock(end) : "");
+        write(length, known ? clock(end) : "");
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
         boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
@@ -338,7 +343,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             Player p = Playback.get(getContext());
             p.seekToDefaultPosition();
             p.prepare();
-        } else if (isOpen) Brain.it.tell("broken");
+        } else if (isOpen()) Brain.it.tell("broken");
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -375,10 +380,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             height(length, a);
             put(length, right - px(48) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(48), foot + atHigh / 2);
             put(line, left + px(44), foot - px(24), right - px(100), foot + px(24));
-            put(details, 0, 0, 0, 0);
         } else {
-            // A tall picture takes at most half the page.
-            int high = Math.min(Math.round((w - edge.left - edge.right) / shape), h / 2), y = edge.top + high;
+            // A tall picture takes at most half the page, or a third of a short one.
+            int high = Math.min(Math.round((w - edge.left - edge.right) / shape), h > px(560) ? h / 2 : h / 3), y = edge.top + high;
             picture(edge.left, edge.top, w - edge.right, y);
             put(jump, 0, edge.top, w, y);
             put(shade, 0, edge.top, w, y);

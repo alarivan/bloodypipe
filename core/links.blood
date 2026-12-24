@@ -9,7 +9,7 @@ struct Link {
 
 /// The first YouTube video named in `text`, which may have words around its address.
 fn read_link(text: str) -> Option<Link> {
-    for word in text.replace("\n", " ").split(" ") {
+    for word in std.text.split_whitespace(text) {
         let from = if (try word.find("://")).ok() is .Some(at) { at + 3 } else { 0 }
         let address = word[from..].clone()
         let end = address.find("#") ?? address.len()
@@ -20,10 +20,12 @@ fn read_link(text: str) -> Option<Link> {
         let host = path[0].lower()
         let first = if path.len() > 1 { path[1].clone() } else { "" }
         let second = if path.len() > 2 { path[2].clone() } else { "" }
-        let id = if host == "youtu.be" { first } else if !HOSTS.any({ h => h == host }) { "" } else {
+        let named = if host == "youtu.be" { first } else if !HOSTS.any({ h => h == host }) { "" } else {
             match first { "watch" => parameter(query, "v"), "shorts" | "live" | "embed" | "v" => second, _ => "" }
         }
-        if !is_id(id) { continue }
+        let id = named[0..named.skip_bytes(0, { c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' })].clone()
+        // What follows it may be the sentence's: a bracket, a full stop.
+        if id.len() != ID { continue }
         let t = parameter(query, "t")
         return .Some(Link { id, start: seconds(if t.is_empty() { parameter(query, "start") } else { t }) })
     }
@@ -32,15 +34,8 @@ fn read_link(text: str) -> Option<Link> {
 
 const HOSTS: [str; 5] = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com"]
 
-/// Eleven letters, digits, dashes and underscores.
-fn is_id(s: str) -> bool {
-    if s.len() != 11 { return false }
-    for i in 0..s.len() {
-        let c = s.byte(i)
-        if !std.text.is_ascii_alnum(c) && c != '-' && c != '_' { return false }
-    }
-    true
-}
+/// How long a video's id is.
+const ID: u64 = 11
 
 fn parameter(query: str, name: str) -> str {
     for part in query.split("&") { if part.starts_with("$name=") { return part[name.len() + 1..].clone() } }

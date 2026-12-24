@@ -136,10 +136,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private void receive(Intent intent) {
         // Reopened from the recent apps, it brings its old link again.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-        String text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getStringExtra(Intent.EXTRA_TEXT) : intent.getDataString();
+        // Shared text may be styled.
+        CharSequence text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : intent.getDataString();
         if (text == null) return;
         putKeyboardAway();
-        Brain.it.tell("link", text);
+        Brain.it.tell("link", text.toString());
     }
 
     @Override protected void onNewIntent(Intent intent) {

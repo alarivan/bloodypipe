@@ -233,7 +233,58 @@ test "the ways YouTube writes a video's address" {
         ("https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ#x", "dQw4w9WgXcQ 0"), ("http://m.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "dQw4w9WgXcQ 90")
         ("https://youtube.com/shorts/dQw4w9WgXcQ?feature=share", "dQw4w9WgXcQ 0"), ("https://www.youtube.com/live/dQw4w9WgXcQ?start=1h2m3s", "dQw4w9WgXcQ 3723")
         ("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RD", "dQw4w9WgXcQ 0"), ("A title\nhttps://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ 0"), ("youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ 0")
-        ("https://youtu.be/dQw4w9WgXcQ?t=soon", "dQw4w9WgXcQ 0"), ("https://youtu.be/tooshort", "none"), ("https://www.youtube.com/@Blender", "none"), ("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "none")
+        ("https://youtu.be/dQw4w9WgXcQ?t=soon", "dQw4w9WgXcQ 0"), ("https://youtu.be/a-_4w9WgXcQ?t=99999999999999999999999", "a-_4w9WgXcQ 0")
+        ("See (https://youtu.be/dQw4w9WgXcQ), or", "dQw4w9WgXcQ 0"), ("<https://www.youtube.com/watch?v=dQw4w9WgXcQ>.", "dQw4w9WgXcQ 0"), ("One\r\n\thttps://youtu.be/dQw4w9WgXcQ\r\n", "dQw4w9WgXcQ 0"), ("https://youtu.be/dQw4w9WgXcQQ", "none"), ("https://youtu.be/tooshort", "none"), ("https://www.youtube.com/@Blender", "none"), ("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "none")
         ("", "none"), ("://", "none"), ("?#/", "none"),
     ] { assert link(text) == want }
+}
+
+fn about(mut a: App) -> str { if a.frame().playing is .Some(p) { p.video.about.clone() } else { "none" } }
+
+test "a date that comes late is not the next video's" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    let late = a.id
+    a.event(Event { t: "play", text: "HuP9HDzVJi8" }, "")
+    a.event(Event { t: "answer", id: late, ok: true }, DATE)
+    assert about(mut a) == "Live · 8.2K watching"
+}
+
+test "a live stream says so, without a date, however often it breaks" {
+    let a = App {}
+    let live = PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")
+    a.event(Event { t: "link", text: "https://youtu.be/HuP9HDzVJi8" }, "")
+    answered(mut a, VISITOR)
+    for _ in 0..3 {
+        answered(mut a, live)
+        assert a.frame().ask is .None
+        assert about(mut a) == "Live"
+        a.event(Event { t: "works" }, "")
+        a.event(Event { t: "broken" }, "")
+        answered(mut a, VISITOR)
+    }
+}
+
+test "a link that failed is tried again, and one opened again is another" {
+    let a = App {}
+    a.event(Event { t: "link", text: "https://youtu.be/dQw4w9WgXcQ" }, "")
+    answered(mut a, "")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.state == "failed" && p.video.image == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+    let first = if f.playing is .Some(p) { p.id } else { 0 }
+    a.event(Event { t: "retry" }, "")
+    assert a.frame().playing is .Some(p) && p.state == "loading" && p.id == first
+    a.event(Event { t: "link", text: "https://youtu.be/dQw4w9WgXcQ?t=600" }, "")
+    assert a.frame().playing is .Some(p) && p.id != first && p.id > 0 && p.start == 600
+}
+
+test "a video still to come stays upcoming, not one with no views" {
+    let a = searched()
+    a.event(Event { t: "play", text: "PhI1EBqEcmc" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER.replace("23720096", "0").replace("\"OK\"", "\"LIVE_STREAM_OFFLINE\",\"reason\":\"Begins in 3 days.\""))
+    assert about(mut a) == "Upcoming"
+    assert playing(mut a) == "failed Begins in 3 days."
 }
