@@ -102,6 +102,7 @@ final class Brain {
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
             c.setRequestProperty("Content-Type", "application/json");
+            if (!ask.optString("agent").isEmpty()) c.setRequestProperty("User-Agent", ask.optString("agent"));
             c.setDoOutput(true);
             try (OutputStream out = c.getOutputStream()) {
                 out.write(ask.optString("body").getBytes(StandardCharsets.UTF_8));

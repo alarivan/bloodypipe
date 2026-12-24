@@ -1,0 +1,78 @@
+/// Playing a video: YouTube's player is asked as its Vision Pro app does, which gets one playlist (HLS) with every
+/// quality, sound and subtitle, for live streams too, and has no script to run first.
+namespace bloodpipe.core
+
+const AGENT: str = "com.google.visionos.youtube/1.04 (RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)"
+
+@derive(std.Json)
+pub struct Playing {
+    pub video: Video = Video {}
+    /// `loading`, `ready` or `failed`.
+    pub state: str = "loading"
+    /// Why YouTube will not play it, in its words; empty when it could not be reached.
+    pub why: str = ""
+    /// The playlist, and the user agent to fetch it as.
+    pub url: str = ""
+    pub agent: str = ""
+}
+
+/// What each request to the player starts with.
+fn client(visitor: str) -> str {
+    let c = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.04\",\"clientScreen\":\"WATCH\",\"platform\":\"MOBILE\","
+    c.push("\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"26.6.0.23O770\",")
+    c.push("\"visitorData\":${std.json.encode(visitor)},\"hl\":\"en\",\"gl\":\"US\"}}")
+    c
+}
+
+/// A visitor's id: without one, YouTube takes the app for a robot.
+fn ask_visitor(id: u64) -> Ask {
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", body: "${client("")}}", agent: AGENT }
+}
+
+fn ask_player(id: u64, visitor: str, video: str) -> Ask {
+    let body = "${client(visitor)},\"videoId\":${std.json.encode(video)},\"contentCheckOk\":true,\"racyCheckOk\":true}"
+    Ask { id, url: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false", body, agent: AGENT }
+}
+
+/// Opens the video of `a.playing`, first getting a visitor's id when there is none.
+fn open(mut a: App) {
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    let id = new_id(mut a)
+    a.opening = id
+    a.ask = .Some(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
+    a.playing = .Some(Playing { video: p.video.clone() })
+}
+
+/// Opens it once more as a new visitor, which often helps; false when that was tried.
+fn renew(mut a: App) -> bool {
+    if a.renewed { return false }
+    a.renewed = true
+    a.visitor = ""
+    open(mut a)
+    true
+}
+
+fn fail_playing(mut a: App, why: str) {
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.playing = .Some(Playing { video: p.video.clone(), state: "failed", why: why.clone() })
+}
+
+/// The answer to what `open` asked: a visitor's id, or the player's.
+fn opened(mut a: App, ok: bool, body: [u8]) {
+    let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
+    if root.is_null() { fail_playing(mut a, ""); return }
+    if a.visitor.is_empty() {
+        a.visitor = words(root, "responseContext.visitorData")
+        if a.visitor.is_empty() { fail_playing(mut a, "") } else { open(mut a) }
+        return
+    }
+    let url = words(root, "streamingData.hlsManifestUrl")
+    if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
+        let .Some(p) = std.mem.take(mut a.playing) else { return }
+        a.playing = .Some(Playing { video: p.video.clone(), state: "ready", url, agent: AGENT })
+        return
+    }
+    if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && renew(mut a) { return }
+    let why = words(root, "playabilityStatus.reason")
+    fail_playing(mut a, if why.is_empty() { "YouTube doesn't let this video be played here." } else { why })
+}

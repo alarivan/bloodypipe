@@ -1,8 +1,9 @@
 /// The app's state. The host sends one `Event` at a time and shows the `Frame` it gets back.
 namespace bloodpipe.core
 
-/// `t`: `search` (text; empty goes back to the empty page), `more` (the list's end is near), `retry`,
-/// or `answer` (id, ok: a request came back, its body beside the event).
+/// `t`: `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
+/// video's id), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
+/// (id, ok: a request came back, its body beside the event).
 @derive(std.Json)
 pub struct Event {
     pub t: str = ""
@@ -17,6 +18,8 @@ pub struct Ask {
     pub id: u64 = 0
     pub url: str = ""
     pub body: str = ""
+    /// The user agent to send it as; empty for the host's own.
+    pub agent: str = ""
 }
 
 @derive(std.Json)
@@ -25,6 +28,7 @@ pub struct Frame {
     pub videos: Vec<Video> = []
     /// `ready`, `loading` or `failed`.
     pub state: str = "ready"
+    pub playing: Option<Playing> = .None
     pub ask: Option<Ask> = .None
 }
 
@@ -33,31 +37,58 @@ pub struct App {
     videos: Vec<Video> = []
     next: str = ""
     state: str = "ready"
-    /// The last request's id: answers to earlier ones no longer matter.
+    playing: Option<Playing> = .None
+    /// Who YouTube takes this app for, and whether that was renewed for the video playing.
+    visitor: str = ""
+    renewed: bool = false
+    /// The last request's id, and the ones the list and the video wait for: other answers no longer matter.
     id: u64 = 0
+    searching: u64 = 0
+    opening: u64 = 0
     ask: Option<Ask> = .None
 }
 
-fn request(mut a: App) {
+fn new_id(mut a: App) -> u64 {
     a.id += 1
+    a.id
+}
+
+fn find(mut a: App) {
+    a.searching = new_id(mut a)
     a.state = "loading"
-    a.ask = .Some(Ask { id: a.id, url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body: search_body(a.query, a.next) })
+    a.ask = .Some(ask_search(a.searching, a.query, a.next))
 }
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     match e.t {
         "search" => {
-            a = App { id: a.id + 1, query: e.text.trim() }
-            if !a.query.is_empty() { request(mut a) }
+            a.query = e.text.trim()
+            a.videos = []
+            a.next = ""
+            a.state = "ready"
+            a.searching = 0
+            if !a.query.is_empty() { find(mut a) }
         }
-        "more" => if a.state == "ready" && !a.next.is_empty() { request(mut a) }
-        "retry" => if a.state == "failed" { request(mut a) }
-        "answer" => if e.id == a.id { answer(mut a, e.ok, body) }
+        "more" => if a.state == "ready" && !a.next.is_empty() { find(mut a) }
+        "play" => for v in a.videos.clone() {
+            if v.id != e.text { continue }
+            a.playing = .Some(Playing { video: v.clone() })
+            a.renewed = false
+            open(mut a)
+        }
+        // The playlist's address lasts some hours; a new one may do.
+        "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
+        "close" => { a.playing = .None; a.opening = 0 }
+        "retry" => if a.playing is .Some(p) {
+            if p.state == "failed" { a.renewed = false; open(mut a) }
+        } else if a.state == "failed" { find(mut a) }
+        "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
         _ => {}
     }
 }
 
-fn answer(mut a: App, ok: bool, body: [u8]) {
+/// The answer to a search.
+fn found(mut a: App, ok: bool, body: [u8]) {
     a.state = "failed"
     if !ok { return }
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
@@ -72,5 +103,5 @@ fn answer(mut a: App, ok: bool, body: [u8]) {
 }
 
 pub fn App.frame(mut a: App) -> Frame {
-    Frame { query: a.query.clone(), videos: a.videos.clone(), state: a.state.clone(), ask: std.mem.take(mut a.ask) }
+    Frame { query: a.query.clone(), videos: a.videos.clone(), state: a.state.clone(), playing: a.playing.clone(), ask: std.mem.take(mut a.ask) }
 }

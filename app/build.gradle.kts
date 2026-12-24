@@ -18,5 +18,17 @@ android {
         res.srcDirs("res")
         jniLibs.srcDirs("build/blood")
     }
+    buildTypes {
+        release {
+            // Only what is used of Media3; signed with the debug key until there is another.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
 }

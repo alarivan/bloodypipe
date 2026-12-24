@@ -85,3 +85,79 @@ test "a failed search can be tried again" {
     a.event(Event { t: "answer", id: a.id, ok: false }, "")
     assert a.frame().state == "failed"
 }
+
+const VISITOR: str = "{\"responseContext\":{\"visitorData\":\"ME\"}}"
+const PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"hlsManifestUrl\":\"https://playlist\"}}"
+const ROBOT: str = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in\"}}"
+
+/// The answer to the last request; the host has taken that with the frame before.
+fn answered(mut a: App, body: str) {
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.id, ok: !body.is_empty() }, body)
+}
+
+/// What the video's state is, and what is asked for next.
+fn playing(mut a: App) -> str {
+    let f = a.frame()
+    let out = if f.playing is .Some(p) { "${p.state} ${p.url}${p.why}" } else { "none" }
+    if f.ask is .Some(ask) { out.push(if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
+    out
+}
+
+test "a video plays after a visitor's id came, which later ones reuse" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    assert playing(mut a) == "loading  asks visitor"
+    answered(mut a, VISITOR)
+    assert playing(mut a) == "loading  asks video"
+    answered(mut a, PLAYER)
+    assert playing(mut a) == "ready https://playlist"
+    a.event(Event { t: "close" }, "")
+    assert playing(mut a) == "none"
+    assert ids(a.frame()) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    assert playing(mut a) == "loading  asks video"
+    // Closed before the answer: it changes nothing.
+    a.event(Event { t: "close" }, "")
+    answered(mut a, PLAYER)
+    assert playing(mut a) == "none"
+}
+
+test "taken for a robot, it tries once more as someone new, then says why" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, ROBOT)
+    assert playing(mut a) == "loading  asks visitor"
+    answered(mut a, VISITOR)
+    answered(mut a, ROBOT)
+    assert playing(mut a) == "failed Sign in"
+    a.event(Event { t: "retry" }, "")
+    assert playing(mut a) == "loading  asks video"
+    answered(mut a, "")
+    assert playing(mut a) == "failed "
+}
+
+test "a stream that stops working is opened again once" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    a.event(Event { t: "broken" }, "")
+    assert playing(mut a) == "loading  asks visitor"
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    a.event(Event { t: "broken" }, "")
+    assert playing(mut a) == "failed "
+}
+
+test "the list goes on loading while a video opens" {
+    let a = searched()
+    a.event(Event { t: "more" }, "")
+    let list = a.id
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    a.event(Event { t: "answer", id: list, ok: true }, "{}")
+    assert a.frame().state == "ready"
+    answered(mut a, VISITOR)
+    assert playing(mut a) == "loading  asks video"
+}

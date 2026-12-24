@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands on the video page; VideoPage places it. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <SurfaceView android:id="@+id/picture" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/still" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <View android:id="@+id/shade" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/shade" android:alpha="0" />
+    <app.bloodpipe.Jump android:id="@+id/jump" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end"
+        android:includeFontPadding="false" android:lineSpacingMultiplier="1.1" android:textColor="@color/night_text" android:textFontWeight="300" />
+    <TextView android:id="@+id/channel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+        android:textColor="@color/night_text" android:textFontWeight="350" android:textSize="15sp" />
+    <TextView android:id="@+id/about" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+        android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
+    <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
+        android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_firm" android:textFontWeight="300"
+        android:textSize="16sp" android:visibility="gone" />
+    <SeekBar android:id="@+id/line" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@null" android:contentDescription="@string/position"
+        android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
+    <TextView android:id="@+id/at" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
+        android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
+    <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
+        android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
+    <ImageButton android:id="@+id/back" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" />
+    <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/pause" android:contentDescription="@string/pause" />
+    <ImageButton android:id="@+id/full" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/full" android:contentDescription="@string/full" />
+</merge>

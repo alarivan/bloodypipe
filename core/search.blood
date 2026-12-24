@@ -17,7 +17,12 @@ struct Found {
     next: str = ""
 }
 
-/// The body of a search as YouTube's web page sends it, for videos only; `next` goes on with an earlier one.
+/// The search of `query`; `next` goes on with an earlier one.
+fn ask_search(id: u64, query: str, next: str) -> Ask {
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body: search_body(query, next) }
+}
+
+/// The body of a search as YouTube's web page sends it, for videos only.
 fn search_body(query: str, next: str) -> str {
     let body = "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20260805.01.00\",\"hl\":\"en\",\"gl\":\"US\"}},"
     if next.is_empty() { body.push("\"query\":${std.json.encode(query)},\"params\":\"EgIQAQ==\"}") }

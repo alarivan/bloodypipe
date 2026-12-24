@@ -7,8 +7,8 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export JAVA_HOME="${JAVA_21_HOME:-$HOME/.local/share/mise/installs/java/21}"
 mkdir -p app/build/blood/arm64-v8a
 blood build bloodpipe.android --emit cdylib --target android-arm64 -o app/build/blood/arm64-v8a/libbloodpipe.so
-./gradlew --quiet :app:assembleDebug
+./gradlew --quiet :app:assembleRelease
 if [ "${1:-}" = run ]; then
-    android-dev adb install -r app/build/outputs/apk/debug/app-debug.apk
+    android-dev adb install -r app/build/outputs/apk/release/app-release.apk
     android-dev adb shell am start -W -n app.bloodpipe/.MainActivity
 fi

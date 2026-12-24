@@ -7,11 +7,19 @@
         <item name="android:windowLightNavigationBar">@bool/light</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:colorAccent">@color/ink</item>
         <item name="android:textColorHighlight">#40809AA5</item>
     </style>
     <string name="search">search</string>
     <string name="clear">Clear search</string>
     <string name="nothing">Nothing found</string>
+    <string name="back">Back</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="full">Fullscreen</string>
+    <string name="small">Leave fullscreen</string>
+    <string name="position">Position</string>
+    <string name="live">Live</string>
     <string name="failed">Couldn\'t reach YouTube.\nTap to try again.</string>
 </resources>

@@ -9,6 +9,13 @@
     <color name="firm">#1D333D</color>
     <!-- Where a picture is still to come. -->
     <color name="blank">#17314A54</color>
+    <!-- The lake at night: the dark theme, and the video page in either. -->
+    <color name="night_top">#0C1317</color>
+    <color name="night_bottom">#121D23</color>
+    <color name="night_ink">#A8C0CA</color>
+    <color name="night_text">#A9BEC7</color>
+    <color name="night_soft">#8299A3</color>
+    <color name="night_firm">#D3E5EC</color>
     <color name="icon_water">#0F181D</color>
     <bool name="light">true</bool>
 </resources>

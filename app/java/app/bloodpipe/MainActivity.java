@@ -2,6 +2,8 @@ package app.bloodpipe;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Bundle;
 import android.text.Editable;
@@ -9,6 +11,7 @@ import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
@@ -19,8 +22,11 @@ import android.widget.TextView;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The search page: one word on still water, which sinks to the thumb when there are results to read. */
-public final class MainActivity extends Activity implements Brain.Screen {
+/**
+ * The search page: one word on still water, which sinks to the thumb when there are results to read. A video tapped
+ * opens {@link VideoPage} over it.
+ */
+public final class MainActivity extends Activity implements Brain.Screen, VideoPage.Host {
     private final Videos videos = new Videos();
     private float dp;
     private View root, clear;
@@ -28,6 +34,7 @@ public final class MainActivity extends Activity implements Brain.Screen {
     private Surface surface;
     private ListView results;
     private EditText field;
+    private VideoPage page;
     private TextView message;
     /** The search shown, null before the first frame. */
     private String query;
@@ -51,8 +58,14 @@ public final class MainActivity extends Activity implements Brain.Screen {
         field = findViewById(R.id.field);
         clear = findViewById(R.id.clear);
         message = findViewById(R.id.message);
+        page = findViewById(R.id.page);
+        page.set(this);
 
         results.setAdapter(videos);
+        results.setOnItemClickListener((list, row, i, id) -> {
+            putKeyboardAway();
+            Brain.it.tell("play", videos.getItem(i).optString("id"));
+        });
         results.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView list, int now) {
                 if (now == SCROLL_STATE_IDLE) return;
@@ -88,12 +101,19 @@ public final class MainActivity extends Activity implements Brain.Screen {
             Brain.it.tell("search", field.getText().toString());
             return true;
         });
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
+        ((View) root.getParent()).setOnApplyWindowInsetsListener((v, insets) -> {
+            page.setEdge(insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()));
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             top = bars.top;
             bottom = bars.bottom;
             // The water runs under the camera's cutout; what is read or tapped does not.
-            results.setPadding(bars.left, top + Math.round(4 * dp), bars.right, bottom + Math.round(120 * dp));
+            int above = top + Math.round(4 * dp);
+            boolean moved = above != results.getPaddingTop();
+            results.setPadding(bars.left, above, bars.right, bottom + Math.round(120 * dp));
+            // A list at its start stays there; it counts with the new space only once laid out.
+            if (moved) results.post(() -> {
+                if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
+            });
             clear.setTranslationX(-bars.right);
             place();
             return WindowInsets.CONSUMED;
@@ -115,6 +135,9 @@ public final class MainActivity extends Activity implements Brain.Screen {
 
     @Override protected void onStop() {
         Brain.it.leave(this);
+        page.detach();
+        // Until sound can go on in the background, leaving the app pauses; a new theme or language does not.
+        if (page.isOpen() && !isChangingConfigurations()) Playback.get(this).pause();
         super.onStop();
     }
 
@@ -147,6 +170,48 @@ public final class MainActivity extends Activity implements Brain.Screen {
         message.setVisibility(failed || nothing ? View.VISIBLE : View.GONE);
         message.setClickable(failed);
         place();
+        boolean open = page.isOpen();
+        page.show(frame.optJSONObject("playing"));
+        if (open != page.isOpen()) opened();
+    }
+
+    /** The video page came or went: under it the search rests, out of a screen reader's way too. */
+    private void opened() {
+        root.setVisibility(page.isOpen() ? View.INVISIBLE : View.VISIBLE);
+        boolean light = !page.isOpen() && getResources().getBoolean(R.bool.light);
+        int both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(light ? both : 0, both);
+        if (page.isOpen()) turned(getResources().getConfiguration());
+        else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    @Override public void leave() {
+        Brain.it.tell("close");
+    }
+
+    @Override public void full(boolean on, boolean wide) {
+        setRequestedOrientation(!wide ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                : on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+        fill(on);
+    }
+
+    private void fill(boolean on) {
+        page.setFull(on);
+        WindowInsetsController bars = getWindow().getInsetsController();
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (on) bars.hide(WindowInsets.Type.systemBars());
+        else bars.show(WindowInsets.Type.systemBars());
+    }
+
+    /** A phone turned on its side while a video plays shows it in fullscreen. */
+    private void turned(Configuration now) {
+        if (now.orientation == Configuration.ORIENTATION_LANDSCAPE) fill(true);
+        else if (getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) fill(false);
+    }
+
+    @Override public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (page.isOpen()) turned(now);
     }
 
     private void sink(float to, boolean slowly) {
@@ -201,7 +266,8 @@ public final class MainActivity extends Activity implements Brain.Screen {
 
     @SuppressWarnings("deprecation") // The manifest keeps this one.
     @Override public void onBackPressed() {
-        if (query == null || query.isEmpty()) super.onBackPressed();
+        if (page.isOpen()) page.back();
+        else if (query == null || query.isEmpty()) super.onBackPressed();
         else empty();
     }
 }

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="water_top">#0C1317</color>
-    <color name="water_bottom">#121D23</color>
-    <color name="ink">#A8C0CA</color>
-    <color name="text">#A9BEC7</color>
-    <color name="soft">#8299A3</color>
-    <color name="firm">#D3E5EC</color>
+    <color name="water_top">@color/night_top</color>
+    <color name="water_bottom">@color/night_bottom</color>
+    <color name="ink">@color/night_ink</color>
+    <color name="text">@color/night_text</color>
+    <color name="soft">@color/night_soft</color>
+    <color name="firm">@color/night_firm</color>
     <color name="blank">#17A8C0CA</color>
     <bool name="light">false</bool>
 </resources>

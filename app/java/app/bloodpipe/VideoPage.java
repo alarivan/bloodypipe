@@ -1,0 +1,395 @@
+package app.bloodpipe;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Insets;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.util.AttributeSet;
+import android.view.GestureDetector;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import androidx.media3.common.C;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+
+import org.json.JSONObject;
+
+/** A video on night water: the picture above, what moves it near the thumb. In fullscreen the picture is everything. */
+final class VideoPage extends ViewGroup implements Player.Listener {
+    interface Host {
+        void leave();
+
+        /** @param wide whether the picture is wider than high */
+        void full(boolean on, boolean wide);
+    }
+
+    private static final int JUMP = 10;
+    /** How long the controls stay in fullscreen. */
+    private static final long SHOWN_MS = 3000;
+
+    private final float dp = getResources().getDisplayMetrics().density;
+    private final Paint water = new Paint();
+    private final SurfaceView picture;
+    private final ImageView still;
+    private final Jump jump;
+    private final View shade;
+    private final TextView title, channel, about, why, at, length;
+    private final SeekBar line;
+    private final ImageButton back, pause, full;
+    private final GestureDetector taps;
+    private final Runnable tick = this::time;
+    private final Runnable sink = () -> reveal(false);
+    private Host host;
+    private Insets edge = Insets.NONE;
+    private String id = "";
+    private boolean isFull, dragging, revealed = true;
+    private float shape = 16 / 9f;
+
+    public VideoPage(Context context, AttributeSet attributes) {
+        super(context, attributes);
+        setWillNotDraw(false);
+        setClickable(true);
+        LayoutInflater.from(context).inflate(R.layout.page, this);
+        picture = findViewById(R.id.picture);
+        still = findViewById(R.id.still);
+        jump = findViewById(R.id.jump);
+        shade = findViewById(R.id.shade);
+        title = findViewById(R.id.title);
+        channel = findViewById(R.id.channel);
+        about = findViewById(R.id.about);
+        why = findViewById(R.id.why);
+        line = findViewById(R.id.line);
+        at = findViewById(R.id.at);
+        length = findViewById(R.id.length);
+        back = findViewById(R.id.back);
+        pause = findViewById(R.id.pause);
+        full = findViewById(R.id.full);
+
+        back.setOnClickListener(v -> back());
+        full.setOnClickListener(v -> host.full(!isFull, shape > 1));
+        why.setOnClickListener(v -> Brain.it.tell("retry"));
+        pause.setOnClickListener(v -> {
+            Player p = Playback.get(context);
+            if (p.getPlaybackState() == Player.STATE_ENDED) p.seekTo(0);
+            p.setPlayWhenReady(!p.getPlayWhenReady() || p.getPlaybackState() == Player.STATE_ENDED);
+            reveal(true);
+        });
+        line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int seconds, boolean byHand) {
+                if (!byHand) return;
+                at.setText(clock(seconds));
+                // A screen reader or a keyboard moves it without dragging.
+                if (!dragging) Playback.get(context).seekTo(seconds * 1000L);
+            }
+
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                dragging = true;
+                removeCallbacks(sink);
+            }
+
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                dragging = false;
+                Playback.get(context).seekTo(bar.getProgress() * 1000L);
+                reveal(true);
+            }
+        });
+        taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (isFull) reveal(!revealed);
+                return true;
+            }
+
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (e.getX() > getWidth() * .6f) jump(JUMP);
+                else if (e.getX() < getWidth() * .4f) jump(-JUMP);
+                return true;
+            }
+        });
+    }
+
+    void set(Host host) {
+        this.host = host;
+    }
+
+    boolean isOpen() {
+        return !id.isEmpty();
+    }
+
+    /** Shows what Blood says is playing; null closes the page. */
+    void show(JSONObject playing) {
+        if (playing == null) {
+            close();
+            return;
+        }
+        JSONObject video = playing.optJSONObject("video");
+        if (!id.equals(video.optString("id"))) open(video);
+        String state = playing.optString("state"), reason = playing.optString("why");
+        boolean failed = state.equals("failed");
+        if (failed && reason.isEmpty()) why.setText(R.string.failed);
+        else if (failed) why.setText(reason);
+        why.setVisibility(failed ? VISIBLE : GONE);
+        // Read over the still picture, faint.
+        still.setImageAlpha(failed ? 50 : 255);
+        if (failed) still.setVisibility(VISIBLE);
+        pause.setEnabled(!failed);
+        if (state.equals("ready")) {
+            // Opened again after it broke off, it goes on from there; a live one from now.
+            Player p = Playback.get(getContext());
+            long from = p.getCurrentMediaItem() == null || p.isCurrentMediaItemLive() ? C.TIME_UNSET : p.getCurrentPosition();
+            Playback.play(getContext(), playing.optString("url"), playing.optString("agent"), from);
+        }
+        time();
+    }
+
+    private void open(JSONObject video) {
+        if (isOpen()) Playback.stop();
+        id = video.optString("id");
+        title.setText(video.optString("title"));
+        channel.setText(video.optString("channel"));
+        about.setText(video.optString("about"));
+        still.setVisibility(VISIBLE);
+        Pictures.show(still, video.optString("image"));
+        shape = 16 / 9f;
+        line.setProgress(0);
+        attach();
+        setVisibility(VISIBLE);
+    }
+
+    private void close() {
+        if (!isOpen()) return;
+        id = "";
+        removeCallbacks(tick);
+        removeCallbacks(sink);
+        Playback.stop();
+        if (isFull) host.full(false, true);
+        setVisibility(GONE);
+    }
+
+    private void attach() {
+        Player p = Playback.get(getContext());
+        p.removeListener(this);
+        p.addListener(this);
+        p.setVideoSurfaceView(picture);
+        if (p.getVideoSize().width > 0) {
+            onVideoSizeChanged(p.getVideoSize());
+            still.setVisibility(GONE);
+        }
+    }
+
+    /** The screen goes away; the player stays. */
+    void detach() {
+        removeCallbacks(tick);
+        if (!isOpen()) return;
+        Playback.get(getContext()).removeListener(this);
+        Playback.get(getContext()).clearVideoSurfaceView(picture);
+    }
+
+    void setFull(boolean on) {
+        if (isFull == on) return;
+        isFull = on;
+        full.setImageResource(on ? R.drawable.small : R.drawable.full);
+        full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
+        title.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_text));
+        for (TextView v : new TextView[] {at, length}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+        reveal(true);
+        requestLayout();
+        invalidate();
+    }
+
+    void setEdge(Insets edge) {
+        this.edge = edge;
+        requestLayout();
+    }
+
+    void back() {
+        if (isFull) host.full(false, shape > 1);
+        else host.leave();
+    }
+
+    private void jump(int seconds) {
+        Player p = Playback.get(getContext());
+        if (!p.isCurrentMediaItemSeekable()) return;
+        long to = Math.max(0, p.getCurrentPosition() + seconds * 1000L), end = p.getDuration();
+        p.seekTo(end == C.TIME_UNSET ? to : Math.min(to, end));
+        jump.show(seconds);
+        time();
+    }
+
+    /** In fullscreen the controls show for a moment; otherwise they stay. */
+    private void reveal(boolean show) {
+        removeCallbacks(sink);
+        revealed = show || !isFull;
+        for (View v : new View[] {shade, title, line, at, length, back, pause, full}) {
+            float to = v == shade && !isFull ? 0 : revealed ? 1 : 0;
+            // Unseen, it is not there to be tapped.
+            if (to > 0) v.setVisibility(VISIBLE);
+            v.animate().alpha(to).setDuration(200).withEndAction(to > 0 ? null : () -> v.setVisibility(INVISIBLE));
+        }
+        if (revealed && isOpen()) time();
+        if (isFull && revealed && Playback.get(getContext()).isPlaying()) postDelayed(sink, SHOWN_MS);
+    }
+
+    private void time() {
+        removeCallbacks(tick);
+        if (!isOpen()) return;
+        Player p = Playback.get(getContext());
+        boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
+        int now = (int) (p.getCurrentPosition() / 1000), end = known ? (int) (p.getDuration() / 1000) : 0;
+        if (!dragging) {
+            line.setMax(Math.max(1, end));
+            line.setProgress(known ? now : 0);
+            at.setText(live ? getContext().getString(R.string.live) : clock(now));
+            line.setStateDescription(live ? at.getText() : clock(now) + " / " + clock(end));
+        }
+        length.setText(known ? clock(end) : "");
+        line.setEnabled(known);
+        line.getThumb().mutate().setAlpha(known ? 255 : 0);
+        boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
+        boolean on = p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED;
+        pause.setImageResource(on ? R.drawable.pause : R.drawable.play);
+        pause.setContentDescription(getContext().getString(on ? R.string.pause : R.string.play));
+        // Faint while there is nothing to pause yet.
+        pause.setImageAlpha(waiting ? 80 : 255);
+        picture.setKeepScreenOn(on);
+        if (p.isPlaying() && revealed) postDelayed(tick, 500);
+    }
+
+    static String clock(int s) {
+        return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+    }
+
+    @Override public void onEvents(Player player, Player.Events events) {
+        time();
+    }
+
+    @Override public void onIsPlayingChanged(boolean playing) {
+        reveal(revealed || !playing);
+    }
+
+    @Override public void onVideoSizeChanged(VideoSize size) {
+        if (size.width == 0 || size.height == 0) return;
+        shape = size.width * size.pixelWidthHeightRatio / size.height;
+        requestLayout();
+    }
+
+    @Override public void onRenderedFirstFrame() {
+        still.setVisibility(GONE);
+    }
+
+    @Override public void onPlayerError(PlaybackException error) {
+        if (isOpen()) Brain.it.tell("broken");
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        return taps.onTouchEvent(e) || super.onTouchEvent(e);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        water.setShader(new LinearGradient(0, 0, 0, h, getContext().getColor(R.color.night_top), getContext().getColor(R.color.night_bottom), Shader.TileMode.CLAMP));
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        if (isFull) canvas.drawColor(0xFF000000);
+        else canvas.drawPaint(water);
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int w = r - l, h = b - t, side = px(24);
+        int left = edge.left + side, right = w - edge.right - side;
+        if (isFull) {
+            picture(0, 0, w, h);
+            for (View v : new View[] {jump, shade}) put(v, 0, 0, w, h);
+            int top = edge.top + px(36), foot = h - edge.bottom - px(40);
+            middle(back, left + px(8), top);
+            words(title, 18, 1);
+            int high = height(title, right - left - px(44));
+            put(title, left + px(44), top - high / 2, right, top + high / 2);
+            middle(pause, w / 2, h / 2);
+            middle(full, right - px(8), foot);
+            int a = px(64), atHigh = height(at, a);
+            put(at, left, foot - atHigh / 2, left + a, foot + atHigh / 2);
+            height(length, a);
+            put(length, right - px(48) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(48), foot + atHigh / 2);
+            put(line, left + px(44), foot - px(24), right - px(100), foot + px(24));
+            for (View v : new View[] {channel, about}) put(v, 0, 0, 0, 0);
+        } else {
+            // A tall picture takes at most half the page.
+            int high = Math.min(Math.round((w - edge.left - edge.right) / shape), h / 2), y = edge.top + high;
+            picture(edge.left, edge.top, w - edge.right, y);
+            put(jump, 0, edge.top, w, y);
+            put(shade, 0, edge.top, w, y);
+            y += px(22);
+            words(title, 22, 3);
+            for (View v : new View[] {title, channel, about}) {
+                high = height(v, right - left);
+                put(v, left, y, right, y + high);
+                y += high + (v == title ? px(12) : 0);
+            }
+            int foot = h - edge.bottom - px(56), times = foot - px(70);
+            middle(back, left + px(36), foot);
+            middle(pause, w / 2, foot);
+            middle(full, right - px(36), foot);
+            // The line runs edge to edge; its padding is room for the dot.
+            put(line, left - line.getPaddingLeft(), times - px(40), right + line.getPaddingRight(), times + px(8));
+            high = height(at, right - left);
+            put(at, left, times, right, times + high);
+            height(length, right - left);
+            put(length, right - length.getMeasuredWidth(), times, right, times + high);
+        }
+        int high = height(why, picture.getWidth());
+        int y = (picture.getTop() + picture.getBottom() - high) / 2;
+        put(why, picture.getLeft(), y, picture.getRight(), y + high);
+    }
+
+    /** The picture as large as the box allows. */
+    private void picture(int l, int t, int r, int b) {
+        int w = Math.min(r - l, Math.round((b - t) * shape)), h = Math.min(b - t, Math.round((r - l) / shape));
+        int x = l + (r - l - w) / 2, y = t + (b - t - h) / 2;
+        put(picture, x, y, x + w, y + h);
+        put(still, x, y, x + w, y + h);
+    }
+
+    private void middle(View v, int x, int y) {
+        int w = v.getLayoutParams().width, h = v.getLayoutParams().height;
+        put(v, x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+    }
+
+    private static void put(View v, int l, int t, int r, int b) {
+        v.measure(MeasureSpec.makeMeasureSpec(r - l, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b - t, MeasureSpec.EXACTLY));
+        v.layout(l, t, r, b);
+    }
+
+    private static int height(View v, int width) {
+        v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        return v.getMeasuredHeight();
+    }
+
+    private static void words(TextView v, int sp, int lines) {
+        if (v.getMaxLines() == lines) return;
+        v.setTextSize(sp);
+        v.setMaxLines(lines);
+    }
+
+    private int px(float d) {
+        return Math.round(d * dp);
+    }
+}
