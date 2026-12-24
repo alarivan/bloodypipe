@@ -65,7 +65,7 @@ fn open(mut a: App) {
     a.opening = id
     // The date still to come may be another video's.
     a.dating = 0
-    a.ask = .Some(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
+    a.asks.push(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
     a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
 }
 
@@ -114,7 +114,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         // A live stream's would be the day it was announced.
         if is_live(root) { return }
         a.dating = new_id(mut a)
-        a.ask = .Some(ask_date(a.dating, video))
+        a.asks.push(ask_date(a.dating, video))
         return
     }
     a.playing = .Some(move p)

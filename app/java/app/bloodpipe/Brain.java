@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.util.AtomicFile;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -104,8 +105,11 @@ final class Brain {
             byte[] out = Core.step(app, event.getBytes(StandardCharsets.UTF_8), body);
             try {
                 JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
-                JSONObject ask = frame.optJSONObject("ask");
-                if (ask != null) net.execute(() -> send(ask));
+                JSONArray asks = frame.getJSONArray("asks");
+                for (int i = 0; i < asks.length(); i++) {
+                    JSONObject ask = asks.getJSONObject(i);
+                    net.execute(() -> send(ask));
+                }
                 main.post(() -> {
                     last = frame;
                     show(frame);

@@ -13,7 +13,7 @@ pub struct Event {
     pub ok: bool = false
 }
 
-/// A request for the host to send: a POST when it has a body.
+/// A request for the host to send at once: a POST when it has a body.
 @derive(std.Json)
 pub struct Ask {
     pub id: u64 = 0
@@ -32,17 +32,24 @@ pub struct Frame {
     /// `ready`, `loading` or `failed`.
     pub state: str = "ready"
     pub playing: Option<Playing> = .None
-    pub ask: Option<Ask> = .None
+    pub asks: Vec<Ask> = []
     /// To be kept on the phone and handed back at the next start; empty when nothing changed.
     pub save: str = ""
 }
 
+/// What is kept on the phone.
+@derive(std.Json)
+pub struct Saved {
+    /// The searches made, newest first.
+    pub searches: Vec<str> = []
+}
+
 pub struct App {
+    /// Kept, and whether it changed since the host last got it.
+    saved: Saved = Saved {}
+    save: bool = false
     typed: str = ""
     suggestions: Vec<str> = []
-    /// The searches made, newest first, and whether they are to be saved.
-    past: Vec<str> = []
-    save: bool = false
     query: str = ""
     videos: Vec<Video> = []
     next: str = ""
@@ -57,7 +64,7 @@ pub struct App {
     searching: u64 = 0
     opening: u64 = 0
     dating: u64 = 0
-    ask: Option<Ask> = .None
+    asks: Vec<Ask> = []
 }
 
 fn new_id(mut a: App) -> u64 {
@@ -68,12 +75,12 @@ fn new_id(mut a: App) -> u64 {
 fn find(mut a: App) {
     a.searching = new_id(mut a)
     a.state = "loading"
-    a.ask = .Some(ask_search(a.searching, a.query, a.next))
+    a.asks.push(ask_search(a.searching, a.query, a.next))
 }
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     match e.t {
-        "start" => a.past = std.json.decode<Vec<str>>(e.text) catch { std.json.Bad { .. } => [] }
+        "start" => a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
         "typing" => {
             a.typed = e.text.clone()
             a.suggesting = 0
@@ -82,11 +89,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.suggestions.retain({ s => !t.is_empty() && s.starts_with(t.lower()) })
             if !t.is_empty() {
                 a.suggesting = new_id(mut a)
-                a.ask = .Some(ask_words(a.suggesting, t))
+                a.asks.push(ask_words(a.suggesting, t))
             }
         }
         "forget" => {
-            a.past.retain({ p => p != e.text })
+            a.saved.searches.retain({ p => p != e.text })
             a.save = true
         }
         "search" | "restore" => {
@@ -140,9 +147,9 @@ fn found(mut a: App, ok: bool, body: [u8]) {
 }
 
 pub fn App.frame(mut a: App) -> Frame {
-    let save = if std.mem.take(mut a.save) { std.json.encode(a.past) } else { "" }
+    let save = if std.mem.take(mut a.save) { std.json.encode(a.saved) } else { "" }
     Frame {
-        query: a.query.clone(), words: words_for(a.past, a.suggestions, a.typed), videos: a.videos.clone(), state: a.state.clone()
-        playing: a.playing.clone(), ask: std.mem.take(mut a.ask), save
+        query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: a.videos.clone(), state: a.state.clone()
+        playing: a.playing.clone(), asks: std.mem.take(mut a.asks), save
     }
 }

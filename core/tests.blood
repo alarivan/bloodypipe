@@ -20,7 +20,7 @@ fn ids(f: Frame) -> str {
 fn searched() -> App {
     let a = App {}
     a.event(Event { t: "search", text: " blender " }, "")
-    let id = if a.frame().ask is .Some(ask) { ask.id } else { 0 }
+    let id = if (try a.frame().asks.get(0)).ok() is .Some(ask) { ask.id } else { 0 }
     a.event(Event { t: "answer", id, ok: true }, ANSWER)
     a
 }
@@ -42,10 +42,10 @@ test "a search shows its videos, live and upcoming ones too" {
 test "more goes on where the list ended, once, without repeats" {
     let a = searched()
     a.event(Event { t: "more" }, "")
-    let first = a.frame().ask
-    assert first is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
+    let first = a.frame().asks
+    assert (try first.get(0)).ok() is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
     a.event(Event { t: "more" }, "")
-    assert a.frame().ask is .None
+    assert a.frame().asks.is_empty()
     a.event(Event { t: "answer", id: a.id, ok: true }, ANSWER)
     let f = a.frame()
     assert ids(f) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
@@ -59,7 +59,7 @@ test "when more fails, trying again keeps the list and goes on from the same pla
     a.event(Event { t: "retry" }, "")
     let f = a.frame()
     assert ids(f) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
-    assert f.ask is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
+    assert (try f.asks.get(0)).ok() is .Some(ask) && ask.body.contains("\"continuation\":\"MORE\"")
 }
 
 test "an answer to an earlier search is ignored" {
@@ -70,7 +70,7 @@ test "an answer to an earlier search is ignored" {
     assert a.frame().videos.is_empty()
     a.event(Event { t: "search", text: "" }, "")
     let f = a.frame()
-    assert f.query == "" && f.state == "ready" && f.ask is .None
+    assert f.query == "" && f.state == "ready" && f.asks.is_empty()
 }
 
 test "a failed search can be tried again" {
@@ -81,7 +81,7 @@ test "a failed search can be tried again" {
     a.event(Event { t: "retry" }, "")
     let f = a.frame()
     assert f.state == "loading"
-    assert f.ask is .Some(ask) && ask.body.contains("\"query\":\"a \\\"quoted\\\" word\"")
+    assert (try f.asks.get(0)).ok() is .Some(ask) && ask.body.contains("\"query\":\"a \\\"quoted\\\" word\"")
     a.event(Event { t: "answer", id: a.id, ok: false }, "")
     assert a.frame().state == "failed"
 }
@@ -100,7 +100,7 @@ fn answered(mut a: App, body: str) {
 fn playing(mut a: App) -> str {
     let f = a.frame()
     let out = if f.playing is .Some(p) { "${p.state} ${p.url}${p.why}" } else { "none" }
-    if f.ask is .Some(ask) { out.push(if ask.url.contains("microformat") { " asks date" } else if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
+    if (try f.asks.get(0)).ok() is .Some(ask) { out.push(if ask.url.contains("microformat") { " asks date" } else if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
     out
 }
 
@@ -143,6 +143,7 @@ test "a stream that stops working is opened again once" {
     a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
     answered(mut a, VISITOR)
     answered(mut a, PLAYER)
+    let _ = a.frame()
     a.event(Event { t: "broken" }, "")
     assert playing(mut a) == "loading  asks visitor"
     answered(mut a, VISITOR)
@@ -159,6 +160,7 @@ test "a stream that worked may break again and again" {
     for _ in 0..3 {
         answered(mut a, PLAYER)
         a.event(Event { t: "works" }, "")
+        let _ = a.frame()
         a.event(Event { t: "broken" }, "")
         assert playing(mut a) == "loading  asks visitor"
         answered(mut a, VISITOR)
@@ -222,7 +224,7 @@ test "a link from another app plays, at its time, with the player's own title" {
     a.event(Event { t: "link", text: "https://example.com/watch?v=dQw4w9WgXcQ" }, "")
     assert playing(mut a) == "failed That isn't a link to a YouTube video."
     a.event(Event { t: "retry" }, "")
-    assert a.frame().ask is .None
+    assert a.frame().asks.is_empty()
 }
 
 /// "id start", or "none".
@@ -259,7 +261,7 @@ test "a live stream says so, without a date, however often it breaks" {
     answered(mut a, VISITOR)
     for _ in 0..3 {
         answered(mut a, live)
-        assert a.frame().ask is .None
+        assert a.frame().asks.is_empty()
         assert about(mut a) == "Live"
         a.event(Event { t: "works" }, "")
         a.event(Event { t: "broken" }, "")
@@ -300,16 +302,16 @@ const WORDS: str = "[\"ble\",[[\"blender\",0,[512]],[\"blend\",0],[\"bleach\",0]
 
 test "past searches come newest first, once each, and survive a restart" {
     let a = App {}
-    a.event(Event { t: "start", text: "[\"old one\"]" }, "")
+    a.event(Event { t: "start", text: "{\"searches\":[\"old one\"]}" }, "")
     for q in ["Blender", "nasa live", "blender"] { a.event(Event { t: "search", text: q.clone() }, "") }
     let f = a.frame()
-    assert f.save == "[\"blender\",\"nasa live\",\"old one\"]"
+    assert f.save == "{\"searches\":[\"blender\",\"nasa live\",\"old one\"]}"
     assert a.frame().save == ""
     let b = App {}
     b.event(Event { t: "start", text: f.save.clone() }, "")
     assert lines(mut b) == "*blender, *nasa live, *old one, "
     b.event(Event { t: "forget", text: "nasa live" }, "")
-    assert b.frame().save == "[\"blender\",\"old one\"]"
+    assert b.frame().save == "{\"searches\":[\"blender\",\"old one\"]}"
     let c = App {}
     c.event(Event { t: "start", text: "not what was saved" }, "")
     assert lines(mut c) == ""
@@ -317,10 +319,10 @@ test "past searches come newest first, once each, and survive a restart" {
 
 test "typing shows one's own matches first, then suggestions" {
     let a = App {}
-    a.event(Event { t: "start", text: "[\"nasa live\",\"learn Blender\",\"blend\",\"unblended\"]" }, "")
+    a.event(Event { t: "start", text: "{\"searches\":[\"nasa live\",\"learn Blender\",\"blend\",\"unblended\"]}" }, "")
     a.event(Event { t: "typing", text: "Ble" }, "")
     let f = a.frame()
-    assert f.ask is .Some(ask) && ask.url.ends_with("&q=Ble") && ask.body.is_empty()
+    assert (try f.asks.get(0)).ok() is .Some(ask) && ask.url.ends_with("&q=Ble") && ask.body.is_empty()
     answered(mut a, WORDS)
     assert lines(mut a) == "*learn Blender, *blend, blender, bleach, "
     // Until the next answer, what still fits stays.
@@ -336,7 +338,7 @@ test "suggestions for what is no longer typed are ignored" {
     let _ = a.frame()
     let late = a.id
     a.event(Event { t: "typing", text: "a & b" }, "")
-    assert a.frame().ask is .Some(ask) && ask.url.ends_with("&q=a%20%26%20b")
+    assert (try a.frame().asks.get(0)).ok() is .Some(ask) && ask.url.ends_with("&q=a%20%26%20b")
     a.event(Event { t: "answer", id: late, ok: true }, WORDS)
     assert lines(mut a) == ""
     a.event(Event { t: "typing", text: "" }, "")
@@ -347,12 +349,12 @@ test "suggestions for what is no longer typed are ignored" {
 test "a hundred searches are kept, and room is left for suggestions" {
     let a = App {}
     for i in 0..105 { a.event(Event { t: "search", text: "blend $i" }, "") }
-    let kept = std.json.decode<Vec<str>>(a.frame().save)?
+    let kept = std.json.decode<Saved>(a.frame().save)?.searches
     assert kept.len() == 100 && kept[0] == "blend 104" && kept[99] == "blend 5"
     a.event(Event { t: "typing", text: "" }, "")
     assert a.frame().words.len() == 12
     a.event(Event { t: "typing", text: " ble " }, "")
-    assert a.frame().ask is .Some(ask) && ask.url.contains("&oe=utf-8&") && ask.url.ends_with("&q=ble")
+    assert (try a.frame().asks.get(0)).ok() is .Some(ask) && ask.url.contains("&oe=utf-8&") && ask.url.ends_with("&q=ble")
     a.event(Event { t: "answer", id: a.id, ok: false }, WORDS)
     assert lines(mut a) == "*blend 104, *blend 103, *blend 102, "
     a.event(Event { t: "answer", id: a.id, ok: true }, "[\"ble\",[[\"a\"],[\"b\"],[\"c\"],[\"d\"],[\"e\"],[\"f\"],[\"g\"],[\"h\"],[\"i\"],[\"beyoncé\"]]]")
@@ -361,7 +363,7 @@ test "a hundred searches are kept, and room is left for suggestions" {
 
 test "a search restored after the app was ended is not one made again" {
     let a = App {}
-    a.event(Event { t: "start", text: "[\"dogs\"]" }, "")
+    a.event(Event { t: "start", text: "{\"searches\":[\"dogs\"]}" }, "")
     a.event(Event { t: "restore", text: "cats" }, "")
     let f = a.frame()
     assert f.query == "cats" && f.state == "loading" && f.save == ""
