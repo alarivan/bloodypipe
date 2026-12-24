@@ -2,6 +2,8 @@ package app.bloodpipe;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -18,6 +20,7 @@ import android.widget.AbsListView;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -126,6 +129,30 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
         if (saved != null && Brain.it.isNew()) Brain.it.tell("search", saved.getString("query", ""));
+        if (saved == null) receive(getIntent());
+    }
+
+    /** A video opened or shared from another app. */
+    private void receive(Intent intent) {
+        // Reopened from the recent apps, it brings its old link again.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getStringExtra(Intent.EXTRA_TEXT) : intent.getDataString();
+        if (text == null) return;
+        putKeyboardAway();
+        Brain.it.tell("link", text);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    @Override public void start(Intent other) {
+        try {
+            startActivity(other);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.none, Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override protected void onStart() {

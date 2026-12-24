@@ -19,6 +19,9 @@
     <string name="pause">Pause</string>
     <string name="full">Fullscreen</string>
     <string name="small">Leave fullscreen</string>
+    <string name="share">Share</string>
+    <string name="browser">Open in browser</string>
+    <string name="none">No app for that</string>
     <string name="video">Video</string>
     <string name="position">Position</string>
     <string name="live">Live</string>

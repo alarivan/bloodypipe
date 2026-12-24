@@ -87,7 +87,7 @@ test "a failed search can be tried again" {
 }
 
 const VISITOR: str = "{\"responseContext\":{\"visitorData\":\"ME\"}}"
-const PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"hlsManifestUrl\":\"https://playlist\",\"adaptiveFormats\":[{\"itag\":1},{\"audioTrack\":{\"id\":\"ar.3\",\"audioIsDefault\":false}},{\"audioTrack\":{\"id\":\"en-US.4\",\"audioIsDefault\":true}}]}}"
+const PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"title\":\"Its title\",\"author\":\"Its channel\",\"viewCount\":\"23720096\",\"shortDescription\":\"About it\"},\"streamingData\":{\"hlsManifestUrl\":\"https://playlist\",\"adaptiveFormats\":[{\"itag\":1},{\"audioTrack\":{\"id\":\"ar.3\",\"audioIsDefault\":false}},{\"audioTrack\":{\"id\":\"en-US.4\",\"audioIsDefault\":true}}]}}"
 const ROBOT: str = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in\"}}"
 
 /// The answer to the last request; the host has taken that with the frame before.
@@ -100,7 +100,7 @@ fn answered(mut a: App, body: str) {
 fn playing(mut a: App) -> str {
     let f = a.frame()
     let out = if f.playing is .Some(p) { "${p.state} ${p.url}${p.why}" } else { "none" }
-    if f.ask is .Some(ask) { out.push(if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
+    if f.ask is .Some(ask) { out.push(if ask.url.contains("microformat") { " asks date" } else if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
     out
 }
 
@@ -111,7 +111,7 @@ test "a video plays after a visitor's id came, which later ones reuse" {
     answered(mut a, VISITOR)
     assert playing(mut a) == "loading  asks video"
     answered(mut a, PLAYER)
-    assert playing(mut a) == "ready https://playlist"
+    assert playing(mut a) == "ready https://playlist asks date"
     a.event(Event { t: "close" }, "")
     assert playing(mut a) == "none"
     assert ids(a.frame()) == "peSv5IT5Ve4 HuP9HDzVJi8 PhI1EBqEcmc "
@@ -147,6 +147,7 @@ test "a stream that stops working is opened again once" {
     assert playing(mut a) == "loading  asks visitor"
     answered(mut a, VISITOR)
     answered(mut a, PLAYER)
+    let _ = a.frame()
     a.event(Event { t: "broken" }, "")
     assert playing(mut a) == "failed "
 }
@@ -193,4 +194,46 @@ test "the list goes on loading while a video opens" {
     assert a.frame().state == "ready"
     answered(mut a, VISITOR)
     assert playing(mut a) == "loading  asks video"
+}
+
+const DATE: str = "{\"microformat\":{\"playerMicroformatRenderer\":{\"publishDate\":\"2014-11-10T05:00:00-08:00\"}}}"
+
+test "a playing video says what it is about, and when it came out" {
+    let a = searched()
+    a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.text == "About it" && p.video.about == "23.7M views" && p.link == "https://youtu.be/peSv5IT5Ve4"
+    // The list's own title stays: it is what was tapped.
+    assert f.playing is .Some(p) && p.video.title == "Blender basics"
+    answered(mut a, DATE)
+    assert a.frame().playing is .Some(p) && p.state == "ready" && p.video.about == "23.7M views · Nov 10, 2014"
+    assert views(1) == "1 view" && views(999) == "999 views" && views(1000) == "1K views" && views(1_250_000_000) == "1.2B views" && views(370_800) == "370K views"
+}
+
+test "a link from another app plays, at its time, with the player's own title" {
+    let a = App {}
+    a.event(Event { t: "link", text: "Look at this https://youtu.be/dQw4w9WgXcQ?si=x&t=1m5s wow" }, "")
+    assert a.frame().playing is .Some(p) && p.state == "loading" && p.start == 65 && p.video.id == "dQw4w9WgXcQ"
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    assert a.frame().playing is .Some(p) && p.state == "ready" && p.start == 65 && p.video.title == "Its title" && p.video.channel == "Its channel"
+    a.event(Event { t: "link", text: "https://example.com/watch?v=dQw4w9WgXcQ" }, "")
+    assert playing(mut a) == "failed That isn't a link to a YouTube video."
+    a.event(Event { t: "retry" }, "")
+    assert a.frame().ask is .None
+}
+
+/// "id start", or "none".
+fn link(text: str) -> str { if read_link(text) is .Some(l) { "${l.id} ${l.start}" } else { "none" } }
+
+test "the ways YouTube writes a video's address" {
+    for (text, want) in [
+        ("https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ#x", "dQw4w9WgXcQ 0"), ("http://m.youtube.com/watch?v=dQw4w9WgXcQ&t=90", "dQw4w9WgXcQ 90")
+        ("https://youtube.com/shorts/dQw4w9WgXcQ?feature=share", "dQw4w9WgXcQ 0"), ("https://www.youtube.com/live/dQw4w9WgXcQ?start=1h2m3s", "dQw4w9WgXcQ 3723")
+        ("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RD", "dQw4w9WgXcQ 0"), ("A title\nhttps://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ 0"), ("youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ 0")
+        ("https://youtu.be/dQw4w9WgXcQ?t=soon", "dQw4w9WgXcQ 0"), ("https://youtu.be/tooshort", "none"), ("https://www.youtube.com/@Blender", "none"), ("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "none")
+        ("", "none"), ("://", "none"), ("?#/", "none"),
+    ] { assert link(text) == want }
 }

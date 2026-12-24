@@ -16,6 +16,17 @@ pub struct Playing {
     pub agent: str = ""
     /// The language the video was made in, such as `en-US`; empty with only one sound.
     pub language: str = ""
+    /// Where to start, in seconds, when a link said so.
+    pub start: u64 = 0
+    /// What the channel wrote about it.
+    pub text: str = ""
+    /// Its address, to share.
+    pub link: str = ""
+}
+
+fn playing_of(move video: Video, start: u64) -> Playing {
+    let link = "https://youtu.be/${video.id}"
+    Playing { video: move video, start, link }
 }
 
 /// What each request to the player starts with.
@@ -36,13 +47,19 @@ fn ask_player(id: u64, visitor: str, video: str) -> Ask {
     Ask { id, url: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false", body, agent: AGENT }
 }
 
+/// The day a video came out is only in the web player's answer.
+fn ask_date(id: u64, video: str) -> Ask {
+    let body = "{$WEB,\"videoId\":${std.json.encode(video)}}"
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$$fields=microformat", body }
+}
+
 /// Opens the video of `a.playing`, first getting a visitor's id when there is none.
 fn open(mut a: App) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     let id = new_id(mut a)
     a.opening = id
     a.ask = .Some(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
-    a.playing = .Some(Playing { video: p.video.clone() })
+    a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
 }
 
 /// Opens it once more as a new visitor, which often helps; false when that was tried.
@@ -56,7 +73,7 @@ fn renew(mut a: App) -> bool {
 
 fn fail_playing(mut a: App, why: str) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
-    a.playing = .Some(Playing { video: p.video.clone(), state: "failed", why: why.clone() })
+    a.playing = .Some(Playing { state: "failed", why: why.clone(), url: "", ..p })
 }
 
 /// The playlist does not say which of its sounds is no dub, but the list of streams beside it does: "en-US.4".
@@ -81,13 +98,56 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         if a.visitor.is_empty() { fail_playing(mut a, "") } else { open(mut a) }
         return
     }
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    describe(mut p, root)
+    let video = p.video.id.clone()
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
-        let .Some(p) = std.mem.take(mut a.playing) else { return }
-        a.playing = .Some(Playing { video: p.video.clone(), state: "ready", url, agent: AGENT, language: original(root) })
+        a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), ..p })
+        a.dating = new_id(mut a)
+        a.ask = .Some(ask_date(a.dating, video))
         return
     }
+    a.playing = .Some(move p)
     if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && renew(mut a) { return }
     let why = words(root, "playabilityStatus.reason")
     fail_playing(mut a, if why.is_empty() { "YouTube doesn't let this video be played here." } else { why })
+}
+
+/// Fills in what the player says about the video. One opened from a link has only its id until now.
+fn describe(mut p: Playing, root: std.json.Value) {
+    let .Some(d) = dig(root, "videoDetails") else { return }
+    p.text = words(d, "shortDescription")
+    if p.video.title.is_empty() {
+        p.video.title = words(d, "title")
+        p.video.channel = words(d, "author")
+    }
+    if d.get_view("isLive") is .Some(live) && (live.as_bool() ?? false) {
+        // The list also knew how many are watching.
+        if p.video.about.is_empty() { p.video.about = "Live" }
+    } else if (try std.num.parse_u64(words(d, "viewCount"))).ok() is .Some(n) { p.video.about = views(n) }
+}
+
+/// "23.7M views"
+fn views(n: u64) -> str {
+    if n == 1 { return "1 view" }
+    for (size, name) in [(1_000_000_000u64, "B"), (1_000_000, "M"), (1000, "K")] {
+        if n < size { continue }
+        let tenth = n * 10 / size % 10
+        return if n / size < 100 && tenth > 0 { "${n / size}.$tenth$name views" } else { "${n / size}$name views" }
+    }
+    "$n views"
+}
+
+/// The web player's answer: adds the day, "Nov 10, 2014".
+fn dated(mut a: App, body: [u8]) {
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    let when = words(root, "microformat.playerMicroformatRenderer.publishDate")
+    if when.len() < 10 || !when.is_char_boundary(10) { return }
+    let d = std.time.parse_date(when[0..10]) catch { std.Malformed { .. } => return }
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    let day = "${std.time.month_short(d.month)} ${d.day.to_u64()}, ${d.year}"
+    if !p.video.about.is_empty() { p.video.about.push(" · ") }
+    p.video.about.push(day)
+    a.playing = .Some(move p)
 }

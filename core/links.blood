@@ -1,0 +1,62 @@
+/// YouTube addresses, as other apps open or share them.
+namespace bloodpipe.core
+
+/// The video a link names, and the second to start at.
+struct Link {
+    id: str
+    start: u64 = 0
+}
+
+/// The first YouTube video named in `text`, which may have words around its address.
+fn read_link(text: str) -> Option<Link> {
+    for word in text.replace("\n", " ").split(" ") {
+        let from = if (try word.find("://")).ok() is .Some(at) { at + 3 } else { 0 }
+        let address = word[from..].clone()
+        let end = address.find("#") ?? address.len()
+        let mark = std.num.min(address.find("?") ?? end, end)
+        let query = if mark < end { address[mark + 1..end].clone() } else { "" }
+        let before = address[0..mark].clone()
+        let path = before.split("/")
+        let host = path[0].lower()
+        let first = if path.len() > 1 { path[1].clone() } else { "" }
+        let second = if path.len() > 2 { path[2].clone() } else { "" }
+        let id = if host == "youtu.be" { first } else if !HOSTS.any({ h => h == host }) { "" } else {
+            match first { "watch" => parameter(query, "v"), "shorts" | "live" | "embed" | "v" => second, _ => "" }
+        }
+        if !is_id(id) { continue }
+        let t = parameter(query, "t")
+        return .Some(Link { id, start: seconds(if t.is_empty() { parameter(query, "start") } else { t }) })
+    }
+    .None
+}
+
+const HOSTS: [str; 5] = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com"]
+
+/// Eleven letters, digits, dashes and underscores.
+fn is_id(s: str) -> bool {
+    if s.len() != 11 { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if !std.text.is_ascii_alnum(c) && c != '-' && c != '_' { return false }
+    }
+    true
+}
+
+fn parameter(query: str, name: str) -> str {
+    for part in query.split("&") { if part.starts_with("$name=") { return part[name.len() + 1..].clone() } }
+    ""
+}
+
+/// "90", "90s" or "1h2m3s"; 0 for anything else.
+fn seconds(s: str) -> u64 {
+    if s.len() > 9 { return 0 }
+    let total: u64 = 0
+    let part: u64 = 0
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if std.text.is_ascii_digit(c) { part = part * 10 + (c - '0').to_u64(); continue }
+        total += match c { 'h' => part * 3600, 'm' => part * 60, 's' => part, _ => return 0 }
+        part = 0
+    }
+    total + part
+}

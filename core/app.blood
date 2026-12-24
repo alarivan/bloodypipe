@@ -2,7 +2,7 @@
 namespace bloodpipe.core
 
 /// `t`: `search` (text; empty goes back to the empty page), `more` (the list's end is near), `play` (text: a listed
-/// video's id), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
+/// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
 /// (id, ok: a request came back, its body beside the event).
 @derive(std.Json)
 pub struct Event {
@@ -41,10 +41,11 @@ pub struct App {
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
     visitor: str = ""
     renewed: bool = false
-    /// The last request's id, and the ones the list and the video wait for: other answers no longer matter.
+    /// The last request's id, and the ones the list, the video and its date wait for: other answers no longer matter.
     id: u64 = 0
     searching: u64 = 0
     opening: u64 = 0
+    dating: u64 = 0
     ask: Option<Ask> = .None
 }
 
@@ -72,9 +73,16 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "more" => if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "play" => for v in a.videos.clone() {
             if v.id != e.text { continue }
-            a.playing = .Some(Playing { video: v.clone() })
+            a.playing = .Some(playing_of(v.clone(), 0))
             a.renewed = false
             open(mut a)
+        }
+        "link" => if read_link(e.text) is .Some(l) {
+            a.playing = .Some(playing_of(Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start))
+            a.renewed = false
+            open(mut a)
+        } else {
+            a.playing = .Some(Playing { state: "failed", why: "That isn't a link to a YouTube video." })
         }
         // Should it break later, that is another matter.
         "works" => a.renewed = false
@@ -82,9 +90,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => a.playing = .None
         "retry" => if a.playing is .Some(p) {
-            if p.state == "failed" { a.renewed = false; open(mut a) }
+            if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         } else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
+            else if e.id == a.dating && e.ok { dated(mut a, body) }
         _ => {}
     }
 }

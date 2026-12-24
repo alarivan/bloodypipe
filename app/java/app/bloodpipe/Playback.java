@@ -29,18 +29,19 @@ final class Playback {
      * Plays a playlist, unless it is the one playing. One opened again goes on where it was, and stays paused if it was.
      *
      * @param language the one its sound was made in: without it, the player takes the phone's or any
+     * @param start where to start (ms) when it never began; 0 for its own start
      */
-    static void play(Context context, String url, String agent, String language) {
+    static void play(Context context, String url, String agent, String language, long start) {
         if (url.equals(playing)) return;
         playing = url;
         ExoPlayer p = get(context);
         boolean again = p.getMediaItemCount() > 0;
-        // A live one goes on from now, as does one that never began.
-        long from = p.isCurrentMediaItemLive() || p.getCurrentPosition() == 0 ? C.TIME_UNSET : p.getCurrentPosition();
+        // A live one goes on from now.
+        long from = p.isCurrentMediaItemLive() ? 0 : p.getCurrentPosition() > 0 ? p.getCurrentPosition() : start;
         p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
                 .setPreferredAudioLanguage(language.isEmpty() ? null : language).build());
         p.setMediaSource(new HlsMediaSource.Factory(new DefaultHttpDataSource.Factory().setUserAgent(agent))
-                .createMediaSource(MediaItem.fromUri(url)), from);
+                .createMediaSource(MediaItem.fromUri(url)), from > 0 ? from : C.TIME_UNSET);
         p.prepare();
         if (!again) p.play();
     }
