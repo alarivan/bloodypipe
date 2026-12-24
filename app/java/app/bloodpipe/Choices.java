@@ -1,0 +1,73 @@
+package app.bloodpipe;
+
+import android.content.Context;
+import android.util.AttributeSet;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb. */
+final class Choices extends ScrollView {
+    private final LinearLayout rows;
+    /** The lines shown, to know when they are others. */
+    private String keys = "";
+    private boolean others;
+    /** Opens the phone's caption settings. */
+    Runnable phone;
+
+    public Choices(Context context, AttributeSet attributes) {
+        super(context, attributes);
+        setFillViewport(true);
+        rows = new LinearLayout(context);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setGravity(Gravity.BOTTOM);
+        addView(rows);
+    }
+
+    /** Writes each line into the one standing there, so what is being read or scrolled stays put. */
+    void show(JSONArray all) {
+        while (rows.getChildCount() > all.length()) rows.removeViewAt(rows.getChildCount() - 1);
+        while (rows.getChildCount() < all.length()) LayoutInflater.from(getContext()).inflate(R.layout.choice, rows);
+        StringBuilder now = new StringBuilder();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject choice = all.optJSONObject(i);
+            String key = choice.optString("key"), words = choice.optString("name"), set = choice.optString("value");
+            boolean on = choice.optBoolean("on"), off = choice.optBoolean("off"), settings = choice.optBoolean("phone");
+            now.append(key).append('\n');
+            View row = rows.getChildAt(i);
+            TextView name = row.findViewById(R.id.name), value = row.findViewById(R.id.value);
+            name.setText(words);
+            name.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+            value.setText(set);
+            value.setTextColor(getContext().getColor(off ? R.color.night_soft : R.color.night_firm));
+            value.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.tick : 0, 0);
+            row.setActivated(on);
+            row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);
+            row.setOnClickListener(v -> {
+                if (settings) phone.run();
+                else Brain.it.tell("choose", key);
+            });
+            row.setEnabled(!off);
+        }
+        if (now.toString().equals(keys)) return;
+        keys = now.toString();
+        others = true;
+        requestLayout();
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        if (!others || rows.getChildCount() == 0) return;
+        others = false;
+        // The chosen one in sight; without one, the bottom.
+        View seen = rows.getChildAt(rows.getChildCount() - 1);
+        for (int i = 0; i < rows.getChildCount(); i++) if (rows.getChildAt(i).isActivated()) seen = rows.getChildAt(i);
+        scrollTo(0, Math.max(0, seen.getBottom() - getHeight()));
+    }
+}

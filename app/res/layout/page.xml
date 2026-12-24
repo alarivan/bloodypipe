@@ -4,7 +4,10 @@
     <SurfaceView android:id="@+id/picture" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
     <ImageView android:id="@+id/still" android:background="@color/night_top" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="centerCrop" android:importantForAccessibility="no" />
     <View android:id="@+id/shade" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/shade" android:alpha="0" />
+    <View android:id="@+id/side" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/side" android:visibility="invisible" />
     <app.bloodpipe.Jump android:id="@+id/jump" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <app.bloodpipe.Captions android:id="@+id/captions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
+        android:paddingHorizontal="8dp" />
     <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
         android:textColor="@color/night_firm" android:textFontWeight="300" android:textSize="18sp" />
     <ScrollView android:id="@+id/details" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="28dp"
@@ -34,6 +37,8 @@
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
         android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_firm" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />
+    <app.bloodpipe.Choices android:id="@+id/choices" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="28dp"
+        android:overScrollMode="never" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="invisible" />
     <SeekBar android:id="@+id/line" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@null" android:contentDescription="@string/position"
         android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
     <TextView android:id="@+id/at" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
@@ -42,5 +47,6 @@
         android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
     <ImageButton android:id="@+id/back" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" />
     <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/pause" android:contentDescription="@string/pause" />
+    <ImageButton android:id="@+id/choose" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/choices" android:contentDescription="@string/choices" />
     <ImageButton android:id="@+id/full" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/full" android:contentDescription="@string/full" />
 </merge>

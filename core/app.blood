@@ -3,8 +3,8 @@ namespace bloodpipe.core
 
 /// `t`: `start` (text: what was last to be saved), `typing` (text: the search field now), `forget` (text: a search made
 /// before), `search` (text; empty goes back to the empty page), `restore` (text: the same, not made by hand), `more` (the list's end is near), `play` (text: a listed
-/// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), or `answer`
-/// (id, ok: a request came back, its body beside the event).
+/// video's id), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), `answer`
+/// (id, ok: a request came back, its body beside the event), or one of `choosing`'s.
 @derive(std.Json)
 pub struct Event {
     pub t: str = ""
@@ -42,6 +42,11 @@ pub struct Frame {
 pub struct Saved {
     /// The searches made, newest first.
     pub searches: Vec<str> = []
+    /// The picture's height chosen on an unmetered and on a metered network; 0 for Auto.
+    pub quality_wifi: u64 = 0
+    pub quality_mobile: u64 = 0
+    /// The language of the subtitles chosen; empty for none.
+    pub subtitles: str = ""
 }
 
 pub struct App {
@@ -55,6 +60,9 @@ pub struct App {
     next: str = ""
     state: str = "ready"
     playing: Option<Playing> = .None
+    choosing: Choosing = Choosing {}
+    /// Whether the phone's network is one where data costs.
+    metered: bool = false
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
     visitor: str = ""
     renewed: bool = false
@@ -121,6 +129,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => a.playing = .None
+        "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         "retry" => if a.playing is .Some(p) {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         } else if a.state == "failed" { find(mut a) }
@@ -150,6 +159,6 @@ pub fn App.frame(mut a: App) -> Frame {
     let save = if std.mem.take(mut a.save) { std.json.encode(a.saved) } else { "" }
     Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: a.videos.clone(), state: a.state.clone()
-        playing: a.playing.clone(), asks: std.mem.take(mut a.asks), save
+        playing: with_choices(a), asks: std.mem.take(mut a.asks), save
     }
 }

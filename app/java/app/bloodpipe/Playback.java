@@ -1,18 +1,46 @@
 package app.bloodpipe;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
 
-/** The one player. It belongs to the process, so a screen drawn anew finds its video still playing. Main thread only. */
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The one player. It belongs to the process, so a screen drawn anew finds its video still playing. It tells Blood what
+ * it finds in a video and does as Blood wishes. Main thread only.
+ */
 final class Playback {
     private static ExoPlayer player;
     private static String playing = "";
+    /** What Blood last heard of this video. */
+    private static String told = "";
+    /** What Blood last wished; null before it did. */
+    private static JSONObject wished;
+    private static boolean watching;
 
     private Playback() {}
 
@@ -21,6 +49,14 @@ final class Playback {
             AudioAttributes film = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
             // Stops for calls and other apps' sound, and when headphones are pulled out.
             player = new ExoPlayer.Builder(context.getApplicationContext()).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true).build();
+            player.addListener(new Player.Listener() {
+                @Override public void onEvents(Player p, Player.Events events) {
+                    if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) return;
+                    tell();
+                    apply();
+                }
+            });
+            watch(context.getApplicationContext());
         }
         return player;
     }
@@ -34,6 +70,7 @@ final class Playback {
     static void play(Context context, String url, String agent, String language, long start) {
         if (url.equals(playing)) return;
         playing = url;
+        told = "";
         ExoPlayer p = get(context);
         boolean again = p.getMediaItemCount() > 0;
         // A live one goes on from now.
@@ -47,8 +84,109 @@ final class Playback {
     }
 
     static void stop() {
-        playing = "";
         if (player != null) player.release();
         player = null;
+        playing = "";
+        told = "";
+        wished = null;
+    }
+
+    /** Does as {@code wish} says, from now on. */
+    static void wish(Context context, JSONObject wish) {
+        get(context);
+        if (wished != null && wish.toString().equals(wished.toString())) return;
+        wished = wish;
+        apply();
+    }
+
+    /** Tells Blood whether data costs on the phone's network, at first and whenever that changes. */
+    private static void watch(Context context) {
+        if (watching) return;
+        watching = true;
+        context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+            private Boolean last;
+
+            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities can) {
+                boolean metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+                if (Boolean.valueOf(metered).equals(last)) return;
+                last = metered;
+                Brain.it.tell("network", metered ? "metered" : "");
+            }
+        }, new Handler(Looper.getMainLooper()));
+    }
+
+    /** What is in the video, when that changed. */
+    private static void tell() {
+        Tracks tracks = player.getCurrentTracks();
+        // None while it opens, or opens again: what was found stays.
+        if (tracks.isEmpty()) return;
+        try {
+            JSONArray pictures = new JSONArray(), sounds = new JSONArray(), subtitles = new JSONArray();
+            for (Tracks.Group group : tracks.getGroups()) {
+                for (int i = 0; i < group.length; i++) {
+                    // Not what this phone cannot play.
+                    if (!group.isTrackSupported(i)) continue;
+                    Format f = group.getTrackFormat(i);
+                    if (group.getType() == C.TRACK_TYPE_VIDEO) pictures.put(size(f.width, f.height));
+                    else if (group.getType() == C.TRACK_TYPE_AUDIO) sounds.put(track(f, group.isSelected()));
+                    else if (group.getType() == C.TRACK_TYPE_TEXT) subtitles.put(track(f, group.isSelected()));
+                }
+            }
+            VideoSize now = player.getVideoSize();
+            String found = new JSONObject().put("pictures", pictures).put("sounds", sounds).put("subtitles", subtitles)
+                    .put("now", size(now.width, now.height)).put("live", player.isCurrentMediaItemLive()).toString();
+            if (found.equals(told)) return;
+            told = found;
+            Brain.it.tell("tracks", found);
+        } catch (JSONException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static JSONObject size(int width, int height) throws JSONException {
+        return new JSONObject().put("width", Math.max(0, width)).put("height", Math.max(0, height));
+    }
+
+    private static JSONObject track(Format f, boolean on) throws JSONException {
+        String language = f.language == null ? "" : f.language;
+        Locale own = Locale.forLanguageTag(language);
+        return new JSONObject().put("name", f.label == null ? "" : f.label).put("language", language)
+                .put("own", own.getDisplayName(own)).put("on", on);
+    }
+
+    private static void apply() {
+        if (wished == null) return;
+        int height = wished.optInt("height"), most = wished.optInt("most");
+        String sound = wished.optString("sound"), subtitles = wished.optString("subtitles");
+        TrackSelectionParameters now = player.getTrackSelectionParameters();
+        TrackSelectionParameters.Builder next = now.buildUpon().clearOverrides().setMaxVideoSize(Integer.MAX_VALUE, Integer.MAX_VALUE)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles.isEmpty());
+        // The longest sides among the pictures within `most`.
+        int wide = 0, high = 0;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            List<Integer> chosen = new ArrayList<>();
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                Format f = group.getTrackFormat(i);
+                if (group.getType() != C.TRACK_TYPE_VIDEO) {
+                    if (f.label != null && f.label.equals(group.getType() == C.TRACK_TYPE_AUDIO ? sound : subtitles)) chosen.add(i);
+                    continue;
+                }
+                int side = Math.min(f.width, f.height);
+                if (side == height) chosen.add(i);
+                if (side <= most) {
+                    wide = Math.max(wide, f.width);
+                    high = Math.max(high, f.height);
+                }
+            }
+            if (!chosen.isEmpty()) next.addOverride(new TrackSelectionOverride(group.getMediaTrackGroup(), chosen));
+        }
+        // Until the pictures are known, as for a 16:9 one either way up.
+        if (most > 0) next.setMaxVideoSize(wide > 0 ? wide : most * 16 / 9, high > 0 ? high : most * 16 / 9);
+        TrackSelectionParameters chosen = next.build();
+        if (!chosen.equals(now)) player.setTrackSelectionParameters(chosen);
+        PlaybackParameters pace = new PlaybackParameters(wished.optInt("speed", 100) / 100f,
+                (float) Math.pow(2, wished.optInt("pitch") / 12.0));
+        if (!pace.equals(player.getPlaybackParameters())) player.setPlaybackParameters(pace);
     }
 }

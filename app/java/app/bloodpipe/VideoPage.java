@@ -9,6 +9,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.net.Uri;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.LayoutInflater;
@@ -28,7 +29,9 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.Timeline;
 import androidx.media3.common.VideoSize;
+import androidx.media3.common.text.CueGroup;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** A video on night water: the picture above, what moves it near the thumb. In fullscreen the picture is everything. */
@@ -54,7 +57,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** Title, channel and what it is about, scrolling between the picture and the controls. */
     private final ScrollView details;
     private final SeekBar line;
-    private final ImageButton back, pause, full;
+    private final ImageButton back, pause, choose, full;
+    private final Choices choices;
+    private final Captions captions;
+    /** Darkens the side the choices stand on in fullscreen. */
+    private final View dim;
     private final GestureDetector taps;
     private final Runnable tick = this::time;
     private final Runnable sink = () -> reveal(false);
@@ -63,7 +70,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private String link = "";
     /** Which opening of a video this shows; 0 while closed. */
     private long id;
-    private boolean isFull, dragging, revealed = true;
+    private boolean isFull, dragging, choosing, revealed = true;
     private float shape = 16 / 9f;
 
     public VideoPage(Context context, AttributeSet attributes) {
@@ -88,8 +95,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         back = findViewById(R.id.back);
         pause = findViewById(R.id.pause);
         full = findViewById(R.id.full);
+        choose = findViewById(R.id.choose);
+        choices = findViewById(R.id.choices);
+        captions = findViewById(R.id.captions);
+        dim = findViewById(R.id.side);
 
         back.setOnClickListener(v -> back());
+        choose.setOnClickListener(v -> Brain.it.tell("choices"));
+        choices.phone = () -> host.start(new Intent(Settings.ACTION_CAPTIONING_SETTINGS));
         findViewById(R.id.share).setOnClickListener(v -> {
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
                     .putExtra(Intent.EXTRA_SUBJECT, name.getText().toString());
@@ -184,6 +197,16 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         still.setImageAlpha(failed ? 50 : 255);
         if (failed) still.setVisibility(VISIBLE);
         pause.setEnabled(!failed);
+        choose.setEnabled(!failed);
+        choose.setImageAlpha(failed ? 80 : 255);
+        JSONArray rows = playing.optJSONArray("choices");
+        choices.show(rows);
+        if (choosing != rows.length() > 0) {
+            choosing = !choosing;
+            arrange();
+        }
+        // Before it plays, so it starts as wished.
+        Playback.wish(getContext(), playing.optJSONObject("wish"));
         if (state.equals("ready")) {
             Playback.play(getContext(), playing.optString("url"), playing.optString("agent"), playing.optString("language"),
                     playing.optLong("start") * 1000);
@@ -223,6 +246,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         p.removeListener(this);
         p.addListener(this);
         p.setVideoSurfaceView(picture);
+        captions.show(p.getCurrentCues().cues);
         if (p.getVideoSize().width > 0) {
             onVideoSizeChanged(p.getVideoSize());
             still.setVisibility(GONE);
@@ -243,10 +267,19 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
         for (TextView v : new TextView[] {at, length}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
-        details.setVisibility(on ? INVISIBLE : VISIBLE);
+        arrange();
+        invalidate();
+    }
+
+    /** What stands where follows from fullscreen and whether the choices are open. */
+    private void arrange() {
+        details.setVisibility(isFull || choosing ? INVISIBLE : VISIBLE);
+        choices.setVisibility(choosing ? VISIBLE : INVISIBLE);
+        dim.setVisibility(isFull && choosing ? VISIBLE : INVISIBLE);
+        // Over the picture it is brighter than as the choices' heading.
+        name.setTextColor(getContext().getColor(isFull ? R.color.night_firm : R.color.night_text));
         reveal(true);
         requestLayout();
-        invalidate();
     }
 
     void setEdge(Insets edge) {
@@ -255,7 +288,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     void back() {
-        if (isFull) host.full(false, shape > 1);
+        if (choosing) Brain.it.tell("choices_back");
+        else if (isFull) host.full(false, shape > 1);
         else Brain.it.tell("close");
     }
 
@@ -271,18 +305,25 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         time();
     }
 
-    /** In fullscreen the controls show for a moment; otherwise they stay. */
+    /** In fullscreen the controls show for a moment; otherwise, and while choosing, they stay. */
     private void reveal(boolean show) {
         removeCallbacks(sink);
-        revealed = show || !isFull;
-        for (View v : new View[] {shade, name, line, at, length, back, pause, full}) {
-            float to = (v == shade || v == name) && !isFull ? 0 : revealed ? 1 : 0;
+        revealed = show || !isFull || choosing;
+        for (View v : new View[] {shade, name, line, at, length, back, pause, choose, full}) {
+            boolean seen = revealed;
+            if (v == shade) seen &= isFull;
+            // On the page it heads the choices; in fullscreen they take its room, and the middle.
+            else if (v == name) seen &= isFull != choosing;
+            else if (v == pause) seen &= !(isFull && choosing);
+            float to = seen ? 1 : 0;
             // Unseen, it is not there to be tapped.
             if (to > 0) v.setVisibility(VISIBLE);
             v.animate().alpha(to).setDuration(200).withEndAction(to > 0 ? null : () -> v.setVisibility(INVISIBLE));
         }
         if (revealed && isOpen()) time();
-        if (!isFull || !revealed || !Playback.get(getContext()).isPlaying()) return;
+        // The captions make way for the controls.
+        if (isFull) requestLayout();
+        if (!isFull || choosing || !revealed || !Playback.get(getContext()).isPlaying()) return;
         // Longer for who asked the phone for more time.
         postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
                 .getRecommendedTimeoutMillis(SHOWN_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS));
@@ -332,6 +373,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         requestLayout();
     }
 
+    @Override public void onCues(CueGroup cues) {
+        captions.show(cues.cues);
+    }
+
     @Override public void onRenderedFirstFrame() {
         still.setVisibility(GONE);
         Brain.it.tell("works");
@@ -369,17 +414,20 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (isFull) {
             picture(0, 0, w, h);
             for (View v : new View[] {jump, shade}) put(v, 0, 0, w, h);
+            put(dim, Math.max(0, w - edge.right - px(480)), 0, w, h);
             int top = edge.top + px(36), foot = h - edge.bottom - px(40);
             middle(back, left + px(8), top);
             int high = height(name, right - left - px(44));
             put(name, left + px(44), top - high / 2, right, top + high / 2);
             middle(pause, w / 2, h / 2);
             middle(full, right - px(8), foot);
+            middle(choose, right - px(60), foot);
             int a = px(64), atHigh = height(at, a);
             put(at, left, foot - atHigh / 2, left + a, foot + atHigh / 2);
             height(length, a);
-            put(length, right - px(48) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(48), foot + atHigh / 2);
-            put(line, left + px(44), foot - px(24), right - px(100), foot + px(24));
+            put(length, right - px(100) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(100), foot + atHigh / 2);
+            put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
+            put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
             // A tall picture takes at most half the page, or a third of a short one.
             int high = Math.min(Math.round((w - edge.left - edge.right) / shape), h > px(560) ? h / 2 : h / 3), y = edge.top + high;
@@ -388,9 +436,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(shade, 0, edge.top, w, y);
             int foot = h - edge.bottom - px(56), times = foot - px(70);
             put(details, edge.left, y, w - edge.right, Math.max(y, times - px(28)));
-            put(name, 0, 0, 0, 0);
+            int under = y + px(16), titleHigh = choosing ? height(name, right - left) : 0;
+            if (choosing) put(name, left, under, right, under + titleHigh);
+            else put(name, 0, 0, 0, 0);
+            put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(68)));
             middle(back, left + px(36), foot);
             middle(pause, w / 2, foot);
+            middle(choose, right - px(96), foot);
             middle(full, right - px(36), foot);
             // The line runs edge to edge; its padding is room for the dot.
             put(line, left - line.getPaddingLeft(), times - px(40), right + line.getPaddingRight(), times + px(8));
@@ -399,6 +451,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             height(length, right - left);
             put(length, right - length.getMeasuredWidth(), times, right, times + high);
         }
+        int low = picture.getBottom(), far = picture.getRight();
+        if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(64));
+        if (isFull && choosing) far = Math.min(far, choices.getLeft());
+        captions.fit(picture.getWidth(), picture.getHeight());
+        put(captions, picture.getLeft(), picture.getTop(), Math.max(picture.getLeft(), far), low - px(8));
         int high = height(why, picture.getWidth());
         int y = (picture.getTop() + picture.getBottom() - high) / 2;
         put(why, picture.getLeft(), y, picture.getRight(), y + high);

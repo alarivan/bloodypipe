@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row of the playback choices, or an option of one. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/pressed" android:focusable="true" android:gravity="center_vertical" android:minHeight="48dp">
+    <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end"
+        android:maxLines="1" android:textFontWeight="350" android:textSize="15sp" />
+    <TextView android:id="@+id/value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"
+        android:textFontWeight="350" android:textSize="15sp" />
+</LinearLayout>

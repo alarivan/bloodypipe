@@ -24,12 +24,16 @@ pub struct Playing {
     pub text: str = ""
     /// Its address, to share.
     pub link: str = ""
+    /// The playback choices shown, none while closed, and what the player is to do; both made for each frame.
+    pub choices: Vec<Choice> = []
+    pub wish: Wish = Wish {}
 }
 
 /// Starts on `video`, at `start` seconds.
 fn play(mut a: App, move video: Video, start: u64) {
     let link = "https://youtu.be/${video.id}"
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start, link })
+    a.choosing = Choosing {}
     a.renewed = false
     open(mut a)
 }
@@ -80,6 +84,7 @@ fn renew(mut a: App) -> bool {
 
 fn fail_playing(mut a: App, why: str) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.choosing.level = ""
     a.playing = .Some(Playing { state: "failed", why: why.clone(), url: "", ..p })
 }
 
