@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hairline at the side of a comment's replies, under where the comment's words begin. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:start="24dp" android:width="1dp" android:gravity="start">
+        <shape><solid android:color="@color/hairline" /></shape>
+    </item>
+</layer-list>

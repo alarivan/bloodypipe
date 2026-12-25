@@ -16,7 +16,8 @@
             android:paddingHorizontal="24dp" android:paddingTop="20dp" android:paddingBottom="28dp">
             <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
                 android:lineSpacingMultiplier="1.1" android:textColor="@color/night_text" android:textFontWeight="300" android:textSize="22sp" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            <!-- VideoPage moves it over the comments and the related videos. -->
+            <LinearLayout android:id="@+id/byline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
                 android:layout_marginEnd="-14dp" android:gravity="center_vertical">
                 <!-- Tapped, it goes to the channel. -->
                 <LinearLayout android:id="@+id/by" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
