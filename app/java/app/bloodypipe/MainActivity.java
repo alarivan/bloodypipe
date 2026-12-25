@@ -256,8 +256,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         String searched = saved == null ? "" : saved.getString("query", "");
         // Android ended the app while it was away: search again.
         if (saved != null && fresh) Brain.it.tell("restore", searched);
-        // Started by its icon, with no search to come back to: the app begins where it was asked to.
-        if (fresh && searched.isEmpty() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
+        // Started by its icon, with no search to come back to, sent or still typed: the app begins where it was asked to.
+        boolean typing = saved != null && saved.getBoolean("typing");
+        if (fresh && !typing && searched.isEmpty() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
         if (saved == null) receive(getIntent());
     }
 
@@ -357,6 +358,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (find != null) putKeyboardAway();
         super.onSaveInstanceState(out);
         out.putString("query", query);
+        out.putBoolean("typing", field.hasFocus());
     }
 
     @Override public void show(JSONObject frame) throws JSONException {
