@@ -15,8 +15,10 @@ import android.widget.FrameLayout;
  */
 public final class Drawer extends FrameLayout {
     private static final int IN_MS = 320, OUT_MS = 220;
-    /** Faster than this, in dp a second, a flick says which way; slower, the nearer end does. */
+    /** Faster than this, in dp a second, a flick says which way. */
     private static final int FLICK = 300;
+    /** Slower, it goes on the way it was taken from this far on, in dp: below the arrow there is no room for more. */
+    private static final int ENOUGH = 12;
 
     private ValueAnimator way;
     private boolean open, holding;
@@ -48,8 +50,9 @@ public final class Drawer extends FrameLayout {
     /** @param speed downwards, px a second; says whether it is to be open now */
     boolean drop(float speed) {
         holding = false;
-        float flick = FLICK * getResources().getDisplayMetrics().density;
-        return Math.abs(speed) > flick ? speed < 0 : there > .5f;
+        float dp = getResources().getDisplayMetrics().density, up = (there - from) * getHeight();
+        if (Math.abs(speed) > FLICK * dp) return speed < 0;
+        return Math.abs(up) > ENOUGH * dp ? up > 0 : from > .5f;
     }
 
     /** Goes on to where it belongs from where it was let go. */
