@@ -10,10 +10,13 @@ import android.os.Looper;
 import android.util.LruCache;
 import android.widget.ImageView;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,8 +29,35 @@ final class Pictures {
     };
     private static final ExecutorService net = Executors.newFixedThreadPool(6);
     private static final Handler main = new Handler(Looper.getMainLooper());
+    /** Where those of downloaded videos are kept, for when there is no network; set before any is shown. */
+    private static File folder;
 
     private Pictures() {}
+
+    static void keptIn(File folder) {
+        Pictures.folder = folder;
+    }
+
+    private static File kept(String url) {
+        return new File(folder, Integer.toHexString(url.hashCode()));
+    }
+
+    /** Fetches a picture to be kept; a video without one is still downloaded. Not on the main thread. */
+    static void keep(String url) {
+        File file = kept(url), part = new File(file.getPath() + ".part");
+        if (url.isEmpty() || file.exists()) return;
+        folder.mkdirs();
+        try (InputStream in = open(url)) {
+            Files.copy(in, part.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            part.renameTo(file);
+        } catch (IOException e) {
+            part.delete();
+        }
+    }
+
+    static void drop(String url) {
+        kept(url).delete();
+    }
 
     static void show(ImageView view, String url) {
         if (url.equals(view.getTag())) return;
@@ -61,14 +91,18 @@ final class Pictures {
         });
     }
 
+    private static InputStream open(String url) throws IOException {
+        URLConnection c = new URL(url).openConnection();
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(20_000);
+        return c.getInputStream();
+    }
+
     private static Bitmap load(String url) {
-        try {
-            URLConnection c = new URL(url).openConnection();
-            c.setConnectTimeout(10_000);
-            c.setReadTimeout(20_000);
-            try (InputStream in = c.getInputStream()) {
-                return BitmapFactory.decodeStream(in);
-            }
+        File file = kept(url);
+        if (file.exists()) return BitmapFactory.decodeFile(file.getPath());
+        try (InputStream in = open(url)) {
+            return BitmapFactory.decodeStream(in);
         } catch (IOException e) {
             return null;
         }

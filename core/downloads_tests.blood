@@ -347,3 +347,32 @@ test "the folder, the file names and Wi-Fi only are set in the settings, and kep
     does_it(mut b, "start", saved_as(a.frame(), "saved.json"))
     assert b.saved.folder == "content://tree/primary%3AMovies%2FMine" && b.saved.names == "channel" && b.saved.wifi_only
 }
+
+test "subtitles open with another app, and do not play" {
+    let a = online()
+    download(mut a, FILM_ID, "Subtitles, English")
+    job_hears(mut a, formats(280_000_000))
+    assert a.frame().fetch is .Some(x) && x.name == "Blender basics.en.srt" && x.parts[0].url == "https://c?v=1&fmt=srt"
+    fetched(mut a, "kept", id_of(a, 0), "content://words")
+    to_downloads(mut a)
+    does_it(mut a, "play", "${id_of(a, 0)}")
+    let f = a.frame()
+    assert f.playing.is_none() && f.errand is .Some(e) && e.what == "open" && e.uri == "content://words"
+}
+
+test "a queued file that was deleted meanwhile is played from YouTube" {
+    let a = with_file()
+    does_it(mut a, "play", "${id_of(a, 0)}")
+    does_it(mut a, "small", "")
+    does_it(mut a, "hold", "${id_of(a, 0)}")
+    does_it(mut a, "tab", "3")
+    does_it(mut a, "tab", "3")
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    does_it(mut a, "hold", LIVE_ID)
+    does_it(mut a, "tab", "1")
+    does_it(mut a, "next", "")
+    does_it(mut a, "previous", "0")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.video.id == FILM_ID && p.state == "loading" && p.file == 0
+}

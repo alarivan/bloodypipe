@@ -7,7 +7,7 @@ import org.json.JSONArray;
 
 /** Over the search page: the playlists' lines to put a video in, and "new playlist" at the foot. */
 final class Picker {
-    private final View veil, foot;
+    private final View veil, foot, download;
     private final Choices lines;
     private final Naming naming;
 
@@ -16,6 +16,7 @@ final class Picker {
         lines = root.findViewById(R.id.lines);
         foot = root.findViewById(R.id.new_playlist);
         naming = Naming.playlist(foot);
+        download = foot.findViewById(R.id.download);
         veil.setOnClickListener(v -> Brain.it.tell("let_go"));
     }
 
@@ -23,12 +24,14 @@ final class Picker {
      * @param all the lines, null while no video is put anywhere
      * @param add whether "new playlist" stands at the foot
      * @param name what its field holds, null while closed
+     * @param keep whether "download" stands beside it
      */
-    void show(JSONArray all, boolean add, String name) {
+    void show(JSONArray all, boolean add, String name, boolean keep) {
         veil.setVisibility(all != null ? View.VISIBLE : View.GONE);
         lines.setVisibility(all != null ? View.VISIBLE : View.GONE);
         lines.show(all != null ? all : new JSONArray());
         foot.setVisibility(add ? View.VISIBLE : View.GONE);
+        download.setVisibility(keep ? View.VISIBLE : View.GONE);
         naming.show(add ? name : null);
     }
 

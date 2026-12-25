@@ -21,8 +21,8 @@ final class Choices extends ScrollView {
     private final GestureDetector beside;
     /** The lines shown, to know when they are others. */
     private String keys = "";
-    /** Whether the chosen line is to be brought into sight. */
-    private boolean seek;
+    /** Whether the chosen line is to be brought into sight, or the first, as the lines ask. */
+    private boolean seek, top;
     /** Opens the phone's caption settings. */
     Runnable phone;
 
@@ -61,6 +61,7 @@ final class Choices extends ScrollView {
             });
             row.setEnabled(!off);
         }
+        top = all.length() > 0 && all.optJSONObject(0).optBoolean("top");
         if (now.toString().equals(keys)) return;
         keys = now.toString();
         seek = true;
@@ -81,6 +82,10 @@ final class Choices extends ScrollView {
         super.onLayout(changed, l, t, r, b);
         if (!seek || rows.getChildCount() == 0) return;
         seek = false;
+        if (top) {
+            scrollTo(0, 0);
+            return;
+        }
         // The chosen one in sight; without one, the bottom.
         View seen = rows.getChildAt(rows.getChildCount() - 1);
         for (int i = 0; i < rows.getChildCount(); i++) if (rows.getChildAt(i).isActivated()) seen = rows.getChildAt(i);

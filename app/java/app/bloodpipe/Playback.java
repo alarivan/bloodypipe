@@ -188,7 +188,6 @@ final class Playback {
             outside = new Session.Outside(player);
             outside.queued(!now.isNull("queue"));
             Session.follow(app, outside);
-            watch(app);
         }
         if (old != null) old.release();
     }
@@ -241,9 +240,14 @@ final class Playback {
         }
         MediaItem item = new MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
                 .setSubtitleConfigurations(beside).setMediaMetadata(about(now)).build();
-        DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
-        player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
-                from > 0 ? from : C.TIME_UNSET);
+        // A downloaded file is read as it is.
+        if (url.startsWith("content:")) {
+            player.setMediaItem(new MediaItem.Builder().setUri(url).setMediaMetadata(about(now)).build(), from > 0 ? from : C.TIME_UNSET);
+        } else {
+            DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
+            player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
+                    from > 0 ? from : C.TIME_UNSET);
+        }
         player.prepare();
         if (!again) player.play();
     }
@@ -255,8 +259,8 @@ final class Playback {
         apply();
     }
 
-    /** Tells Blood whether data costs on the phone's network, at first and whenever that changes. */
-    private static void watch(Context context) {
+    /** Tells Blood whether data costs on the phone's network, or that there is none, at first and whenever that changes. */
+    static void watch(Context context) {
         if (watching) return;
         watching = true;
         context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
@@ -267,6 +271,11 @@ final class Playback {
                 if (Boolean.valueOf(metered).equals(last)) return;
                 last = metered;
                 Brain.it.tell("network", metered ? "metered" : "");
+            }
+
+            @Override public void onLost(Network network) {
+                last = null;
+                Brain.it.tell("network", "gone");
             }
         }, new Handler(Looper.getMainLooper()));
     }

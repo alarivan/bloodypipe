@@ -20,10 +20,11 @@ final class Naming {
         });
     }
 
-    /** "new playlist" as naming.xml has it. */
+    /** "new playlist" as naming.xml has it, and "download" beside it. */
     static Naming playlist(View both) {
         View word = both.findViewById(R.id.word);
         word.setOnClickListener(v -> Brain.it.tell("new_playlist"));
+        both.findViewById(R.id.download).setOnClickListener(v -> Brain.it.tell("download"));
         return new Naming(word, both.findViewById(R.id.typed), "named");
     }
 

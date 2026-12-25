@@ -1,5 +1,6 @@
 package app.bloodpipe;
 
+import android.content.Context;
 import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.util.Linkify;
@@ -8,6 +9,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -74,7 +76,7 @@ final class Videos extends BaseAdapter {
         JSONObject video = (JSONObject) row;
         if (video == null) return false;
         String kind = video.optString("kind");
-        if (!kind.isEmpty() && !kind.equals("watched")) return false;
+        if (!kind.isEmpty() && !kind.equals("watched") && !kind.equals("file") && !kind.equals("coming") && !kind.equals("halted")) return false;
         Brain.it.tell("hold", video.optString("id"));
         return true;
     }
@@ -156,12 +158,15 @@ final class Videos extends BaseAdapter {
         if (type == 2) {
             TextView all = row.findViewById(R.id.all);
             write(all, video.optString("about"));
+            // "pause all" beside the downloads coming, a total beside those here, else "forget all".
+            String day = video.optString("id");
             all.setOnClickListener(v -> {
                 long now = SystemClock.uptimeMillis();
                 // Nobody has read the question after a double tap.
-                if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell("forget_all");
+                if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell(day.equals("coming") ? "pause_all" : "forget_all");
                 tapped = now;
             });
+            all.setClickable(!day.equals("kept"));
             return row;
         }
         write(row.findViewById(R.id.channel), video.optString("channel"));
@@ -182,13 +187,22 @@ final class Videos extends BaseAdapter {
             stack.setBackgroundResource(playlist ? R.drawable.stack : 0);
             stack.setPadding(0, playlist ? Math.round(4 * row.getResources().getDisplayMetrics().density) : 0, 0, 0);
             ((Thumbnail) row.findViewById(R.id.image)).seen(video.optInt("seen"));
-            View forget = row.findViewById(R.id.forget);
-            forget.setVisibility(kind.equals("watched") ? View.VISIBLE : View.GONE);
-            forget.setContentDescription(list.getContext().getString(R.string.forget, title));
-            String id = video.optString("id");
-            forget.setOnClickListener(v -> Brain.it.tell("unwatch", id));
+            button(row, kind, video.optString("id"), title, video.optInt("seen"));
         }
         return row;
+    }
+
+    /** At the row's right: forgetting one watched, pausing one coming or going on with it. */
+    private static void button(View row, String kind, String id, String title, int done) {
+        ImageButton button = row.findViewById(R.id.forget);
+        Context context = row.getContext();
+        boolean coming = kind.equals("coming"), halted = kind.equals("halted");
+        button.setVisibility(coming || halted || kind.equals("watched") ? View.VISIBLE : View.GONE);
+        button.setImageResource(coming ? R.drawable.strip_pause : halted ? R.drawable.strip_play : R.drawable.forget);
+        button.setContentDescription(context.getString(coming ? R.string.pause_one : halted ? R.string.resume_one : R.string.forget, title));
+        button.setOnClickListener(v -> Brain.it.tell(coming || halted ? "toggle" : "unwatch", id));
+        // The line on the picture says here how much of it has come.
+        if ((coming || halted) && done > 0) row.findViewById(R.id.image).setContentDescription(context.getString(R.string.downloaded_part, done));
     }
 
     private static void comment(View row, JSONObject comment) {

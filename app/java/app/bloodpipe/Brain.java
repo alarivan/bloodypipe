@@ -31,6 +31,9 @@ import java.util.concurrent.Executors;
 final class Brain {
     interface Screen {
         void show(JSONObject frame) throws JSONException;
+
+        /** Does once what Blood asked for. */
+        void run(JSONObject errand);
     }
 
     static final Brain it = new Brain();
@@ -79,6 +82,10 @@ final class Brain {
         tell("start", read("saved.json"));
         tell("history", read("history.json"));
         tell("playlists", read("playlists.json"));
+        Pictures.keptIn(new File(folder, "pictures"));
+        tell("downloads", read("downloads.json"));
+        // Downloads wait until it is known what the network is.
+        Playback.watch(app);
     }
 
     private String read(String name) {
@@ -130,11 +137,17 @@ final class Brain {
                 }
                 main.post(() -> {
                     last = frame;
+                    JSONObject errand = frame.optJSONObject("errand");
+                    boolean delete = errand != null && errand.optString("what").equals("delete");
+                    // Before anything is fetched under the same number.
+                    if (delete) Downloads.delete(app, errand);
                     Playback.follow(app, frame.optJSONObject("playing"));
+                    Downloads.follow(app, frame.optJSONObject("fetch"));
                     show(frame);
                     // Said once, as it happens, and to a screen reader too.
                     String note = frame.optString("note");
                     if (!note.isEmpty()) Toast.makeText(app, note, Toast.LENGTH_SHORT).show();
+                    if (errand != null && !delete && screen != null) screen.run(errand);
                 });
                 JSONArray files = frame.getJSONArray("save");
                 for (int i = 0; i < files.length(); i++) {

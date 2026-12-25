@@ -63,7 +63,7 @@ fn act(mut a: App, i: u64) {
 /// True when that was all it was for.
 fn let_go(mut a: App, t: str) -> bool {
     // What comes by itself, or from the lock screen, leaves it all.
-    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken", "got", "kept", "unfetched", "folder"].any({ k => k == t }) { return false }
+    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken", "got", "kept", "unfetched", "folder", "pause_all"].any({ k => k == t }) { return false }
     let only = ["back", "small", "let_go", "choices_back", "scrolled"].any({ k => k == t })
     if t != "does" && !(t == "tab" && a.held.is_some()) { a.deleting = false }
     if a.held.is_some() {
