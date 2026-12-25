@@ -4,8 +4,8 @@ namespace bloodpipe.core
 /// A row of a list: a video, a channel or a playlist.
 @derive(std.Json)
 pub struct Video {
-    /// Empty for a video, else `channel` or `playlist`; on the history page `watched`, `day` for the headings, and
-    /// `mine` for a playlist of one's own.
+    /// Empty for a video, else `channel` or `playlist`; on the history page `watched`, `day` for the headings,
+    /// `mine` for a playlist of one's own, and on the downloads page `coming`, `halted` or `file`.
     pub kind: str = ""
     pub id: str = ""
     pub title: str = ""

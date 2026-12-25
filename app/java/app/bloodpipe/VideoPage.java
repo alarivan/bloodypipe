@@ -81,6 +81,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final ImageButton previous, next;
     /** Whether there is a queue, one in it before this video, and whether playlists' lines stand as the choices. */
     private boolean queued, behind, picking, typing;
+    /** Whether "new playlist" stands under those lines. */
+    private boolean adding;
     private String word = "";
     private boolean wordy;
     /** Whether the list shows the replies to a comment, and where the comments were left for them. */
@@ -284,10 +286,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     /**
-     * Shows what Blood says is playing; null closes the page. {@code lines} are the playlists to put a video in, null while
-     * none is, and {@code typed} is what the field for a new one holds, null while closed.
+     * Shows what Blood says is playing; null closes the page. {@code lines} are the playlists to put a video in, or what
+     * can be kept of it, null while neither is; {@code add} and {@code keep} say whether "new playlist" and "download"
+     * stand under them, and {@code typed} is what the field for a new playlist holds, null while closed.
      */
-    void show(JSONObject playing, JSONArray lines, String typed) {
+    void show(JSONObject playing, JSONArray lines, String typed, boolean add, boolean keep) {
         if (playing == null) {
             close();
             return;
@@ -352,11 +355,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             next.setImageAlpha(next.isEnabled() ? 255 : 80);
         }
         boolean chosen = lines != null || options.length() > 0, named = lines != null && typed != null;
+        newPlaylist.findViewById(R.id.download).setVisibility(keep ? VISIBLE : GONE);
         // One word alone chooses nothing.
         boolean several = words.getChildCount() > 1;
-        if (choosing != chosen || picking != (lines != null) || typing != named || queued != (queue != null) || turned || several != wordy) {
+        if (choosing != chosen || picking != (lines != null) || adding != add || typing != named || queued != (queue != null) || turned || several != wordy) {
             choosing = chosen;
             picking = lines != null;
+            adding = add;
             typing = named;
             queued = queue != null;
             wordy = several;
@@ -475,7 +480,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         details.setVisibility(reading && !listing() ? VISIBLE : INVISIBLE);
         list.setVisibility(reading && listing() ? VISIBLE : INVISIBLE);
         queueHead.setVisibility(reading && word.equals("queue") ? VISIBLE : INVISIBLE);
-        newPlaylist.setVisibility(picking && !isFull && !isPopup ? VISIBLE : INVISIBLE);
+        newPlaylist.setVisibility(picking && adding && !isFull && !isPopup ? VISIBLE : INVISIBLE);
         wordRow.setVisibility(reading && wordy ? VISIBLE : INVISIBLE);
         choices.setVisibility(choosing && !isPopup ? VISIBLE : INVISIBLE);
         dim.setVisibility(isFull && choosing && !isPopup ? VISIBLE : INVISIBLE);
@@ -687,7 +692,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(newPlaylist, from, times - px(88), to, times - px(40));
             if (headed) put(name, left, under, right, under + titleHigh);
             else put(name, 0, 0, 0, 0);
-            put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking ? 96 : 68)));
+            put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 96 : 68)));
             if (queued) {
                 // Six in a row, 48dp each; pause in the middle where there is room.
                 int end6 = right - px(4), after = Math.min(w / 2 + px(50), end6 - px(96)), middle = Math.min(w / 2, after - px(48));

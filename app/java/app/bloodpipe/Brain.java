@@ -32,6 +32,9 @@ import java.util.concurrent.Executors;
 final class Brain {
     interface Screen {
         void show(JSONObject frame) throws JSONException;
+
+        /** Does once what Blood asked for. */
+        void run(JSONObject errand);
     }
 
     static final Brain it = new Brain();
@@ -80,6 +83,10 @@ final class Brain {
             tell("start", read("saved.json"));
             tell("history", read("history.json"));
             tell("playlists", read("playlists.json"));
+            Pictures.keptIn(new File(folder, "pictures"));
+            tell("downloads", read("downloads.json"));
+            // Downloads wait until it is known what the network is.
+            Playback.watch(app);
         }
         // After what is kept, so the first frame has the look chosen. A screen drawn anew may be for another language.
         tell("locale", Locale.getDefault().toLanguageTag());
@@ -134,11 +141,16 @@ final class Brain {
                 }
                 main.post(() -> {
                     last = frame;
+                    JSONObject errand = frame.optJSONObject("errand");
+                    // Files are tidied without a screen, and before anything is fetched under the same number.
+                    boolean done = errand == null || Downloads.tidy(app, errand);
                     Playback.follow(app, frame.optJSONObject("playing"));
+                    Downloads.follow(app, frame.optJSONObject("fetch"));
                     show(frame);
                     // Said once, as it happens, and to a screen reader too.
                     String note = frame.optString("note");
                     if (!note.isEmpty()) Toast.makeText(app, note, Toast.LENGTH_SHORT).show();
+                    if (!done && screen != null) screen.run(errand);
                 });
                 JSONArray files = frame.getJSONArray("save");
                 for (int i = 0; i < files.length(); i++) {

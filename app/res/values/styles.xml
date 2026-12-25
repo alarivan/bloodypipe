@@ -45,7 +45,14 @@
     <string name="kept">Kept</string>
     <string name="new_playlist">new playlist</string>
     <string name="playlist_name">name</string>
-    <string name="add_to_playlist">Add to playlist</string>
+    <string name="add_to_playlist">Save</string>
+    <string name="download">download</string>
+    <string name="downloads">Downloads</string>
+    <string name="pause_one">Pause %s</string>
+    <string name="resume_one">Resume %s</string>
+    <string name="downloaded_part">%d%% downloaded</string>
+    <string name="checksum">SHA-256, copied</string>
+    <string name="unread">Couldn\'t read the file</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="move_up">move up</string>

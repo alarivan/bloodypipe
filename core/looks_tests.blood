@@ -1,7 +1,7 @@
 namespace bloodpipe.core
 
 /// The settings' lines as "key=value", an option or switch that is on starred.
-fn set_lines(mut a: App) -> str {
+fn setting_lines(mut a: App) -> str {
     let out = ""
     for l in a.frame().lines ?? [] {
         out.push(if l.value.is_empty() { l.key.clone() } else { "${l.key}=${l.value}" })
@@ -32,17 +32,17 @@ fn parsed(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.
 test "words of the still page are switched off and moved, and come back" {
     let a = with_all_words("{}")
     set_do(mut a, "settings", "")
-    assert set_lines(mut a).contains("words=All")
+    assert setting_lines(mut a).contains("words=All")
     set_do(mut a, "choose", "words")
-    assert set_lines(mut a) == "subscriptions* history* playlists* "
+    assert setting_lines(mut a) == "subscriptions* history* playlists* downloads* "
     set_do(mut a, "choose", "history")
     set_do(mut a, "raise", "playlists")
     set_do(mut a, "raise", "subscriptions")
-    assert set_lines(mut a) == "subscriptions* playlists* history "
+    assert setting_lines(mut a) == "subscriptions* playlists* history downloads* "
     assert (a.frame().lines ?? []).all({ l => l.toggle && l.up == (l.key != "subscriptions") })
     set_do(mut a, "raise", "playlists")
     set_do(mut a, "let_go", "")
-    assert set_lines(mut a).contains("words=2 of 3")
+    assert setting_lines(mut a).contains("words=3 of 4")
     set_do(mut a, "settings", "")
     assert still(mut a) == "playlists, subscriptions, "
 
@@ -61,9 +61,9 @@ test "the app opens with the page chosen, and back leads to the still page" {
     assert !a.frame().over
     set_do(mut a, "settings", "")
     set_do(mut a, "choose", "opens")
-    assert set_lines(mut a) == "* subscriptions history playlists "
+    assert setting_lines(mut a) == "* subscriptions history playlists downloads "
     set_do(mut a, "choose", "history")
-    assert set_lines(mut a).contains("opens=history")
+    assert setting_lines(mut a).contains("opens=history")
 
     let b = with_all_words(std.json.encode(a.saved))
     set_do(mut b, "opens", "")
@@ -88,13 +88,13 @@ test "the app opens with the page chosen, and back leads to the still page" {
 test "what is switched off is not remembered any more, what was stays" {
     let a = with_all_words("{\"searches\":[\"old\"]}")
     set_do(mut a, "settings", "")
-    assert set_lines(mut a).contains("remember=Searches, videos")
+    assert setting_lines(mut a).contains("remember=Searches, videos")
     set_do(mut a, "choose", "remember")
     set_do(mut a, "choose", "searches")
     set_do(mut a, "choose", "watched")
-    assert set_lines(mut a) == "searches watched "
+    assert setting_lines(mut a) == "searches watched "
     set_do(mut a, "let_go", "")
-    assert set_lines(mut a).contains("remember=Nothing")
+    assert setting_lines(mut a).contains("remember=Nothing")
     set_do(mut a, "settings", "")
 
     set_do(mut a, "search", "new")
@@ -114,11 +114,11 @@ test "back goes up one level of the settings at a time" {
     set_do(mut a, "choose", "country")
     // The host says the language again for every screen it draws anew.
     set_do(mut a, "locale", "de-AT")
-    assert set_lines(mut a).starts_with("* AR ")
+    assert setting_lines(mut a).starts_with("* AR ")
     set_do(mut a, "let_go", "")
-    assert set_lines(mut a) == "language=As the phone country=As the phone "
+    assert setting_lines(mut a) == "language=As the phone country=As the phone "
     set_do(mut a, "let_go", "")
-    assert set_lines(mut a).contains("look=")
+    assert setting_lines(mut a).contains("look=")
     set_do(mut a, "let_go", "")
     assert a.frame().lines.is_none()
 }
@@ -136,11 +136,11 @@ test "YouTube is asked in the phone's language and country where offered, else i
     assert request(a.frame(), "\"hl\":\"de\",\"gl\":\"AT\"") > 0
     set_do(mut a, "search", "")
     set_do(mut a, "settings", "")
-    assert set_lines(mut a).contains("region=Deutsch, AT")
+    assert setting_lines(mut a).contains("region=Deutsch, AT")
     set_do(mut a, "choose", "region")
     set_do(mut a, "choose", "language")
     set_do(mut a, "choose", "ja")
-    assert set_lines(mut a) == "language=日本語 country=As the phone "
+    assert setting_lines(mut a) == "language=日本語 country=As the phone "
     set_do(mut a, "settings", "")
     set_do(mut a, "search", "y")
     assert request(a.frame(), "\"hl\":\"ja\",\"gl\":\"AT\"") > 0
@@ -196,7 +196,7 @@ test "automatic subtitles lose what says so in any language" {
         {"baseUrl":"https://c?a","kind":"asr","languageCode":"en","name":{"runs":[{"text":"英語 (自動生成)"}]}},
         {"baseUrl":"https://c?b","kind":"asr","languageCode":"zh","name":{"runs":[{"text":"Chinesisch (China) (automatisch erzeugt)"}]}}]}}}
         """)
-    let made = automatic(root)
+    let made = captions(root, false)
     assert made[0].name == "英語, automatic" && made[1].name == "Chinesisch (China), automatic"
 }
 

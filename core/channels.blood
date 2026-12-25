@@ -47,7 +47,7 @@ struct Section {
 struct Page {
     /// Another for every page and tab, see `Frame.page`.
     key: u64 = 0
-    /// `feed`, `history`, `playlists`, `channel`, `playlist` (YouTube's) or `mine`; of the last three, the id.
+    /// `feed`, `history`, `playlists`, `downloads`, `channel`, `playlist` (YouTube's) or `mine`; of the last three, the id.
     kind: str = ""
     /// What the history page is filtered by.
     find: str = ""
@@ -110,6 +110,7 @@ fn tapped(mut a: App, move v: Video) {
     match v.kind {
         "channel" => visit(mut a, move v)
         "day" => {}
+        "file" | "coming" | "halted" => tapped_download(mut a, v.id)
         // Its row says how far it was, which the video is not about.
         "watched" => play(mut a, Video { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone() }, 0)
         "playlist" => {
@@ -141,6 +142,7 @@ fn has_word(a: App, word: str) -> bool {
         "subscriptions" => !a.saved.followed.is_empty()
         "history" => !a.history.all.is_empty()
         "playlists" => !a.shelf.own.is_empty() || !a.shelf.kept.is_empty()
+        "downloads" => !a.stock.list.is_empty()
         _ => false
     }
 }
@@ -159,6 +161,7 @@ fn open_still(mut a: App, word: str) {
         "subscriptions" => open_feed(mut a)
         "history" => open_history(mut a)
         "playlists" => open_playlists(mut a)
+        "downloads" => open_downloads(mut a)
         _ => {}
     }
 }
@@ -171,6 +174,7 @@ fn choose(mut a: App, i: u64) {
         if i < words.len() { open_still(mut a, words[i].text) }
         return
     }
+    if a.pages[n - 1].kind == "downloads" { a.errand = .Some(Errand { what: "folder" }); return }
     if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }
     if a.pages[n - 1].kind != "channel" || i >= a.pages[n - 1].tabs.len() || a.pages[n - 1].tabs[i].name == a.pages[n - 1].tab { return }
     a.pages[n - 1].tab = a.pages[n - 1].tabs[i].name.clone()

@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "new playlist", which gives its place to a field for the name. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content">
-    <TextView android:id="@+id/word" style="@style/Word" android:layout_gravity="center" android:text="@string/new_playlist" android:textColor="@color/accent" />
-    <EditText android:id="@+id/typed" style="@style/Word" android:layout_gravity="center" android:minWidth="200dp" android:background="@null"
+<!-- "new playlist", which gives its place to a field for the name; "download" beside it, under a video's lines. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:gravity="center">
+    <TextView android:id="@+id/word" style="@style/Word" android:text="@string/new_playlist" android:textColor="@color/accent" />
+    <EditText android:id="@+id/typed" style="@style/Word" android:minWidth="200dp" android:background="@null"
         android:hint="@string/playlist_name" android:textColor="@color/accent" android:textColorHint="@color/soft" android:textCursorDrawable="@drawable/caret"
         android:inputType="textCapSentences" android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen" android:maxLength="60" android:visibility="gone" />
-</FrameLayout>
+    <TextView android:id="@+id/download" style="@style/Word" android:text="@string/download" android:textColor="@color/accent" android:visibility="gone" />
+</LinearLayout>

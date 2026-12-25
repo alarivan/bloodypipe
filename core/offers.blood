@@ -1,0 +1,123 @@
+/// What can be kept of a video, chosen from the player's answer: each height it has, its sound alone and each of its
+/// subtitles. And the name the file gets.
+namespace bloodpipe.core
+
+/// The highest picture kept as H.264 with AAC in an MP4, which everything plays; above it, or where there is none, VP9
+/// with Opus in a WebM.
+const WIDELY: u64 = 1080
+/// The longest file name, in bytes; Android may still add " (12)" to one that is taken.
+const NAME_ROOM: u64 = 190
+const SRT: str = "application/x-subrip"
+
+/// A stream to fetch.
+@derive(std.Json)
+pub struct Part {
+    pub itag: u64 = 0
+    /// In bytes; 0 when not known, as of subtitles.
+    pub size: u64 = 0
+    pub url: str = ""
+}
+
+/// One thing that can be kept.
+struct Offer {
+    /// As its line names it: "1080p60", "Sound only", "Subtitles, English".
+    what: str = ""
+    mime: str = ""
+    /// Its streams: the picture and the sound, or one.
+    parts: Vec<Part> = []
+    /// Of subtitles.
+    language: str = ""
+}
+
+/// A picture of one height, with what it is coded as.
+struct Picture {
+    height: u64 = 0
+    label: str = ""
+    h264: bool = false
+    part: Part = Part {}
+}
+
+fn size_of(parts: Vec<Part>) -> u64 {
+    let out: u64 = 0
+    for p in parts { out += p.size }
+    out
+}
+
+/// The larger of the two, which is the better.
+fn better(mut held: Option<Part>, move part: Part) {
+    if held is .Some(h) && h.size >= part.size { return }
+    held = .Some(move part)
+}
+
+/// The videos from the highest down, the sound alone, the subtitles.
+fn offers(root: std.json.Value) -> Vec<Offer> {
+    let aac: Option<Part> = .None
+    let opus: Option<Part> = .None
+    let pictures: Vec<Picture> = []
+    if dig(root, "streamingData.adaptiveFormats") is .Some(all) {
+        for i in 0..all.len() {
+            let .Some(f) = child(all, i) else { continue }
+            let size = std.num.parse_u64(words(f, "contentLength")) ?? 0
+            let url = words(f, "url")
+            if size == 0 || url.is_empty() { continue }
+            let itag = if f.get_view("itag") is .Some(n) { n.as_u64() ?? 0 } else { 0 }
+            let part = Part { itag, size, url }
+            let mime = words(f, "mimeType")
+            if mime.starts_with("audio/") {
+                // Levelled copies and dubs stand beside the sound the video was made with.
+                if f.get_view("isDrc") is .Some(yes) && (yes.as_bool() ?? false) { continue }
+                if f.get_view("audioTrack") is .Some(t) && !(t.get_view("audioIsDefault") is .Some(yes) && (yes.as_bool() ?? false)) { continue }
+                if mime.starts_with("audio/mp4") && mime.contains("mp4a") { better(mut aac, move part) }
+                else if mime.contains("opus") { better(mut opus, move part) }
+                continue
+            }
+            let h264 = mime.contains("avc1")
+            // VP9 of the ordinary kind: HDR would look washed out on most screens.
+            if !h264 && !mime.contains("\"vp9\"") && !mime.contains("vp09.00") { continue }
+            let label = words(f, "qualityLabel")
+            let height = std.num.parse_u64(label[0..label.find("p") ?? 0]) ?? 0
+            if height == 0 || label.contains(" ") { continue }
+            pictures.push(Picture { height, label, h264, part })
+        }
+    }
+    let out: Vec<Offer> = []
+    pictures.sort_by { x, y => y.height.cmp(x.height) }
+    for p in pictures {
+        let preferred = p.height <= WIDELY
+        let sound = if p.h264 { aac.clone() } else { opus.clone() }
+        let .Some(sound) = sound else { continue }
+        // Of a height one line: the codec meant for it, else the other; of two of a codec the larger.
+        let last = out.len()
+        if last > 0 && out[last - 1].what.starts_with("${p.height}p") {
+            let had = out[last - 1].mime == "video/mp4"
+            let wins = if had == p.h264 { p.part.size + sound.size > size_of(out[last - 1].parts) } else { p.h264 == preferred }
+            if !wins { continue }
+            let _ = (try out.pop()).ok()
+        }
+        out.push(Offer { what: p.label.clone(), mime: if p.h264 { "video/mp4" } else { "video/webm" }, parts: [p.part.clone(), move sound] })
+    }
+    if aac is .Some(sound) { out.push(Offer { what: "Sound only", mime: "audio/mp4", parts: [sound.clone()] }) }
+    for c in captions(root, true) {
+        out.push(Offer { what: "Subtitles, ${c.name}", mime: SRT, parts: [Part { url: c.url.clone() }], language: c.language.clone() })
+    }
+    out
+}
+
+/// What file systems refuse becomes a space.
+fn cleaned(name: str) -> str {
+    let out = name.clone()
+    for bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] { out = out.replace(bad, " ") }
+    let out = out.trim()
+    // A file whose name starts with a dot is hidden.
+    while out.starts_with(".") { out = out[1..].trim() }
+    out
+}
+
+/// The file's name after `pattern`: `title`, `channel` ("Channel - Title") or `id` ("Title [id]"), and the ending.
+fn file_name(pattern: str, d: Download, ending: str) -> str {
+    let tail = if pattern == "id" { " [${d.video}].$ending" } else { ".$ending" }
+    let name = cleaned(if pattern == "channel" && !d.channel.is_empty() { "${d.channel} - ${d.title}" } else { d.title.clone() })
+    let room = NAME_ROOM - std.num.min(tail.len(), NAME_ROOM)
+    let cut = name[0..name.floor_char_boundary(std.num.min(name.len(), room))].trim()
+    "${if cut.is_empty() { d.video.clone() } else { cut }}$tail"
+}

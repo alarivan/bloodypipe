@@ -54,6 +54,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private Picker picker;
     /** Whether a video is held, a field for a name is open, and "new playlist" stands at the foot. */
     private boolean held, naming, adding;
+    /** For the words of a held video. */
+    private final Unhurried unhurried = new Unhurried();
     /** Whether the settings are open. */
     private boolean setting;
     private EditText field;
@@ -118,6 +120,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         settings.setOnClickListener(v -> Brain.it.tell("settings"));
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
+            if (held && !unhurried.tap()) return;
             // The open one again: back to the top, where what is new will show.
             if (open) results.setSelection(0);
             Brain.it.tell("tab", Integer.toString(i));
@@ -270,6 +273,14 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         }
     }
 
+    @Override public void run(JSONObject errand) {
+        Errands.run(this, errand);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == Errands.FOLDER && result == RESULT_OK && data != null) Errands.chosen(this, data.getData());
+    }
+
     @Override public void popup(float shape, Rect from) {
         // Android takes no shape wider or taller than 2.39 to 1.
         Rational within = new Rational(Math.round(Math.max(.42f, Math.min(2.38f, shape)) * 1000), 1000);
@@ -337,6 +348,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         asking = frame.getBoolean("asking");
         held = frame.getBoolean("held");
         adding = frame.getBoolean("add");
+        boolean keep = frame.getBoolean("download");
         setting = frame.getBoolean("setting");
         String name = frame.isNull("naming") ? null : frame.getString("naming");
         naming = name != null;
@@ -366,11 +378,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean open = page.isOpen();
         // The new place takes the picture before the old one lets it go.
         if (small) strip.show(playing);
-        page.show(small ? null : playing, lines, name);
+        page.show(small ? null : playing, lines, name, adding, keep);
         if (!small) strip.show(null);
         // On the video's page it has its own.
-        if (page.isOpen()) picker.show(null, false, null);
-        else picker.show(lines, adding, name);
+        if (page.isOpen()) picker.show(null, false, null, false);
+        else picker.show(lines, adding, name, keep);
         head.name(page.isOpen() || adding ? null : name);
         arrange(started);
         if (open != page.isOpen()) opened();
@@ -507,8 +519,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Invisible, not gone: a list never measured starts without its space at the top.
         results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
-        // A held video's actions, "new playlist" or the settings stand in its place.
-        field.setVisibility(held || adding || setting || over && find == null ? View.INVISIBLE : View.VISIBLE);
+        // A held video's actions, "new playlist" or lines on a veil stand in its place.
+        field.setVisibility(held || adding || setting || picker.isOpen() || over && find == null ? View.INVISIBLE : View.VISIBLE);
         message.setText(failed ? R.string.failed : find != null && find.isBlank() ? R.string.unwatched : R.string.nothing);
         // A playlist with nothing in it yet says so itself.
         message.setVisibility(!typing && (failed || nothing && !adding && !head.isList()) ? View.VISIBLE : View.GONE);
@@ -562,7 +574,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
-        clear.setVisibility(!held && !adding && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
+        clear.setVisibility(!held && !adding && !picker.isOpen() && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
         // On the still page only.
         boolean still = down == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
         settings.setTranslationY(low - settings.getHeight() / 2f);
@@ -572,7 +584,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         int beside = still ? Math.round(60 * dp) : 0;
         foot.setPadding(left + (spare > 0 ? beside : 0), 0, right + beside, 0);
         foot.setTranslationY(low - foot.getHeight() / 2f);
-        foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting ? View.INVISIBLE : View.VISIBLE);
+        foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting || picker.isOpen() ? View.INVISIBLE : View.VISIBLE);
         picker.place(low, height, top);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(low - 30 * dp);

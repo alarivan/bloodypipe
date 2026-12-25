@@ -54,6 +54,8 @@ pub struct Choice {
     pub value: str = ""
     /// The option chosen.
     pub on: bool = false
+    /// Where a list opens at its start, not at its foot.
+    pub top: bool = false
     /// A row with nothing to choose from.
     pub off: bool = false
     /// Opens the phone's own caption settings.
@@ -91,7 +93,8 @@ fn shown_playing(a: App) -> Option<Playing> {
 }
 
 /// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:
-/// the player's `Tracks`) and `network` (text: `metered` where data costs).
+/// the player's `Tracks`) and `network` (text: `metered` where data costs, `unvalidated` where it does not reach the
+/// internet, or `gone` without one).
 fn choosing(mut a: App, e: Event) {
     match e.t {
         "choices" => a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
@@ -109,7 +112,11 @@ fn choosing(mut a: App, e: Event) {
             let made = automatic_of(a)
             a.choosing.found.subtitles.retain({ t => !made.any({ c => c.name == t.name }) })
         }
-        "network" => a.metered = e.text == "metered"
+        "network" => {
+            if e.text != "gone" { a.metered = e.text.contains("metered") }
+            // Only downloads wait for one that reaches the internet; a video is tried on whatever there is.
+            a.networked = e.text != "gone" && !e.text.contains("unvalidated")
+        }
         _ => {}
     }
 }
@@ -145,9 +152,12 @@ fn pick(mut a: App, key: str) {
     }
 }
 
+/// Whether the video plays from a file, which has one picture and one sound.
+fn from_file(a: App) -> bool { if a.playing is .Some(p) { p.file != 0 } else { false } }
+
 fn wish(a: App) -> Wish {
-    let height = height(a)
-    let most = if height == 0 && a.metered { METERED } else { 0 }
+    let height = if from_file(a) { 0 } else { height(a) }
+    let most = if height == 0 && a.metered && !from_file(a) { METERED } else { 0 }
     let subtitles = shown_subtitles(a)
     let live = a.choosing.found.live
     let speed = if live { 100 } else { a.choosing.speed }
@@ -250,8 +260,10 @@ fn choice(key: str, name: str, on: bool) -> Choice { Choice { key: key.clone(), 
 fn rows(a: App) -> Vec<Choice> {
     let h = height(a)
     let now = a.choosing.found.now
-    let quality = if h > 0 { "${h}p" } else if now > 0 { "Auto, ${now}p" } else { "Auto" }
-    let out: Vec<Choice> = [setting("quality", "Quality", quality)]
+    let file = from_file(a)
+    let quality = if file { if now > 0 { "${now}p" } else { "Sound only" } }
+        else if h > 0 { "${h}p" } else if now > 0 { "Auto, ${now}p" } else { "Auto" }
+    let out: Vec<Choice> = [Choice { off: file, ..setting("quality", "Quality", quality) }]
     let none = a.choosing.found.subtitles.is_empty() && automatic_of(a).is_empty()
     let subtitles = if !a.choosing.automatic.is_empty() { a.choosing.automatic.clone() }
         else if subtitle(a) is .Some(t) { read_as(t.name, t) } else if none { "None" } else { "Off" }

@@ -1,0 +1,560 @@
+/// What is kept on the phone to watch: the list of it, in downloads.json, the one fetched at a time, its page, and the
+/// lines to choose what to keep of a video. The host fetches, joins and stores; all else is decided here.
+namespace bloodpipe.core
+
+/// Requests for a download that may not get through before it is given up.
+const ASKS_AGAIN: u64 = 3
+/// Times in a row its addresses may be refused, each time asked for as someone new.
+const NEW_VISITORS: u64 = 3
+
+@derive(std.Json)
+pub struct Download {
+    pub id: u64 = 0
+    /// YouTube's id of the video.
+    pub video: str = ""
+    pub title: str = ""
+    pub channel: str = ""
+    pub image: str = ""
+    pub length: u64 = 0
+    /// As its line in the choice named it.
+    pub what: str = ""
+    pub mime: str = ""
+    /// Of subtitles.
+    pub language: str = ""
+    /// Its size as YouTube said, and how much of it is here; 0 for subtitles.
+    pub size: u64 = 0
+    pub got: u64 = 0
+    /// `waiting`, also while it is fetched, `paused`, `failed` or `done`.
+    pub state: str = "waiting"
+    /// Why it failed.
+    pub why: str = ""
+    /// The file's address, once it is there.
+    pub file: str = ""
+}
+
+/// What downloads.json holds.
+@derive(std.Json)
+pub struct Stock {
+    pub list: Vec<Download> = []
+    /// Whether it was asked to show notifications, which is done once.
+    pub asked: bool = false
+}
+
+/// What the host is to be fetching; without parts it only says so in its notification.
+@derive(std.Json)
+pub struct Fetch {
+    /// The download's.
+    pub id: u64 = 0
+    pub parts: Vec<Part> = []
+    /// The user agent to fetch them as.
+    pub agent: str = ""
+    /// The file to make of them, and where: a folder chosen, or empty for Download/Bloodpipe.
+    pub name: str = ""
+    pub mime: str = ""
+    pub folder: str = ""
+    /// The video's picture, to be kept for when there is no network.
+    pub image: str = ""
+    /// What the notification says, and how far it is.
+    pub title: str = ""
+    pub line: str = ""
+    pub got: u64 = 0
+    pub size: u64 = 0
+}
+
+/// Something for the host to do once: `notify` (ask to show notifications), `folder` (choose one), `open`, `share` or
+/// `checksum` of a file, `check` whether it is still there, `delete` it with what was fetched of it, or `sweep` away
+/// what is left of all but the downloads `ids`.
+@derive(std.Json)
+pub struct Errand {
+    pub what: str = ""
+    pub id: u64 = 0
+    pub uri: str = ""
+    pub mime: str = ""
+    /// A picture no longer needed.
+    pub image: str = ""
+    pub ids: Vec<u64> = []
+}
+
+/// A request to the player for the downloads', for a visitor's id first when there is none.
+struct Inquiry {
+    id: u64 = 0
+    video: str = ""
+    /// It asks for the visitor's id.
+    knocking: bool = false
+    /// Once taken for a robot already.
+    renewed: bool = false
+}
+
+/// What came of one.
+enum Reply {
+    Asked
+    Refused { why: str }
+    Found { root: std.json.Value }
+}
+
+/// The one being fetched.
+struct Job {
+    id: u64 = 0
+    question: Inquiry = Inquiry {}
+    /// None while the player is asked.
+    parts: Vec<Part> = []
+    /// Times the addresses were refused since something last came.
+    refused: u64 = 0
+    /// Requests that did not get through, in a row.
+    lost: u64 = 0
+}
+
+/// The lines of what can be kept of the video in `App.pick`.
+struct Offering {
+    question: Inquiry = Inquiry {}
+    offers: Vec<Offer> = []
+    /// `loading`, `failed`, `live` or `ready`.
+    state: str = "loading"
+    why: str = ""
+}
+
+fn inquire(mut a: App, video: str, renewed: bool) -> Inquiry {
+    let id = new_id(mut a)
+    let knocking = a.visitor.is_empty()
+    a.asks.push(if knocking { ask_visitor(id, tongue(a)) } else { ask_player(id, a.visitor, video, tongue(a)) })
+    Inquiry { id, video: video.clone(), knocking, renewed }
+}
+
+/// Reads the answer to `q`, which may lead to another request, then in `q`'s place.
+fn replied(mut a: App, mut q: Inquiry, ok: bool, body: [u8]) -> Reply {
+    let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
+    if root.is_null() { return .Refused { why: "" } }
+    let video = q.video.clone()
+    if q.knocking {
+        a.visitor = words(root, "responseContext.visitorData")
+        if a.visitor.is_empty() { return .Refused { why: "" } }
+        q = inquire(mut a, video, q.renewed)
+        return .Asked
+    }
+    let status = words(root, "playabilityStatus.status")
+    if status == "LOGIN_REQUIRED" && !q.renewed {
+        a.visitor = ""
+        q = inquire(mut a, video, true)
+        return .Asked
+    }
+    if status != "OK" { return .Refused { why: words(root, "playabilityStatus.reason") } }
+    .Found { root: move root }
+}
+
+fn download_at(a: App, id: u64) -> Option<u64> {
+    for i in 0..a.stock.list.len() { if a.stock.list[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// The same by a row's id.
+fn row_download(a: App, id: str) -> Option<u64> { download_at(a, std.num.parse_u64(id) ?? 0) }
+
+fn any_waiting(a: App) -> bool { a.stock.list.any({ d => d.state == "waiting" }) }
+
+/// Without a network everything waits; with "Wi-Fi only", while data costs too.
+fn may_fetch(a: App) -> bool { a.networked && !(a.saved.wifi_only && a.metered) }
+
+/// Keeps one download going: the first that waits, until it no longer does or the network will not have it.
+fn schedule(mut a: App) {
+    if a.job is .Some(j) {
+        let waits = if download_at(a, j.id) is .Some(i) { a.stock.list[i].state == "waiting" } else { false }
+        if !waits || !may_fetch(a) { a.job = .None }
+    }
+    if a.job.is_some() || !may_fetch(a) { return }
+    let id: u64 = 0
+    let video = ""
+    for d in a.stock.list {
+        if d.state != "waiting" { continue }
+        id = d.id
+        video = d.video.clone()
+        break
+    }
+    if id == 0 { return }
+    let question = inquire(mut a, video, false)
+    a.job = .Some(Job { id, question })
+}
+
+fn fail_download(mut a: App, i: u64, why: str) {
+    a.stock.list[i].state = "failed"
+    a.stock.list[i].why = if why.is_empty() { "Failed" } else { why.clone() }
+    a.restock = true
+}
+
+/// The answer to the one being fetched: its addresses, which last some hours and on one network. What was fetched is
+/// gone on with when the streams are as large as before.
+fn job_answered(mut a: App, ok: bool, body: [u8]) {
+    let .Some(j) = std.mem.take(mut a.job) else { return }
+    let .Some(i) = download_at(a, j.id) else { return }
+    if !ok && j.lost < ASKS_AGAIN {
+        j.lost += 1
+        let video = a.stock.list[i].video.clone()
+        j.question = inquire(mut a, video, j.question.renewed)
+        a.job = .Some(move j)
+        return
+    }
+    if ok { j.lost = 0 }
+    match replied(mut a, mut j.question, ok, body) {
+        .Asked => a.job = .Some(move j)
+        .Refused { why } => fail_download(mut a, i, why)
+        .Found { root } => {
+            for o in offers(root) {
+                if o.what != a.stock.list[i].what { continue }
+                let size = size_of(o.parts)
+                if size != a.stock.list[i].size {
+                    a.stock.list[i].size = size
+                    a.stock.list[i].got = 0
+                    a.restock = true
+                }
+                a.stock.list[i].mime = o.mime.clone()
+                j.parts = o.parts.clone()
+                a.job = .Some(move j)
+                return
+            }
+            fail_download(mut a, i, "No longer offered")
+        }
+    }
+}
+
+/// Opens the lines of what can be kept, asking the player anew: the addresses must be fresh.
+fn offer(mut a: App) {
+    let .Some(c) = a.pick.clone() else { return }
+    let question = inquire(mut a, c.id, false)
+    a.offering = .Some(Offering { question })
+}
+
+fn offering_answered(mut a: App, ok: bool, body: [u8]) {
+    let .Some(o) = std.mem.take(mut a.offering) else { return }
+    match replied(mut a, mut o.question, ok, body) {
+        .Asked => {}
+        .Refused { why } => {
+            o.state = "failed"
+            o.why = why.clone()
+        }
+        .Found { root } => if is_live(root) { o.state = "live" } else {
+            o.offers = offers(root)
+            o.state = "ready"
+            // One opened from a link may be known by its id only.
+            if a.pick is .Some(had) {
+                let c = had.clone()
+                if c.title.is_empty() { c.title = words(root, "videoDetails.title") }
+                if c.channel.is_empty() { c.channel = words(root, "videoDetails.author") }
+                if c.length == 0 { c.length = std.num.parse_u64(words(root, "videoDetails.lengthSeconds")) ?? 0 }
+                a.pick = .Some(move c)
+            }
+        }
+    }
+    a.offering = .Some(move o)
+}
+
+fn said(words: str) -> Vec<Choice> { [Choice { off: true, ..choice("", words, false) }] }
+
+fn offer_lines(a: App) -> Option<Vec<Choice>> {
+    let .Some(o) = a.offering else { return .None }
+    let out: Vec<Choice> = []
+    match o.state {
+        "loading" => out = said("Loading…")
+        "live" => out = said("A live stream can't be downloaded")
+        "failed" => out = if o.why.is_empty() { [choice("again", "Couldn't reach YouTube. Tap to try again.", false)] } else { said(o.why) }
+        _ => {
+            for x in o.offers {
+                let size = size_of(x.parts)
+                let value = if size > 0 { megabytes(size) } else { "" }
+                out.push(Choice { value, top: out.is_empty(), ..choice(x.what, x.what, false) })
+            }
+            if out.is_empty() { out = said("Nothing to download here") }
+        }
+    }
+    .Some(move out)
+}
+
+/// A line was tapped: what it names is kept.
+fn take_offer(mut a: App, key: str) {
+    if key == "again" { offer(mut a); return }
+    let .Some(c) = a.pick.clone() else { return }
+    let chosen = Offer {}
+    if a.offering is .Some(o) {
+        for x in o.offers { if x.what == key { chosen = x.clone() } }
+    }
+    if chosen.what.is_empty() { return }
+    a.pick = .None
+    a.offering = .None
+    for i in 0..a.stock.list.len() {
+        if a.stock.list[i].video != c.id || a.stock.list[i].what != key { continue }
+        // Whether a finished one is still there only the host knows.
+        if a.stock.list[i].state == "done" { hand_over(mut a, i, "check") }
+        else { fetch_again(mut a, i) }
+        return
+    }
+    a.note = started(a)
+    let id = std.num.max(a.now, 1)
+    for d in a.stock.list { id = std.num.max(id, d.id + 1) }
+    a.stock.list.push(Download {
+        id, video: c.id.clone(), title: c.title.clone(), channel: c.channel.clone(), image: c.image.clone(), length: c.length
+        what: chosen.what.clone(), mime: chosen.mime.clone(), language: chosen.language.clone(), size: size_of(chosen.parts)
+    })
+    a.restock = true
+    if !a.stock.asked {
+        a.stock.asked = true
+        a.errand = .Some(Errand { what: "notify" })
+    }
+}
+
+/// What to say of a download that was just asked for.
+fn started(a: App) -> str {
+    if may_fetch(a) { "downloading" } else if a.saved.wifi_only { "waiting for Wi-Fi" } else { "waiting for the network" }
+}
+
+fn fetch_again(mut a: App, i: u64) {
+    a.stock.list[i].state = "waiting"
+    a.restock = true
+    a.note = started(a)
+}
+
+/// A file is `gone` or `denied` to us. One gone counts as failed: tapped or chosen again, it is fetched anew.
+fn unreadable(mut a: App, i: u64, trouble: str) -> str {
+    if trouble == "denied" { return "No access to the folder" }
+    let why = "The file is gone"
+    fail_download(mut a, i, why)
+    a.stock.list[i].got = 0
+    why
+}
+
+/// The player could not play the download `id`; `trouble` is why it cannot be read, empty when it can.
+fn file_broke(mut a: App, id: u64, trouble: str) {
+    let why = if !trouble.is_empty() && download_at(a, id) is .Some(i) { unreadable(mut a, i, trouble) } else { "The file can't be played." }
+    fail_playing(mut a, why)
+}
+
+/// What downloads.json holds. Pieces of what is not coming any more go: the app may have ended before they did.
+fn load_downloads(mut a: App, text: str) {
+    a.stock = std.json.decode<Stock>(text) catch { std.json.Bad { .. } => Stock {} }
+    let ids: Vec<u64> = []
+    for d in a.stock.list { if d.state != "done" { ids.push(d.id) } }
+    a.errand = .Some(Errand { what: "sweep", ids: move ids })
+}
+
+/// Pauses one that waits; one paused or failed waits again.
+fn toggle(mut a: App, i: u64) {
+    if a.stock.list[i].state == "done" { return }
+    a.stock.list[i].state = if a.stock.list[i].state == "waiting" { "paused" } else { "waiting" }
+    a.restock = true
+}
+
+/// The events of the downloads. From the fetching: `got` (id: the download's, text: bytes fetched), `kept` (text: the
+/// file's address) and `unfetched` (text: `expired`, `space`, `folder` or anything else). Of a finished file, with its
+/// download's id: `unreadable` (text: `gone` or `denied`) and `checked` (the same, or empty when it is there). By hand:
+/// `download`, `toggle` (text: a row's id), `pause_all`, and `folder` (text: the address of the folder chosen, a space,
+/// its name). `pause`, from the notification or Android, pauses all and never resumes.
+fn downloads_event(mut a: App, e: Event) {
+    match e.t {
+        "got" => if download_at(a, e.id) is .Some(i) && (try std.num.parse_u64(e.text)).ok() is .Some(got) {
+            if got > a.stock.list[i].got && a.job is .Some(had) && had.id == e.id && had.refused > 0 {
+                let .Some(j) = std.mem.take(mut a.job) else { return }
+                a.job = .Some(Job { refused: 0, ..j })
+            }
+            a.stock.list[i].got = got
+        }
+        "kept" => {
+            // A folder's address is its path: a row whose file was deleted elsewhere may have had this one.
+            let had = a.stock.list.len()
+            a.stock.list.retain({ d => d.id == e.id || d.file != e.text })
+            if a.stock.list.len() != had { a.restock = true }
+            if download_at(a, e.id) is .Some(i) {
+                a.stock.list[i].state = "done"
+                a.stock.list[i].got = a.stock.list[i].size
+                a.stock.list[i].file = e.text.clone()
+                a.restock = true
+            } else {
+                // Cancelled at the last moment: no row would show the file.
+                a.errand = .Some(Errand { what: "delete", uri: e.text.clone() })
+            }
+        }
+        "unreadable" => if download_at(a, e.id) is .Some(i) { a.note = unreadable(mut a, i, e.text) }
+        "checked" => if download_at(a, e.id) is .Some(i) {
+            match e.text {
+                "gone" => {
+                    a.stock.list[i].got = 0
+                    fetch_again(mut a, i)
+                }
+                "denied" => a.note = "No access to the folder"
+                _ => a.note = "already on this phone"
+            }
+        }
+        "unfetched" => {
+            let .Some(j) = std.mem.take(mut a.job) else { return }
+            if j.id != e.id { a.job = .Some(move j); return }
+            let .Some(i) = download_at(a, j.id) else { return }
+            if e.text == "expired" && j.refused < NEW_VISITORS {
+                j.refused += 1
+                j.parts = []
+                let video = a.stock.list[i].video.clone()
+                // They last some hours and hold on one network; and now and then YouTube refuses one visitor a file for
+                // good. So it asks as another, which leaves a video playing as it is.
+                a.visitor = ""
+                j.question = inquire(mut a, video, false)
+                a.job = .Some(move j)
+            } else {
+                fail_download(mut a, i, match e.text { "space" => "Not enough space", "folder" => "Can't write to the folder", _ => "" })
+            }
+        }
+        "download" => offer(mut a)
+        "toggle" => if row_download(a, e.text) is .Some(i) { toggle(mut a, i) }
+        "pause" | "pause_all" => {
+            let pause = e.t == "pause" || any_waiting(a)
+            for d in mut a.stock.list {
+                if d.state == "done" || (pause && d.state != "waiting") { continue }
+                d.state = if pause { "paused" } else { "waiting" }
+                a.restock = true
+            }
+        }
+        "folder" => {
+            let at = e.text.find(" ") ?? e.text.len()
+            a.saved.folder = e.text[0..at].clone()
+            a.saved.folder_name = e.text[at..].trim()
+            a.save = true
+        }
+        _ => {}
+    }
+}
+
+/// "842 MB", "1.2 GB": counted in thousands, as the phone counts.
+fn megabytes(n: u64) -> str {
+    if n >= 1_000_000_000 {
+        let tenths = (n + 50_000_000) / 100_000_000
+        "${tenths / 10}.${tenths % 10} GB"
+    } else if n >= 1_000_000 { "${(n + 500_000) / 1_000_000} MB" } else { "${(n + 999) / 1000} KB" }
+}
+
+/// "61 of 115 MB"
+fn amount(got: u64, size: u64) -> str {
+    let all = megabytes(size)
+    if got == 0 { return "0 of $all" }
+    let some = megabytes(got)
+    // The unit once, when both are in it.
+    if some[some.len() - 2..] == all[all.len() - 2..] { some = some[0..some.len() - 3].clone() }
+    "$some of $all"
+}
+
+/// The last line of a download's row.
+fn download_line(a: App, d: Download) -> str {
+    let label = if d.what == "Sound only" { "Sound" } else { d.what.clone() }
+    if d.state == "done" {
+        let out: Vec<str> = [label]
+        // Subtitles have neither of their own.
+        if d.size > 0 {
+            if d.length > 0 { out.push(clock(d.length)) }
+            out.push(megabytes(d.size))
+        }
+        return std.text.join(out, " · ")
+    }
+    if d.state == "failed" { return "${d.why} · tap to try again" }
+    let coming = if a.job is .Some(j) { j.id == d.id } else { false }
+    if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }
+    let word = if d.state == "paused" { "Paused" } else if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting" }
+    if d.size == 0 { return word.clone() }
+    "$word · ${if d.state == "paused" { amount(d.got, d.size) } else { megabytes(d.size) }}"
+}
+
+fn on_downloads(a: App) -> bool {
+    let n = a.pages.len()
+    n > 0 && a.pages[n - 1].kind == "downloads"
+}
+
+fn open_downloads(mut a: App) {
+    let key = new_key(mut a)
+    a.pages.push(Page { key, kind: "downloads" })
+}
+
+/// What is coming in the order it will, then what is here, the latest first. A row is `coming`, `halted` (paused or
+/// failed) or `file`.
+fn download_rows(a: App) -> Vec<Video> {
+    let out: Vec<Video> = []
+    if a.stock.list.any({ d => d.state != "done" }) {
+        out.push(Video { kind: "day", id: "coming", title: "Coming", about: if any_waiting(a) { "pause all" } else { "resume all" } })
+    }
+    for d in a.stock.list {
+        if d.state == "done" { continue }
+        let kind = if d.state == "waiting" { "coming" } else { "halted" }
+        let seen = if d.got > 0 && d.size > 0 { std.num.clamp(d.got * 100 / d.size, 1, 99) } else { 0 }
+        out.push(Video { kind, id: "${d.id}", title: d.title.clone(), channel: d.channel.clone(), image: d.image.clone(), about: download_line(a, d), seen })
+    }
+    let total: u64 = 0
+    let here: Vec<Video> = []
+    let n = a.stock.list.len()
+    for i in 0..n {
+        let d: view Download = a.stock.list[n - 1 - i]
+        if d.state != "done" { continue }
+        total += d.size
+        here.push(Video { kind: "file", id: "${d.id}", title: d.title.clone(), channel: d.channel.clone(), image: d.image.clone(), about: download_line(a, d) })
+    }
+    if !here.is_empty() || out.is_empty() {
+        out.push(Video { kind: "day", id: "kept", title: "On this phone", about: if total > 0 { megabytes(total) } else { "" } })
+    }
+    for v in here { out.push(v.clone()) }
+    out
+}
+
+/// What can be done with the row held.
+fn download_acts(a: App, id: str) -> Vec<str> {
+    let .Some(i) = row_download(a, id) else { return [] }
+    if a.stock.list[i].state != "done" { return ["cancel"] }
+    ["open with", "share", "checksum", if a.deleting { "delete?" } else { "delete" }]
+}
+
+/// One of them was tapped.
+fn download_act(mut a: App, id: str, word: str) {
+    let .Some(i) = row_download(a, id) else { return }
+    match word {
+        "cancel" | "delete?" => {
+            let .Some(d) = a.stock.list.try_remove(i) else { return }
+            let shared = a.stock.list.any({ other => other.image == d.image })
+            a.errand = .Some(Errand { what: "delete", id: d.id, uri: d.file.clone(), image: if shared { "" } else { d.image.clone() } })
+            a.restock = true
+        }
+        "open with" => hand_over(mut a, i, "open")
+        _ => {
+            hand_over(mut a, i, word)
+            if word == "checksum" { a.note = "working out the checksum" }
+        }
+    }
+}
+
+fn hand_over(mut a: App, i: u64, what: str) {
+    a.errand = .Some(Errand { what: what.clone(), id: a.stock.list[i].id, uri: a.stock.list[i].file.clone(), mime: a.stock.list[i].mime.clone() })
+}
+
+/// A row was tapped: a file plays, or is opened elsewhere when it is subtitles; a failed one is tried again.
+fn tapped_download(mut a: App, id: str) {
+    let .Some(i) = row_download(a, id) else { return }
+    if a.stock.list[i].state == "failed" { toggle(mut a, i) }
+    if a.stock.list[i].state != "done" { return }
+    if a.stock.list[i].mime == SRT { hand_over(mut a, i, "open"); return }
+    let d = a.stock.list[i].clone()
+    let playing = if a.playing is .Some(p) { p.file == d.id } else { false }
+    if playing && enlarge(mut a, d.video) { return }
+    let video = Video { id: d.video.clone(), title: d.title.clone(), channel: d.channel.clone(), image: d.image.clone() }
+    queue_opened(mut a, video, d.id)
+    start_video(mut a, move video, 0, d.id)
+}
+
+/// The folder files go to, as it is shown.
+fn folder_words(a: App) -> str {
+    if a.saved.folder.is_empty() { "Download / Bloodpipe" }
+    else if a.saved.folder_name.is_empty() { "Internal storage" }
+    else { a.saved.folder_name.replace("/", " / ") }
+}
+
+/// What the host is to be fetching; none when nothing waits.
+fn fetch_of(a: App) -> Option<Fetch> {
+    if a.job is .Some(j) && download_at(a, j.id) is .Some(i) {
+        let d: view Download = a.stock.list[i]
+        let ending = match d.mime { "video/mp4" => "mp4", "video/webm" => "webm", "audio/mp4" => "m4a", _ => "${d.language}.srt" }
+        return .Some(Fetch {
+            id: d.id, parts: j.parts.clone(), agent: AGENT, name: file_name(a.saved.names, d, ending)
+            mime: d.mime.clone(), folder: a.saved.folder.clone(), image: d.image.clone(), title: d.title.clone(), line: download_line(a, d), got: d.got, size: d.size
+        })
+    }
+    if !any_waiting(a) { return .None }
+    let line = if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting for the network" }
+    .Some(Fetch { title: "Downloads", line })
+}

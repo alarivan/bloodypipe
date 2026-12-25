@@ -8,7 +8,7 @@ const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone
 const LISTS: [(str, str); 3] = [("rows", "Rows"), ("grid", "Grid"), ("cards", "Cards")]
 
 /// The words of the still page, in the order they stand unless moved.
-const STILL_WORDS: [str; 3] = ["subscriptions", "history", "playlists"]
+const STILL_WORDS: [str; 4] = ["subscriptions", "history", "playlists", "downloads"]
 
 fn look(a: App) -> str { if LOOKS.any({ l => l.0 == a.saved.look }) { a.saved.look.clone() } else { "blood" } }
 
@@ -29,6 +29,7 @@ fn opens(a: App) -> str { if STILL_WORDS.any({ w => w == a.saved.opens }) { a.sa
 fn above(level: str) -> str {
     match level {
         "language" | "country" => "region"
+        "names" => "downloads"
         "rows" => ""
         _ => "rows"
     }
@@ -39,7 +40,7 @@ fn name_in(all: [(str, str)], key: str) -> str {
     ""
 }
 
-fn offer(mut out: Vec<Choice>, all: [(str, str)], chosen: str) {
+fn one_of(mut out: Vec<Choice>, all: [(str, str)], chosen: str) {
     for one in all { out.push(choice(one.0, one.1, one.0 == chosen)) }
 }
 
@@ -57,13 +58,18 @@ fn remember_value(a: App) -> str {
     else { "Searches, videos" }
 }
 
+/// How downloads can be named, the first unless chosen otherwise.
+const NAMES: [(str, str); 3] = [("title", "Title"), ("channel", "Channel - Title"), ("id", "Title [id]")]
+
+fn names(a: App) -> str { if NAMES.any({ l => l.0 == a.saved.names }) { a.saved.names.clone() } else { "title" } }
+
 /// The lines to show: the settings, or those of the one opened; none while they are closed.
 fn settings_lines(a: App) -> Option<Vec<Choice>> {
     let out: Vec<Choice> = []
     match a.setting {
         "" => return .None
-        "look" => offer(mut out, LOOKS, look(a))
-        "lists" => offer(mut out, LISTS, lists_as(a))
+        "look" => one_of(mut out, LOOKS, look(a))
+        "lists" => one_of(mut out, LISTS, lists_as(a))
         "words" => for w in word_order(a) {
             out.push(Choice { up: !out.is_empty(), ..switch_line(w, w, !a.saved.hidden.contains(w)) })
         }
@@ -79,12 +85,18 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
         }
         "language" => {
             out.push(choice("", "As the phone", name_in(LANGUAGES, a.saved.language).is_empty()))
-            offer(mut out, LANGUAGES, a.saved.language)
+            one_of(mut out, LANGUAGES, a.saved.language)
         }
         "country" => {
             out.push(choice("", "As the phone", name_in(COUNTRIES, a.saved.country).is_empty()))
-            offer(mut out, COUNTRIES, a.saved.country)
+            one_of(mut out, COUNTRIES, a.saved.country)
         }
+        "downloads" => {
+            out.push(setting("folder", "Folder", folder_words(a)))
+            out.push(setting("names", "File names", name_in(NAMES, names(a))))
+            out.push(switch_line("wifi", "Wi-Fi only", a.saved.wifi_only))
+        }
+        "names" => one_of(mut out, NAMES, names(a))
         "remember" => {
             out.push(switch_line("searches", "Searches", !a.saved.no_searches))
             out.push(switch_line("watched", "Watched videos", !a.saved.no_watched))
@@ -97,6 +109,7 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
             out.push(setting("opens", "Opens with", if start.is_empty() { "search" } else { start }))
             out.push(setting("region", "Language and country", "${name_in(LANGUAGES, language(a))}, ${country(a)}"))
             out.push(setting("remember", "Remember", remember_value(a)))
+            out.push(setting("downloads", "Downloads", folder_words(a)))
         }
     }
     .Some(move out)
@@ -117,6 +130,15 @@ fn settle(mut a: App, key: str) {
             a.save = true
             return
         }
+        "downloads" => {
+            match key {
+                "folder" => a.errand = .Some(Errand { what: "folder" })
+                "names" => a.setting = "names"
+                _ => { a.saved.wifi_only = !a.saved.wifi_only; a.save = true }
+            }
+            return
+        }
+        "names" => a.saved.names = key.clone()
         "look" => a.saved.look = key.clone()
         "lists" => a.saved.lists = key.clone()
         "opens" => a.saved.opens = key.clone()

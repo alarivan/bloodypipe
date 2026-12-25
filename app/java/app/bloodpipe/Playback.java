@@ -106,7 +106,7 @@ final class Playback {
                 // Paused for longer than a live stream looks back: on from now.
                 player.seekToDefaultPosition();
                 player.prepare();
-            } else Brain.it.tell("broken");
+            } else Brain.it.tell("broken", playing.startsWith("content:") ? Store.trouble(app, Uri.parse(playing)) : "");
         }
     };
 
@@ -188,7 +188,6 @@ final class Playback {
             outside = new Session.Outside(player);
             outside.queued(!now.isNull("queue"));
             Session.follow(app, outside);
-            watch(app);
         }
         if (old != null) old.release();
     }
@@ -241,9 +240,14 @@ final class Playback {
         }
         MediaItem item = new MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
                 .setSubtitleConfigurations(beside).setMediaMetadata(about(now)).build();
-        DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
-        player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
-                from > 0 ? from : C.TIME_UNSET);
+        // A downloaded file is read as it is.
+        if (url.startsWith("content:")) {
+            player.setMediaItem(new MediaItem.Builder().setUri(url).setMediaMetadata(about(now)).build(), from > 0 ? from : C.TIME_UNSET);
+        } else {
+            DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
+            player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
+                    from > 0 ? from : C.TIME_UNSET);
+        }
         player.prepare();
         if (!again) player.play();
     }
@@ -255,18 +259,30 @@ final class Playback {
         apply();
     }
 
-    /** Tells Blood whether data costs on the phone's network, at first and whenever that changes. */
-    private static void watch(Context context) {
+    /**
+     * Tells Blood whether data costs on the phone's network, whether it reaches the internet, or that there is none, at
+     * first and whenever that changes.
+     */
+    static void watch(Context context) {
         if (watching) return;
         watching = true;
         context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
-            private Boolean last;
+            private String last;
 
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities can) {
-                boolean metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-                if (Boolean.valueOf(metered).equals(last)) return;
-                last = metered;
-                Brain.it.tell("network", metered ? "metered" : "");
+                // One with a login page still to pass, or without internet behind it, is not validated.
+                tell((can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "" : "metered ")
+                        + (can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "" : "unvalidated"));
+            }
+
+            @Override public void onLost(Network network) {
+                tell("gone");
+            }
+
+            private void tell(String now) {
+                if (now.equals(last)) return;
+                last = now;
+                Brain.it.tell("network", now);
             }
         }, new Handler(Looper.getMainLooper()));
     }

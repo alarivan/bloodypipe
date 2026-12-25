@@ -1,0 +1,511 @@
+namespace bloodpipe.core
+
+fn stream(itag: u64, mime: str, label: str, size: u64, more: str) -> str {
+    "{\"itag\":$itag,\"url\":\"https://v/$itag\",\"mimeType\":${std.json.encode(mime)},\"qualityLabel\":\"$label\",\"contentLength\":\"$size\"$more}"
+}
+
+/// A player's answer with H.264 up to 1080p, VP9 up to 2160p, HDR, a levelled copy, a dub and subtitles. The H.264
+/// picture of 1080p is `large` bytes.
+fn formats(large: u64) -> str {
+    let all: Vec<str> = [
+        stream(315, "video/webm; codecs=\"vp9\"", "2160p60", 830_000_000, "")
+        stream(337, "video/webm; codecs=\"vp09.02.51.10\"", "2160p60 HDR", 900_000_000, "")
+        stream(401, "video/mp4; codecs=\"av01.0.13M.08\"", "2160p60", 700_000_000, "")
+        stream(299, "video/mp4; codecs=\"avc1.64002A\"", "1080p60", large, "")
+        stream(303, "video/webm; codecs=\"vp9\"", "1080p60", 260_000_000, "")
+        stream(247, "video/webm; codecs=\"vp9\"", "720p", 50_000_000, "")
+        stream(140, "audio/mp4; codecs=\"mp4a.40.2\"", "", 99_000_000, ",\"isDrc\":true")
+        stream(140, "audio/mp4; codecs=\"mp4a.40.2\"", "", 98_000_000, ",\"audioTrack\":{\"audioIsDefault\":false}")
+        stream(139, "audio/mp4; codecs=\"mp4a.40.5\"", "", 4_000_000, "")
+        stream(140, "audio/mp4; codecs=\"mp4a.40.2\"", "", 10_000_000, ",\"audioTrack\":{\"audioIsDefault\":true}")
+        stream(251, "audio/webm; codecs=\"opus\"", "", 12_000_000, "")
+    ]
+    "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"title\":\"Film\",\"author\":\"Maker\",\"lengthSeconds\":\"2328\"},\"captions\":{\"playerCaptionsTracklistRenderer\":{\"captionTracks\":[{\"baseUrl\":\"https://c?v=1\",\"name\":{\"runs\":[{\"text\":\"English\"}]},\"languageCode\":\"en\"},{\"baseUrl\":\"https://c?v=2\",\"name\":{\"runs\":[{\"text\":\"English (auto-generated)\"}]},\"languageCode\":\"en\",\"kind\":\"asr\"}]}},\"streamingData\":{\"adaptiveFormats\":[${std.text.join(all, ",")}]}}"
+}
+
+fn does_it(mut a: App, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone() }, "") }
+
+/// From the fetching, about the download `id`.
+fn fetched(mut a: App, t: str, id: u64, text: str) { a.event(Event { t: t.clone(), id, text: text.clone() }, "") }
+
+fn answer_to(mut a: App, id: u64, body: str) {
+    let _ = a.frame()
+    a.event(Event { t: "answer", id, ok: !body.is_empty() }, body)
+}
+
+fn offering_ask(a: App) -> u64 { if a.offering is .Some(o) { o.question.id } else { 0 } }
+
+fn job_ask(a: App) -> u64 { if a.job is .Some(j) { j.question.id } else { 0 } }
+
+/// Answers what the fetching asked the player, a visitor's id first when that was asked.
+fn job_hears(mut a: App, body: str) {
+    if a.visitor.is_empty() { answer_to(mut a, job_ask(a), VISITOR) }
+    answer_to(mut a, job_ask(a), body)
+}
+
+/// A search's results, on Wi-Fi.
+fn online() -> App {
+    let a = searched()
+    does_it(mut a, "network", "")
+    a
+}
+
+/// Holds a video of the results, saves it and opens what can be kept of it.
+fn opened_offers(mut a: App, video: str) {
+    does_it(mut a, "hold", video)
+    does_it(mut a, "tab", "2")
+    does_it(mut a, "download", "")
+    if a.visitor.is_empty() { answer_to(mut a, offering_ask(a), VISITOR) }
+    answer_to(mut a, offering_ask(a), formats(280_000_000))
+}
+
+fn download(mut a: App, video: str, what: str) {
+    opened_offers(mut a, video)
+    does_it(mut a, "choose", what)
+}
+
+fn id_of(a: App, i: u64) -> u64 { a.stock.list[i].id }
+
+/// Each download as `state:got`.
+fn states(a: App) -> str {
+    let out = ""
+    for d in a.stock.list { out.push("${d.state}:${d.got} ") }
+    out
+}
+
+/// The itags of what the host is to fetch.
+fn wanted(mut a: App) -> str {
+    let out = ""
+    if a.frame().fetch is .Some(f) { for p in f.parts { out.push("${p.itag} ") } }
+    out
+}
+
+/// The rows of the downloads page: headings in brackets, else `kind about`.
+fn page_lines(mut a: App) -> str {
+    let out = ""
+    for v in a.frame().videos { out.push(if v.kind == "day" { "[${v.title} ${v.about}] " } else { "${v.kind} ${v.about}; " }) }
+    out
+}
+
+fn to_downloads(mut a: App) {
+    does_it(mut a, "search", "")
+    let tabs = a.frame().tabs.clone()
+    for i in 0..tabs.len() { if tabs[i].text == "downloads" { does_it(mut a, "tab", "$i") } }
+}
+
+test "what can be kept: each height once, from the highest, then sound and subtitles, with sizes" {
+    let a = online()
+    opened_offers(mut a, FILM_ID)
+    let f = a.frame()
+    let lines = ""
+    if f.lines is .Some(all) { for l in all { lines.push("${l.name} ${l.value}; ") } }
+    assert lines == "2160p60 842 MB; 1080p60 290 MB; 720p 62 MB; Sound only 10 MB; Subtitles, English ; Subtitles, English, automatic ; "
+    assert !f.add && !f.download
+    let all = offers(std.json.Value.parse(formats(280_000_000)) ?? .Null)
+    let made = ""
+    for o in all {
+        made.push("${o.mime}:")
+        for p in o.parts { made.push(" ${p.itag}") }
+        made.push("; ")
+    }
+    // VP9 above 1080p and where there is no H.264; neither the levelled sound nor the dub.
+    assert made == "video/webm: 315 251; video/mp4: 299 140; video/webm: 247 251; audio/mp4: 140; application/x-subrip: 0; application/x-subrip: 0; "
+}
+
+test "the + button's lines offer download, a live stream says it cannot be had, and a failed look can be tried again" {
+    let a = online()
+    does_it(mut a, "hold", FILM_ID)
+    does_it(mut a, "tab", "2")
+    let f = a.frame()
+    assert f.add && f.download
+    does_it(mut a, "download", "")
+    answer_to(mut a, offering_ask(a), "")
+    let f = a.frame()
+    assert f.lines is .Some(l) && l.len() == 1 && l[0].key == "again"
+    does_it(mut a, "choose", "again")
+    answer_to(mut a, offering_ask(a), VISITOR)
+    answer_to(mut a, offering_ask(a), formats(1).replace("\"title\"", "\"isLive\":true,\"title\""))
+    let f = a.frame()
+    assert f.lines is .Some(l) && l.len() == 1 && l[0].off && l[0].name.contains("live")
+    does_it(mut a, "back", "")
+    assert a.frame().lines.is_none()
+}
+
+/// The file's name for a video `v1`.
+fn named_after(pattern: str, title: str, channel: str) -> str {
+    file_name(pattern, Download { video: "v1", title: title.clone(), channel: channel.clone() }, "mp4")
+}
+
+test "files are named as the settings say, without what a file system refuses, and not too long" {
+    assert named_after("title", "A/B: \"C\"?", "Who") == "A B   C.mp4"
+    assert named_after("channel", "T", "Who") == "Who - T.mp4"
+    assert named_after("channel", "T", "") == "T.mp4"
+    assert named_after("id", "...T", "Who") == "T [v1].mp4"
+    assert named_after("title", "///", "Who") == "v1.mp4"
+    let long = ""
+    for _ in 0..150 { long.push("é") }
+    let name = named_after("id", long, "")
+    assert name.len() <= 190 && name.ends_with("é [v1].mp4")
+}
+
+test "one is fetched at a time, pausing lets the next go, and a finished one is on this phone" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    let f = a.frame()
+    assert f.note == "downloading" && saved_as(f, "downloads.json").contains("1080p60")
+    assert f.errand is .Some(e) && e.what == "notify"
+    download(mut a, LIVE_ID, "Sound only")
+    assert a.frame().errand.is_none()
+    let first = id_of(a, 0)
+    let second = id_of(a, 1)
+    job_hears(mut a, formats(280_000_000))
+    let f = a.frame()
+    assert f.fetch is .Some(x) && x.id == first && x.name == "Blender basics.mp4" && x.parts[1].url == "https://v/140"
+    fetched(mut a, "got", first, "145000000")
+    to_downloads(mut a)
+    assert page_lines(mut a) == "[Coming pause all] coming 145 of 290 MB · 1080p60; coming Waiting · 10 MB; "
+    assert a.frame().videos[1].seen == 50
+    does_it(mut a, "toggle", "$first")
+    job_hears(mut a, formats(280_000_000))
+    assert wanted(mut a) == "140 "
+    does_it(mut a, "toggle", "$first")
+    // It waits behind the one going on.
+    assert wanted(mut a) == "140 "
+    does_it(mut a, "pause_all", "")
+    assert page_lines(mut a) == "[Coming resume all] halted Paused · 145 of 290 MB; halted Paused · 0 of 10 MB; "
+    assert a.frame().fetch.is_none()
+    does_it(mut a, "pause_all", "")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "kept", first, "content://one")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "kept", second, "content://two")
+    assert a.frame().fetch.is_none()
+    assert page_lines(mut a) == "[On this phone 300 MB] file Sound · 38:48 · 10 MB; file 1080p60 · 8:27 · 290 MB; "
+}
+
+test "nothing is fetched without a network, nor with Wi-Fi only while data costs" {
+    let a = searched()
+    download(mut a, FILM_ID, "Sound only")
+    let f = a.frame()
+    assert f.fetch is .Some(x) && x.parts.is_empty() && x.line == "Waiting for the network"
+    // One with a login page still to pass is none to fetch on, though a video is tried on it.
+    does_it(mut a, "network", "metered unvalidated")
+    assert a.job.is_none() && a.metered
+    a.saved.wifi_only = true
+    does_it(mut a, "network", "metered ")
+    assert a.job.is_none() && download_line(a, a.stock.list[0]) == "Waiting for Wi-Fi · 10 MB"
+    assert a.frame().fetch is .Some(x) && x.id == 0 && x.line == "Waiting for Wi-Fi"
+    does_it(mut a, "network", "")
+    job_hears(mut a, formats(1))
+    assert wanted(mut a) == "140 "
+    does_it(mut a, "network", "metered")
+    assert wanted(mut a) == ""
+    does_it(mut a, "network", "")
+    job_hears(mut a, formats(1))
+    does_it(mut a, "network", "gone")
+    assert wanted(mut a) == "" && a.job.is_none()
+}
+
+test "refused addresses are asked for as a new visitor, three times in a row, and a changed size starts over" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    let id = id_of(a, 0)
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "got", id, "100")
+    fetched(mut a, "unfetched", id, "expired")
+    assert wanted(mut a) == "" && a.job is .Some(j) && j.question.knocking
+    job_hears(mut a, formats(280_000_000))
+    assert wanted(mut a) == "299 140 " && states(a) == "waiting:100 "
+    fetched(mut a, "got", id, "200")
+    fetched(mut a, "unfetched", id, "expired")
+    job_hears(mut a, formats(300_000_000))
+    assert states(a) == "waiting:0 "
+    // Something came: three tries again, and then no more.
+    fetched(mut a, "got", id, "50")
+    for _ in 0..3 {
+        fetched(mut a, "unfetched", id, "expired")
+        job_hears(mut a, formats(300_000_000))
+        assert wanted(mut a) == "299 140 "
+    }
+    fetched(mut a, "unfetched", id, "expired")
+    assert states(a) == "failed:50 " && a.job.is_none()
+    to_downloads(mut a)
+    assert page_lines(mut a) == "[Coming resume all] halted Failed · tap to try again; "
+    does_it(mut a, "play", "$id")
+    job_hears(mut a, formats(300_000_000))
+    fetched(mut a, "unfetched", id, "space")
+    assert page_lines(mut a) == "[Coming resume all] halted Not enough space · tap to try again; "
+}
+
+test "after a restart paused ones stay paused and the rest go on where they stopped" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(280_000_000))
+    let first = id_of(a, 0)
+    fetched(mut a, "got", first, "500")
+    does_it(mut a, "toggle", "$first")
+    let kept = saved_as(a.frame(), "downloads.json")
+    let b = App {}
+    does_it(mut b, "downloads", kept)
+    assert states(b) == "paused:500 waiting:0 "
+    assert b.job.is_none()
+    does_it(mut b, "network", "")
+    job_hears(mut b, formats(280_000_000))
+    assert wanted(mut b) == "140 "
+    does_it(mut b, "toggle", "$first")
+    fetched(mut b, "kept", id_of(b, 1), "content://two")
+    job_hears(mut b, formats(280_000_000))
+    assert wanted(mut b) == "299 140 " && states(b) == "waiting:500 done:10000000 "
+}
+
+/// The app with one video on the phone, on its downloads page.
+fn with_file() -> App {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "kept", id_of(a, 0), "content://one")
+    to_downloads(mut a)
+    let _ = a.frame()
+    a
+}
+
+fn held_words(mut a: App) -> str {
+    let out = ""
+    for t in a.frame().tabs { out.push("${t.text}, ") }
+    out
+}
+
+test "a finished one held can be opened, shared, checked and, asked twice, deleted" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    does_it(mut a, "hold", "$id")
+    assert held_words(mut a) == "open with, share, checksum, delete, "
+    does_it(mut a, "tab", "3")
+    assert held_words(mut a) == "open with, share, checksum, delete?, "
+    // Anything else takes the question back.
+    does_it(mut a, "let_go", "")
+    does_it(mut a, "hold", "$id")
+    assert held_words(mut a) == "open with, share, checksum, delete, "
+    does_it(mut a, "tab", "2")
+    let f = a.frame()
+    assert f.errand is .Some(e) && e.what == "checksum" && e.uri == "content://one" && e.mime == "video/mp4"
+    does_it(mut a, "hold", "$id")
+    does_it(mut a, "tab", "3")
+    does_it(mut a, "tab", "3")
+    let f = a.frame()
+    assert f.errand is .Some(e) && e.what == "delete" && e.id == id && e.uri == "content://one" && !e.image.is_empty()
+    assert a.stock.list.is_empty() && saved_as(f, "downloads.json").contains("\"list\":[]")
+}
+
+test "one that is coming can only be cancelled" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    to_downloads(mut a)
+    does_it(mut a, "hold", "${id_of(a, 0)}")
+    assert held_words(mut a) == "cancel, "
+    does_it(mut a, "tab", "0")
+    assert a.stock.list.is_empty() && a.job.is_none() && a.frame().fetch.is_none()
+}
+
+test "a finished one plays from its file, in the queue too, and not from YouTube" {
+    let a = with_file()
+    does_it(mut a, "play", "${id_of(a, 0)}")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.state == "ready" && p.url == "content://one" && p.length == 507 && p.video.channel == "RoBuilder" && p.wish.height == 0 && p.wish.most == 0
+    assert !f.asks.any({ ask => ask.url.contains("youtubei.googleapis.com") })
+    does_it(mut a, "choices", "")
+    assert a.frame().playing is .Some(p) && p.choices[0].off
+    does_it(mut a, "small", "")
+    does_it(mut a, "small", "")
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    does_it(mut a, "hold", LIVE_ID)
+    does_it(mut a, "tab", "1")
+    does_it(mut a, "next", "")
+    does_it(mut a, "previous", "0")
+    assert a.frame().playing is .Some(p) && p.url == "content://one"
+    does_it(mut a, "broken", "")
+    assert a.frame().playing is .Some(p) && p.state == "failed"
+}
+
+/// The settings' lines as `name value`, the chosen option starred.
+fn set_lines(mut a: App) -> str {
+    let out = ""
+    if a.frame().lines is .Some(all) { for l in all { out.push("${if l.on { "*" } else { "" }}${l.name} ${l.value}; ") } }
+    out
+}
+
+test "the folder, the file names and Wi-Fi only are set in the settings, and kept" {
+    let a = App {}
+    does_it(mut a, "settings", "")
+    does_it(mut a, "choose", "downloads")
+    assert set_lines(mut a) == "Folder Download / Bloodpipe; File names Title; Wi-Fi only ; "
+    does_it(mut a, "choose", "folder")
+    assert a.frame().errand is .Some(e) && e.what == "folder"
+    does_it(mut a, "folder", "content://tree/primary%3AMovies%2FMine Movies/Mine")
+    assert set_lines(mut a) == "Folder Movies / Mine; File names Title; Wi-Fi only ; "
+    does_it(mut a, "choose", "names")
+    does_it(mut a, "back", "")
+    assert set_lines(mut a).starts_with("Folder ")
+    does_it(mut a, "choose", "names")
+    does_it(mut a, "choose", "channel")
+    does_it(mut a, "choose", "wifi")
+    let b = App {}
+    does_it(mut b, "start", saved_as(a.frame(), "saved.json"))
+    assert b.saved.folder == "content://tree/primary%3AMovies%2FMine" && b.saved.names == "channel" && b.saved.wifi_only
+}
+
+test "subtitles open with another app, and do not play" {
+    let a = online()
+    download(mut a, FILM_ID, "Subtitles, English")
+    job_hears(mut a, formats(280_000_000))
+    assert a.frame().fetch is .Some(x) && x.name == "Blender basics.en.srt" && x.parts[0].url == "https://c?v=1&fmt=srt"
+    fetched(mut a, "kept", id_of(a, 0), "content://words")
+    to_downloads(mut a)
+    does_it(mut a, "play", "${id_of(a, 0)}")
+    let f = a.frame()
+    assert f.playing.is_none() && f.errand is .Some(e) && e.what == "open" && e.uri == "content://words"
+}
+
+test "a queued file that was deleted meanwhile is played from YouTube" {
+    let a = with_file()
+    does_it(mut a, "play", "${id_of(a, 0)}")
+    does_it(mut a, "small", "")
+    does_it(mut a, "hold", "${id_of(a, 0)}")
+    does_it(mut a, "tab", "3")
+    does_it(mut a, "tab", "3")
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    does_it(mut a, "hold", LIVE_ID)
+    does_it(mut a, "tab", "1")
+    does_it(mut a, "next", "")
+    does_it(mut a, "previous", "0")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.video.id == FILM_ID && p.state == "loading" && p.file == 0
+}
+
+test "a pause from the notification never resumes, however often it comes" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    does_it(mut a, "pause", "")
+    does_it(mut a, "pause", "")
+    assert states(a) == "paused:0 " && a.frame().fetch.is_none()
+}
+
+test "a request that does not get through is made again before the next download's turn" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    for _ in 0..3 {
+        answer_to(mut a, job_ask(a), "")
+        assert states(a) == "waiting:0 waiting:0 "
+    }
+    job_hears(mut a, formats(280_000_000))
+    assert wanted(mut a) == "299 140 "
+    // Got through once, it has all its tries again.
+    fetched(mut a, "unfetched", id_of(a, 0), "expired")
+    for _ in 0..3 { answer_to(mut a, job_ask(a), "") }
+    assert states(a) == "waiting:0 waiting:0 "
+    answer_to(mut a, job_ask(a), "")
+    assert states(a) == "failed:0 waiting:0 " && a.job is .Some(j) && j.id == id_of(a, 1)
+}
+
+test "a file kept after its row was cancelled is deleted" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    let id = id_of(a, 0)
+    job_hears(mut a, formats(280_000_000))
+    to_downloads(mut a)
+    does_it(mut a, "hold", "$id")
+    does_it(mut a, "tab", "0")
+    let _ = a.frame()
+    fetched(mut a, "kept", id, "content://late")
+    assert a.frame().errand is .Some(e) && e.what == "delete" && e.uri == "content://late"
+}
+
+test "a new file at an old row's address takes that row's place" {
+    let a = with_file()
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "kept", id_of(a, 1), "content://one")
+    assert a.stock.list.len() == 1 && a.stock.list[0].what == "Sound only"
+}
+
+test "a file that is gone is fetched anew when chosen again, one without access is only told" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, FILM_ID, "1080p60")
+    let f = a.frame()
+    assert f.errand is .Some(e) && e.what == "check" && e.uri == "content://one"
+    fetched(mut a, "checked", id, "")
+    assert a.frame().note == "already on this phone"
+    fetched(mut a, "checked", id, "denied")
+    assert a.frame().note == "No access to the folder" && states(a) == "done:290000000 "
+    fetched(mut a, "checked", id, "gone")
+    assert a.frame().note == "downloading" && states(a) == "waiting:0 "
+}
+
+test "a file found gone is said so and can be tried again" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    does_it(mut a, "play", "$id")
+    does_it(mut a, "broken", "gone")
+    assert a.frame().playing is .Some(p) && p.why == "The file is gone"
+    assert states(a) == "failed:0 "
+    does_it(mut a, "small", "")
+    let b = with_file()
+    fetched(mut b, "unreadable", id_of(b, 0), "gone")
+    let f = b.frame()
+    assert f.note == "The file is gone" && f.videos[1].about == "The file is gone · tap to try again"
+}
+
+test "under the lines of what can be kept there is no new playlist, on the playlists page either" {
+    let a = online()
+    does_it(mut a, "hold", FILM_ID)
+    does_it(mut a, "tab", "2")
+    does_it(mut a, "new_playlist", "")
+    does_it(mut a, "named", "Later")
+    does_it(mut a, "let_go", "")
+    does_it(mut a, "play", FILM_ID)
+    does_it(mut a, "small", "")
+    does_it(mut a, "search", "")
+    let tabs = a.frame().tabs.clone()
+    for i in 0..tabs.len() { if tabs[i].text == "playlists" { does_it(mut a, "tab", "$i") } }
+    assert a.frame().add
+    does_it(mut a, "large", "")
+    does_it(mut a, "add", "")
+    does_it(mut a, "download", "")
+    let f = a.frame()
+    assert f.lines.is_some() && !f.add && !f.download
+}
+
+test "a start sweeps away what is left of all but the downloads still coming" {
+    let a = with_file()
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, LIVE_ID, "Sound only")
+    let kept = saved_as(a.frame(), "downloads.json")
+    let b = App {}
+    does_it(mut b, "downloads", kept)
+    assert b.frame().errand is .Some(e) && e.what == "sweep" && e.ids.len() == 1 && e.ids[0] == id_of(b, 1)
+}
+
+test "a video playing is left as it is while a download asks as a new visitor" {
+    let a = online()
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(1))
+    does_it(mut a, "play", FILM_ID)
+    player(mut a, OK_PLAYER)
+    let _ = a.frame()
+    fetched(mut a, "unfetched", id_of(a, 0), "expired")
+    let f = a.frame()
+    assert f.asks.len() == 1 && f.asks[0].url.contains("visitor_id")
+    assert f.playing is .Some(p) && p.state == "ready" && p.url == "https://p"
+    job_hears(mut a, formats(1))
+    assert a.frame().playing is .Some(p) && p.state == "ready" && p.url == "https://p"
+}

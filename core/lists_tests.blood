@@ -105,7 +105,7 @@ test "holding marks the row and offers what can be done; anything else lets go" 
     let a = found_five()
     send(mut a, "hold", "b")
     let f = a.frame()
-    assert f.held && texts(f.tabs) == "play next, add to queue, playlist, " && marked(f.videos) == "UCx PLx a *b c d e "
+    assert f.held && texts(f.tabs) == "play next, add to queue, save, " && marked(f.videos) == "UCx PLx a *b c d e "
     // A tap on another row only lets go.
     send(mut a, "play", "c")
     let f = a.frame()
@@ -143,7 +143,7 @@ test "a video from the history is held as any other, and keeps its length" {
     a.history.all.insert("h", Watched { id: "h", title: "Seen", channel: "C", length: 200, at: 100 })
     send(mut a, "tab", "0")
     send(mut a, "hold", "h")
-    assert texts(a.frame().tabs) == "play next, add to queue, playlist, "
+    assert texts(a.frame().tabs) == "play next, add to queue, save, "
     send(mut a, "tab", "1")
     let f = a.frame()
     assert queued(a) == "*h " && a.queue.clips[0].length == 200 && f.note == ""
@@ -269,7 +269,7 @@ test "removing from the queue: the current one gives way to the next" {
     let a = queue_of_three()
     send(mut a, "hold", "b")
     let f = a.frame()
-    assert f.playing is .Some(p) && texts(p.tabs) == "play next, playlist, remove, " && marked(p.rows) == "*a *b c " && p.word == "queue"
+    assert f.playing is .Some(p) && texts(p.tabs) == "play next, save, remove, " && marked(p.rows) == "*a *b c " && p.word == "queue"
     send(mut a, "let_go", "")
     send(mut a, "next", "")
     // An earlier one.
@@ -339,7 +339,7 @@ test "with everything refused and all repeating, it gives up after once round" {
 
 test "a playlist is made with a held video, joined, left, and saved" {
     let a = found_five()
-    held_do(mut a, "b", "playlist")
+    held_do(mut a, "b", "save")
     let f = a.frame()
     assert f.lines is .Some(l) && l.is_empty() && f.add && f.naming.is_none()
     send(mut a, "new_playlist", "")
@@ -367,7 +367,7 @@ test "a playlist is made with a held video, joined, left, and saved" {
     let f = a.frame()
     assert f.lines.is_none() && !f.add && f.query == "x"
     // Opened again, the latest used is nearest the thumb.
-    held_do(mut a, "b", "playlist")
+    held_do(mut a, "b", "save")
     assert a.frame().lines is .Some(l) && l[1].name == "Later"
     send(mut a, "choices_back", "")
 
@@ -437,7 +437,7 @@ test "one's own playlist opens with its length, reorders, loses rows, is renamed
     let f = a.frame()
     assert marked(f.videos) == "e a " && !saved_as(f, "playlists.json").is_empty()
     send(mut a, "hold", "e")
-    assert texts(a.frame().tabs) == "play next, add to queue, playlist, remove, "
+    assert texts(a.frame().tabs) == "play next, add to queue, save, remove, "
     send(mut a, "tab", "3")
     let f = a.frame()
     assert marked(f.videos) == "a " && f.note == "removed" && texts(f.tabs) == "*One, "
@@ -650,7 +650,7 @@ test "the playlists' lines stay where they are while videos are ticked, and each
     send(mut a, "search", "x")
     let _ = a.frame()
     a.event(Event { t: "answer", id: a.id, ok: true }, five())
-    held_do(mut a, "b", "playlist")
+    held_do(mut a, "b", "save")
     send(mut a, "choose", "1")
     let f = a.frame()
     assert f.lines is .Some(l) && l[0].name == "One" && l[0].on && l[1].name == "Two"
