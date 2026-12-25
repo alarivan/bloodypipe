@@ -10,7 +10,6 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
-import android.widget.TextView;
 
 import java.util.function.BooleanSupplier;
 
@@ -83,7 +82,7 @@ final class Sink {
 
     /** A finger takes the page. */
     void grab() {
-        preview();
+        page.preview(strip);
         holding = true;
         from = by = 0;
     }
@@ -117,7 +116,7 @@ final class Sink {
     void down() {
         if (held.getAsBoolean()) Brain.it.tell("small");
         else if (!holding && way == null && at == 0) {
-            preview();
+            page.preview(strip);
             settle(true);
         }
     }
@@ -133,7 +132,7 @@ final class Sink {
             at = 1;
             sent = false;
         }
-        preview();
+        page.preview(strip);
         tellShown();
         if (!holding) settle(sent);
     }
@@ -157,11 +156,6 @@ final class Sink {
             stand(1, 0, 0);
         }
         tellShown();
-    }
-
-    /** The strip as it will be, under the page. */
-    private void preview() {
-        strip.preview(((TextView) page.findViewById(R.id.title)).getText(), ((TextView) page.findViewById(R.id.channel)).getText());
     }
 
     private void settle(boolean down) {

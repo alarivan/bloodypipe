@@ -92,6 +92,20 @@ fn let_go(mut a: App, t: str) -> bool {
     false
 }
 
+/// How deep the menu open lies: what can be kept of a video under the playlists' lines, a setting's options under the
+/// settings, a choice's under the choices.
+fn menu_depth(a: App) -> u64 {
+    if a.offering.is_some() { return 2 }
+    if a.pick.is_some() { return 1 }
+    if !a.setting.is_empty() {
+        let level = a.setting.clone()
+        let deep: u64 = 0
+        while !level.is_empty() { level = above(level); deep += 1 }
+        return deep
+    }
+    if a.choosing.level.is_empty() { 0 } else if a.choosing.level == "rows" { 1 } else { 2 }
+}
+
 /// Words that do something, the first `firm` of them written firmer.
 fn as_tabs(words: Vec<str>, firm: u64) -> Vec<Tab> {
     let out: Vec<Tab> = []
@@ -112,6 +126,7 @@ fn finish(mut a: App, mut f: Frame) {
     f.held = a.held.is_some()
     f.lines = if a.offering.is_some() { offer_lines(a) } else if a.pick.is_some() { picker_lines(a) } else { settings_lines(a) }
     f.setting = !a.setting.is_empty()
+    f.depth = menu_depth(a)
     f.look = look(a)
     f.fetch = fetch_of(a)
     f.errand = std.mem.take(mut a.errand)

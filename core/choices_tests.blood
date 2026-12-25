@@ -61,12 +61,12 @@ test "the rows of a video, and its heights highest first" {
     watching(mut a, FILM)
     assert menu(mut a) == ""
     tap(mut a, "")
-    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Speed 1×; Pitch Natural; "
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Speed and pitch 1×; "
     tap(mut a, "quality")
     assert menu(mut a) == "1080p; 720p; 480p; 144p; Auto, now 1080p*; "
     watching(mut a, SHORT)
     tap(mut a, "")
-    assert menu(mut a) == "Quality Auto, 720p; [Subtitles None]; Sound American English, original; Speed 1×; Pitch Natural; "
+    assert menu(mut a) == "Quality Auto, 720p; [Subtitles None]; Sound American English, original; Speed and pitch 1×; "
     tap(mut a, "quality")
     assert menu(mut a) == "1080p; 720p; 144p; Auto, now 720p*; "
 }
@@ -162,44 +162,15 @@ test "each sound is listed once, named for reading, the original marked and chos
     assert menu(mut a).contains("; Sound American English, original; ")
 }
 
-test "speed and pitch are normal again for the next video, but stay over a reopened stream" {
-    let a = searched()
-    watching(mut a, SHORT)
-    tap(mut a, "speed")
-    assert menu(mut a) == "0.5×; 0.75×; 1×*; 1.25×; 1.5×; 1.75×; 2×; 2.5×; 3×; "
-    hear(mut a, "choose", "150")
-    tap(mut a, "pitch")
-    assert menu(mut a) == "4 half-steps lower; 2 half-steps lower; 1 half-step lower; Natural*; 1 half-step higher; 2 half-steps higher; 4 half-steps higher; "
-    hear(mut a, "choose", "-2")
-    tap(mut a, "sound")
-    hear(mut a, "choose", "Deutsch - dubbed")
-    hear(mut a, "broken", "")
-    answered(mut a, VISITOR)
-    answered(mut a, PLAYER)
-    assert wished(mut a) == "0/0 |Deutsch - dubbed 150 -2"
-    assert menu(mut a).ends_with("Speed 1.5×; Pitch 2 half-steps lower; ")
-    watching(mut a, SHORT)
-    assert menu(mut a) == ""
-    assert wished(mut a) == "0/0 | 100 0"
-}
-
-test "a live stream offers no speed or pitch" {
-    let a = searched()
-    watching(mut a, FILM)
-    tap(mut a, "speed")
-    hear(mut a, "choose", "200")
-    hear(mut a, "tracks", FILM.replace("\"now\"", "\"live\":true,\"now\""))
-    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; "
-    assert wished(mut a) == "0/0 | 100 0"
-}
-
 test "back goes from options to rows to the page, and what cannot be opened does not" {
     let a = searched()
     watching(mut a, FILM)
     tap(mut a, "sound")
     assert menu(mut a).starts_with("Quality ")
     tap(mut a, "quality")
+    assert a.frame().depth == 2
     hear(mut a, "choices_back", "")
+    assert a.frame().depth == 1
     assert menu(mut a).starts_with("Quality ")
     hear(mut a, "choices_back", "")
     assert menu(mut a) == ""

@@ -16,17 +16,17 @@ final class Levels {
 
     private final Window window;
     private final AudioManager audio;
-    private final Dial dial;
+    private final Gauge gauge;
     /** Whether the finger is at the volume, and where it has come, 0 to 1. */
     private boolean sound;
     private float level;
     /** The volume's step, and how many the phone has. */
     private int step, steps;
 
-    Levels(Window window, Dial dial) {
+    Levels(Window window, Gauge gauge) {
         this.window = window;
-        this.dial = dial;
-        audio = dial.getContext().getSystemService(AudioManager.class);
+        this.gauge = gauge;
+        audio = gauge.getContext().getSystemService(AudioManager.class);
     }
 
     /** In fullscreen the chosen brightness, else the phone's own again. */
@@ -45,7 +45,7 @@ final class Levels {
         } else {
             float now = window.getAttributes().screenBrightness;
             // The phone's own: from what its setting says.
-            if (now < 0) now = Settings.System.getInt(dial.getContext().getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f;
+            if (now < 0) now = Settings.System.getInt(gauge.getContext().getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f;
             level = (float) Math.pow(Math.min(1, now), 1 / CURVE);
         }
         say();
@@ -71,16 +71,16 @@ final class Levels {
     }
 
     void end() {
-        dial.leave();
+        gauge.leave();
     }
 
     private void say() {
         if (sound) {
             // The steps the phone has, not the finger's way between them.
             float now = (float) step / steps;
-            dial.show(step == 0 ? R.drawable.muted : R.drawable.speaker, now, Integer.toString(Math.round(100 * now)));
+            gauge.show(step == 0 ? R.drawable.muted : R.drawable.speaker, now, Integer.toString(Math.round(100 * now)));
         } else {
-            dial.show(R.drawable.sun, level, level == 0 ? dial.getContext().getString(R.string.auto) : Integer.toString(Math.round(100 * level)));
+            gauge.show(R.drawable.sun, level, level == 0 ? gauge.getContext().getString(R.string.auto) : Integer.toString(Math.round(100 * level)));
         }
     }
 

@@ -16,7 +16,8 @@
             android:paddingHorizontal="24dp" android:paddingTop="20dp" android:paddingBottom="28dp">
             <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
                 android:lineSpacingMultiplier="1.1" android:textColor="@color/night_text" android:textFontWeight="300" android:textSize="22sp" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            <!-- VideoPage moves it over the comments and the related videos. -->
+            <LinearLayout android:id="@+id/byline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
                 android:layout_marginEnd="-14dp" android:gravity="center_vertical">
                 <!-- Tapped, it goes to the channel. -->
                 <LinearLayout android:id="@+id/by" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
@@ -69,7 +70,7 @@
     <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
         android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
     <ImageButton android:id="@+id/back" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" />
-    <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/pause" android:contentDescription="@string/pause" />
+    <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:contentDescription="@string/pause" />
     <ImageButton android:id="@+id/previous" android:layout_width="48dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/previous" android:contentDescription="@string/previous" android:visibility="invisible" />
     <ImageButton android:id="@+id/next" android:layout_width="48dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/next" android:contentDescription="@string/next" android:visibility="invisible" />
     <ImageButton android:id="@+id/choose" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/choices" android:contentDescription="@string/choices" />
@@ -85,6 +86,6 @@
     <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
         android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
         android:text="@string/start_over" android:textColor="@color/accent" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
-    <app.bloodpipe.Dial android:id="@+id/dial" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
+    <app.bloodpipe.Gauge android:id="@+id/gauge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
         android:visibility="invisible" />
 </merge>

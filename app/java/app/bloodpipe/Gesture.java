@@ -28,7 +28,7 @@ final class Gesture implements Slide.To {
     Gesture(VideoPage page, VideoPage.Host host) {
         this.page = page;
         this.host = host;
-        levels = new Levels(host.getWindow(), page.findViewById(R.id.dial));
+        levels = new Levels(host.getWindow(), page.findViewById(R.id.gauge));
     }
 
     @Override public boolean begins(float x, float y, boolean down) {

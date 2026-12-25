@@ -1,0 +1,97 @@
+/// Speed and pitch, set on one panel among the playback choices: what it holds, and what it takes.
+namespace bloodpipe.core
+
+/// A place a dial can stand.
+@derive(std.Json)
+pub struct Stop {
+    /// In percent, or in half-steps.
+    pub value: i64 = 0
+    /// As it is written, and as a screen reader says it.
+    pub name: str = ""
+    pub said: str = ""
+}
+
+/// A slider between two buttons.
+@derive(std.Json)
+pub struct Dial {
+    pub key: str = ""
+    pub name: str = ""
+    /// What its buttons are called.
+    pub less: str = ""
+    pub more: str = ""
+    pub stops: Vec<Stop> = []
+    /// The stop it stands at, and the normal one, which the slider has in its middle.
+    pub at: u64 = 0
+    pub normal: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Pace {
+    pub dials: Vec<Dial> = []
+    /// Something differs from normal.
+    pub reset: bool = false
+}
+
+/// 0.25× to 3× in steps of 0.05, and an octave down to an octave up.
+fn pace(a: App) -> Pace {
+    let speeds: Vec<Stop> = []
+    for i in 5..=60 {
+        let percent = i * 5
+        let said = if percent == 100 { "Normal" } else { "${speed_digits(percent)} times" }
+        speeds.push(Stop { value: percent.to_i64(), name: speed_name(percent), said })
+    }
+    let pitches: Vec<Stop> = []
+    for i in 0..=24 {
+        let steps = i.to_i64() - 12
+        pitches.push(Stop { value: steps, name: pitch_sign(steps), said: pitch_name(steps) })
+    }
+    let speed = Dial { key: "speed", name: "Speed", less: "Slower", more: "Faster", stops: speeds, at: (a.choosing.speed - 25) / 5, normal: 15 }
+    let at: u64 = 0
+    for s in pitches {
+        if s.value == a.choosing.pitch { break }
+        at += 1
+    }
+    let pitch = Dial { key: "pitch", name: "Pitch", less: "Lower pitch", more: "Higher pitch", stops: pitches, at, normal: 12 }
+    Pace { dials: [speed, pitch], reset: a.choosing.speed != 100 || a.choosing.pitch != 0 }
+}
+
+/// What the panel sends: `speed 125`, `pitch -2` or `reset`.
+fn turn_dial(mut a: App, text: str) {
+    if text == "reset" {
+        a.choosing.speed = 100
+        a.choosing.pitch = 0
+        return
+    }
+    let words = text.split(" ")
+    if words.len() != 2 { return }
+    match words[0] {
+        "speed" => if (try std.num.parse_u64(words[1])).ok() is .Some(s) { a.choosing.speed = (std.num.clamp(s, 25, 300) + 2) / 5 * 5 }
+        "pitch" => if (try std.num.parse_i64(words[1])).ok() is .Some(p) { a.choosing.pitch = std.num.clamp(p, -12, 12) }
+        _ => {}
+    }
+}
+
+/// What the line of the choices is set to; the pitch only where it is not natural.
+fn pace_words(a: App) -> str {
+    let speed = speed_name(a.choosing.speed)
+    if a.choosing.pitch == 0 { speed } else { "$speed · ${pitch_sign(a.choosing.pitch)}" }
+}
+
+/// 25 as "0.25", 100 as "1", 150 as "1.5".
+fn speed_digits(percent: u64) -> str {
+    let whole = percent / 100
+    let rest = percent % 100
+    if rest == 0 { "$whole" } else if rest % 10 == 0 { "$whole.${rest / 10}" } else if rest < 10 { "$whole.0$rest" } else { "$whole.$rest" }
+}
+
+fn speed_name(percent: u64) -> str { "${speed_digits(percent)}×" }
+
+fn pitch_sign(steps: i64) -> str { if steps > 0 { "+$steps" } else if steps < 0 { "−${-steps}" } else { "0" } }
+
+fn pitch_name(steps: i64) -> str {
+    if steps == 0 { return "Natural" }
+    let size = if steps < 0 { -steps } else { steps }
+    let unit = if size == 1 { "half-step" } else { "half-steps" }
+    let way = if steps < 0 { "lower" } else { "higher" }
+    "$size $unit $way"
+}

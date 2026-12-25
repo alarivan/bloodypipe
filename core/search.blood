@@ -26,6 +26,10 @@ pub struct Video {
     pub times: Vec<Time> = []
     pub replies: str = ""
     pub whole: bool = false
+    /// Its replies are open below it.
+    pub open: bool = false
+    /// Of a reply, and of a line said among replies: the comment it stands under.
+    pub under: str = ""
 }
 
 struct Found {

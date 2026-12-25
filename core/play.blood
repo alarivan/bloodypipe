@@ -37,8 +37,6 @@ pub struct Playing {
     /// The words on its page and the rows of the open one, made for each frame too.
     pub tabs: Vec<Tab> = []
     pub rows: Vec<Video> = []
-    /// The rows are the replies to a comment.
-    pub inside: bool = false
     /// Its chapters, to mark the time line with, and what is said at the end of `text`.
     pub chapters: Vec<Chapter> = []
     pub facts: Vec<Fact> = []
@@ -94,7 +92,7 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     let from = if start > 0 { 0 } else { resume_at(a, video.id) }
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link, file })
     a.choosing = Choosing {}
-    a.reading = "about"
+    a.reading = ""
     a.renewed = false
     open(mut a)
 }

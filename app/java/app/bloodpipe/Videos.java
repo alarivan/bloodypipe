@@ -27,8 +27,9 @@ import java.util.function.Predicate;
  * of its own.
  */
 final class Videos extends BaseAdapter {
-    /** The type of a line of videos side by side. */
-    static final int BESIDE = 6;
+    /** The type of a line said among a comment's replies, and of a line of videos side by side. */
+    private static final int THREAD = 6;
+    static final int BESIDE = 7;
 
     private JSONArray all = new JSONArray();
     /** `rows`, `grid`, `cards` or `own`, as Blood says. */
@@ -168,7 +169,7 @@ final class Videos extends BaseAdapter {
     }
 
     @Override public int getViewTypeCount() {
-        return 7;
+        return 8;
     }
 
     @Override public int getItemViewType(int i) {
@@ -179,6 +180,7 @@ final class Videos extends BaseAdapter {
             case "chapter": return 3;
             case "comment": return 4;
             case "said": return 5;
+            case "thread": return THREAD;
             default: return 0;
         }
     }
@@ -187,10 +189,17 @@ final class Videos extends BaseAdapter {
         return false;
     }
 
-    /** A heading is not tapped, and of what is said only a failure, to try again; videos side by side each take their own. */
+    /**
+     * A heading is not tapped, and of what is said only a failure, to try again, and "more replies"; videos side by side
+     * each take their own.
+     */
     @Override public boolean isEnabled(int i) {
         int type = getItemViewType(i);
-        return type != 2 && type != BESIDE && (type != 5 || getItem(i).optString("id").equals("failed"));
+        if (type == 5 || type == THREAD) {
+            String said = getItem(i).optString("id");
+            return said.equals("failed") || said.equals("more");
+        }
+        return type != 2 && type != BESIDE;
     }
 
     /** The lines; with one row to each, its rows. */
@@ -210,7 +219,7 @@ final class Videos extends BaseAdapter {
     @Override public View getView(int i, View row, ViewGroup list) {
         int type = getItemViewType(i);
         if (type == BESIDE) return videosBeside(i, (LinearLayout) row, list);
-        int[] layouts = {R.layout.video, R.layout.channel, R.layout.day, R.layout.chapter, R.layout.comment, R.layout.said};
+        int[] layouts = {R.layout.video, R.layout.channel, R.layout.day, R.layout.chapter, R.layout.comment, R.layout.said, R.layout.thread};
         if (row == null) row = LayoutInflater.from(list.getContext()).inflate(layouts[type], list, false);
         JSONObject video = getItem(i);
         String title = video.optString("title");
@@ -228,9 +237,11 @@ final class Videos extends BaseAdapter {
             comment(row, video);
             return row;
         }
-        if (type == 5) {
+        if (type == 5 || type == THREAD) {
             String said = video.optString("id");
-            ((TextView) row).setText(said.equals("loading") ? R.string.loading : said.equals("none") ? R.string.nothing : R.string.failed);
+            ((TextView) row).setText(said.equals("loading") ? R.string.loading : said.equals("none") ? R.string.nothing
+                    : said.equals("more") ? R.string.more_replies : R.string.failed);
+            if (type == THREAD) ((TextView) row).setTextColor(list.getContext().getColor(isEnabled(i) ? R.color.accent : R.color.soft));
             return row;
         }
         if (type == 2) {
@@ -335,6 +346,12 @@ final class Videos extends BaseAdapter {
         write(about, comment.optString("about"));
         // The replies stand by this line, though it says nothing.
         if (replies.getVisibility() == View.VISIBLE) about.setVisibility(View.VISIBLE);
+        replies.setStateDescription(row.getContext().getString(comment.optBoolean("open") ? R.string.expanded : R.string.collapsed));
+        // A reply stands further in, a line at its side.
+        boolean reply = !comment.optString("under").isEmpty();
+        row.setBackgroundResource(reply ? R.drawable.thread : 0);
+        int side = Math.round(24 * row.getResources().getDisplayMetrics().density);
+        row.setPaddingRelative(reply ? 2 * side : side, row.getPaddingTop(), side, row.getPaddingBottom());
         String id = comment.optString("id");
         replies.setOnClickListener(v -> Brain.it.tell("replies", id));
     }

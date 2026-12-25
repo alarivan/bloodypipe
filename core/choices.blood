@@ -3,11 +3,6 @@ namespace bloodpipe.core
 
 /// What Auto stays within where data costs.
 const METERED: u64 = 720
-/// In percent.
-const SPEEDS: [u64; 9] = [50, 75, 100, 125, 150, 175, 200, 250, 300]
-/// In half-steps.
-const PITCHES: [i64; 7] = [-4, -2, -1, 0, 1, 2, 4]
-
 /// A sound or subtitles, as the playlist has them.
 @derive(std.Json)
 pub struct Track {
@@ -63,6 +58,8 @@ pub struct Choice {
     /// A switch, which is on or off and stays where it is when tapped; and whether it can be moved up.
     pub toggle: bool = false
     pub up: bool = false
+    /// The speed and pitch panel, which stands in the place of the lines.
+    pub pace: Option<Pace> = .None
 }
 
 /// What the player is to do.
@@ -89,18 +86,20 @@ fn shown_playing(a: App) -> Option<Playing> {
     // Under the lists nothing of the page is seen.
     let rows = if p.small { [] } else { page_rows(a) }
     let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, ..p }
-    .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), inside: a.more.inside, ..shown })
+    .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), ..shown })
 }
 
-/// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:
-/// the player's `Tracks`) and `network` (text: `metered` where data costs, `unvalidated` where it does not reach the
-/// internet, or `gone` without one).
+/// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped, or what the speed
+/// and pitch panel sends), `tracks` (text: the player's `Tracks`) and `network` (text: `metered` where data costs,
+/// `unvalidated` where it does not reach the internet, or `gone` without one).
 fn choosing(mut a: App, e: Event) {
     match e.t {
         "choices" => a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
         "choices_back" => a.choosing.level = if a.choosing.level.is_empty() || a.choosing.level == "rows" { "" } else { "rows" }
         "choose" => if a.choosing.level == "rows" {
             if rows(a).any({ r => r.key == e.text && !r.off }) { a.choosing.level = e.text.clone() }
+        } else if a.choosing.level == "pace" {
+            turn_dial(mut a, e.text)
         } else if !a.choosing.level.is_empty() {
             // What is chosen already may only stand in for what is remembered, which stays.
             if !options(a).any({ o => o.key == e.text && o.on }) { pick(mut a, e.text) }
@@ -146,8 +145,6 @@ fn pick(mut a: App, key: str) {
             }
         }
         "sound" => a.choosing.sound = key.clone()
-        "speed" => if (try std.num.parse_u64(key)).ok() is .Some(s) { a.choosing.speed = s }
-        "pitch" => if (try std.num.parse_i64(key)).ok() is .Some(p) { a.choosing.pitch = p }
         _ => {}
     }
 }
@@ -239,20 +236,6 @@ fn sound_name(t: Track) -> str {
     name
 }
 
-fn speed_name(percent: u64) -> str {
-    let whole = percent / 100
-    let rest = percent % 100
-    if rest == 0 { "$whole×" } else if rest % 10 == 0 { "$whole.${rest / 10}×" } else { "$whole.$rest×" }
-}
-
-fn pitch_name(steps: i64) -> str {
-    if steps == 0 { return "Natural" }
-    let size = if steps < 0 { -steps } else { steps }
-    let unit = if size == 1 { "half-step" } else { "half-steps" }
-    let way = if steps < 0 { "lower" } else { "higher" }
-    "$size $unit $way"
-}
-
 fn setting(key: str, name: str, value: str) -> Choice { Choice { key: key.clone(), name: name.clone(), value: value.clone() } }
 
 fn choice(key: str, name: str, on: bool) -> Choice { Choice { key: key.clone(), name: name.clone(), on } }
@@ -274,8 +257,7 @@ fn rows(a: App) -> Vec<Choice> {
     if all.len() > 1 { for t in all { if t.name == chosen { name = sound_name(t) } } }
     out.push(Choice { off: all.len() <= 1, ..setting("sound", "Sound", name) })
     if a.choosing.found.live { return out }
-    out.push(setting("speed", "Speed", speed_name(a.choosing.speed)))
-    out.push(setting("pitch", "Pitch", pitch_name(a.choosing.pitch)))
+    out.push(setting("pace", "Speed and pitch", pace_words(a)))
     out
 }
 
@@ -300,8 +282,7 @@ fn options(a: App) -> Vec<Choice> {
             let chosen = sound(a, all)
             for t in all { out.push(choice(t.name, sound_name(t), t.name == chosen)) }
         }
-        "speed" => for s in SPEEDS { out.push(choice("$s", speed_name(s), s == a.choosing.speed)) }
-        "pitch" => for p in PITCHES { out.push(choice("$p", pitch_name(p), p == a.choosing.pitch)) }
+        "pace" => out.push(Choice { key: "pace", pace: .Some(pace(a)) })
         _ => {}
     }
     out

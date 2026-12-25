@@ -93,35 +93,62 @@ fn open_page_word(mut a: App, name: str) {
 /// The rows of the open word as the page has them.
 fn page_list(mut a: App) -> Vec<Video> { if a.frame().playing is .Some(p) { p.rows.clone() } else { [] } }
 
-/// Comments as "id(about replies)", what is said instead in brackets.
+/// Comments as "id(about replies)", with "+" when open and ">" before a reply or a line under a comment; what is said
+/// instead in brackets.
 fn comments_line(mut a: App) -> str {
     let out = ""
     for v in page_list(mut a) {
-        out.push(if v.kind == "said" { "[${v.id}] " } else { "${v.id}(${v.about}${v.replies}) " })
+        if !v.under.is_empty() { out.push(">") }
+        out.push(if v.kind == "said" || v.kind == "thread" { "[${v.id}] " } else { "${v.id}(${v.about}${v.replies})${if v.open { "+" } else { "" }} " })
     }
     out
 }
 
-/// Opens the comments; says which request asks for them.
-fn look_at_comments(mut a: App) -> u64 {
-    let _ = a.frame()
-    open_page_word(mut a, "comments")
-    request(a.frame(), "continuation")
+/// Comments off: a message where the way to them would be.
+fn no_comments(answer: str) -> str {
+    answer.replace("continuationItemRenderer\":{\"continuationEndpoint", "messageRenderer\":{\"continuationEndpoint")
 }
 
-test "the words are those there is something for" {
+/// The request the comments beside the video were asked with, as soon as the way to them was known.
+fn look_at_comments(mut a: App) -> u64 { request(a.frame(), "continuation") }
+
+test "comments and related stand first from the start and go when there are none" {
     let a = searched()
     let id = on_page(mut a, FILM_ID, PLAYER)
-    assert page_line(mut a) == "about* "
+    assert page_line(mut a) == "comments* related about "
+    assert comments_line(mut a) == "[loading] "
+    open_page_word(mut a, "related")
+    assert page_list(mut a).len() == 1 && page_list(mut a)[0].id == "loading"
+    open_page_word(mut a, "comments")
     answers(mut a, id, BESIDE_ANSWER)
-    assert page_line(mut a) == "about* chapters related comments "
-    // Comments turned off: a message where the way to them would be.
-    let other = on_page(mut a, LIVE_ID, PLAYER)
-    answers(mut a, other, BESIDE_ANSWER.replace("continuationItemRenderer\":{\"continuationEndpoint", "messageRenderer\":{\"continuationEndpoint").replace("macro-markers", "other"))
-    assert page_line(mut a) == "about* related "
-    let failed = on_page(mut a, FILM_ID, PLAYER)
+    assert page_line(mut a) == "comments* related about chapters "
+    // Comments off: the first there is opens.
+    let off = on_page(mut a, LIVE_ID, PLAYER)
+    answers(mut a, off, no_comments(BESIDE_ANSWER).replace("macro-markers", "other"))
+    assert page_line(mut a) == "related* about "
+    // And with no related videos either, `about`.
+    let bare = on_page(mut a, FILM_ID, PLAYER)
+    answers(mut a, bare, "{}")
+    assert page_line(mut a) == "about* "
+    let failed = on_page(mut a, LIVE_ID, PLAYER)
     answers(mut a, failed, "")
     assert page_line(mut a) == "about* "
+    // A video YouTube won't play has nothing asked beside it.
+    page_does(mut a, "play", FILM_ID)
+    answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
+    assert page_line(mut a) == "about* "
+}
+
+test "a word chosen while the answer is out stays open" {
+    let a = searched()
+    let id = on_page(mut a, FILM_ID, PLAYER)
+    open_page_word(mut a, "about")
+    answers(mut a, id, BESIDE_ANSWER)
+    assert page_line(mut a) == "comments related about* chapters "
+    // Not looked at, the comments are not asked for.
+    assert look_at_comments(mut a) == 0
+    open_page_word(mut a, "comments")
+    assert look_at_comments(mut a) > 0
 }
 
 test "related videos are videos only, say their views, show what was watched and play when tapped" {
@@ -137,8 +164,8 @@ test "related videos are videos only, say their views, show what was watched and
     page_does(mut a, "take", "XTRGahRzIns")
     let f = a.frame()
     assert f.playing is .Some(p) && p.video.id == "XTRGahRzIns" && p.state == "loading" && p.start == 50
-    // A new video starts at about, and knows nothing of the last one.
-    assert f.playing is .Some(p) && p.rows.is_empty() && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 1
+    // A new video starts at its comments, and knows nothing of the last one.
+    assert f.playing is .Some(p) && p.word == "comments" && p.rows.len() == 1 && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 3
 }
 
 test "the channel's chapters come once each and in order, YouTube's only without them" {
@@ -165,17 +192,14 @@ test "the chapter's name opens the chapters, over the choices too" {
     assert a.frame().playing is .Some(p) && p.choices.is_empty() && p.rows.len() == 3
 }
 
-test "comments are asked for once, when first looked at, and go on where they ended" {
+test "comments are asked for once, with the way to them, and go on where they ended" {
     let a = searched()
     with_beside(mut a)
-    assert a.frame().asks.is_empty()
-    page_does(mut a, "read_on", "")
-    assert a.frame().asks.is_empty()
     let first = look_at_comments(mut a)
     assert first > 0 && comments_line(mut a) == "[loading] "
+    page_does(mut a, "read_on", "")
     open_page_word(mut a, "about")
     open_page_word(mut a, "comments")
-    page_does(mut a, "read_on", "")
     assert a.frame().asks.is_empty()
     answers(mut a, first, COMMENTS_ANSWER)
     let rows = page_list(mut a)
@@ -196,29 +220,68 @@ test "comments are asked for once, when first looked at, and go on where they en
     assert !shown[0].whole && shown[1].whole
 }
 
-test "the replies open in the comments' place, under the comment, and back returns" {
+test "a small video's comments are asked for only once it is large" {
+    let a = searched()
+    let id = on_page(mut a, FILM_ID, PLAYER)
+    page_does(mut a, "small", "")
+    answers(mut a, id, BESIDE_ANSWER)
+    assert look_at_comments(mut a) == 0
+    page_does(mut a, "large", "")
+    assert look_at_comments(mut a) > 0
+    page_does(mut a, "small", "")
+    page_does(mut a, "large", "")
+    assert look_at_comments(mut a) == 0
+}
+
+test "replies open below their comment, close again, and are kept" {
     let a = searched()
     with_beside(mut a)
-    let first = look_at_comments(mut a)
-    answers(mut a, first, COMMENTS_ANSWER)
+    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
+    // One without replies opens nothing.
     page_does(mut a, "replies", "two")
-    assert a.frame().playing is .Some(p) && !p.inside
+    assert a.frame().asks.is_empty()
     page_does(mut a, "replies", "one")
-    let f = a.frame()
-    let id = request(f, "REPLIES")
-    assert id > 0 && f.playing is .Some(p) && p.inside
-    assert comments_line(mut a) == "one(297 likes · 6 replies) [loading] "
+    let id = request(a.frame(), "REPLIES")
+    assert id > 0 && comments_line(mut a) == "one(297 likes · 6 replies)+ >[loading] two(1 like) "
+    page_does(mut a, "more_replies", "one")
+    assert a.frame().asks.is_empty()
     answers(mut a, id, REPLIES_ANSWER)
-    assert comments_line(mut a) == "one(297 likes · 6 replies) r(1.2K likes) "
+    assert comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >[more] two(1 like) "
+    // More of them only when tapped; the list's end goes on with the comments.
     page_does(mut a, "read_on", "")
-    assert request(a.frame(), "REPLIES2") > 0
-    page_does(mut a, "read_back", "")
-    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) "
-    assert a.frame().playing is .Some(p) && !p.inside
-    // A word tapped leaves them too.
+    let f = a.frame()
+    assert request(f, "REPLIES2") == 0 && request(f, "PAGE2") > 0
+    page_does(mut a, "take", "r")
+    assert page_list(mut a)[1].whole
+    page_does(mut a, "more_replies", "one")
+    let more = request(a.frame(), "REPLIES2")
+    assert more > 0 && comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >[loading] two(1 like) "
+    answers(mut a, more, REPLIES_ANSWER.replace("REPLIES2\"", "\"").replace("\"r\"", "\"s\""))
+    assert comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >s(1.2K likes) two(1 like) "
     page_does(mut a, "replies", "one")
-    open_page_word(mut a, "comments")
-    assert a.frame().playing is .Some(p) && !p.inside
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) "
+    page_does(mut a, "replies", "one")
+    assert a.frame().asks.is_empty() && comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >s(1.2K likes) two(1 like) "
+}
+
+test "two open at once, each with its own answer, and one that failed is tried again" {
+    let a = searched()
+    with_beside(mut a)
+    let both = COMMENTS_ANSWER.replace("\"commentKey\":\"two\"}}}", "\"commentKey\":\"two\"}},\"replies\":{\"commentRepliesRenderer\":{\"contents\":[{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"OTHERS\"}}}}]}}}")
+    answers(mut a, look_at_comments(mut a), both.replace("\"replyCount\":\"\"", "\"replyCount\":\"1\""))
+    page_does(mut a, "replies", "one")
+    let one = request(a.frame(), "REPLIES")
+    page_does(mut a, "replies", "two")
+    let two = request(a.frame(), "OTHERS")
+    answers(mut a, two, "")
+    assert comments_line(mut a) == "one(297 likes · 6 replies)+ >[loading] two(1 like · 1 reply)+ >[failed] "
+    answers(mut a, one, REPLIES_ANSWER)
+    assert comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >[more] two(1 like · 1 reply)+ >[failed] "
+    page_does(mut a, "more_replies", "two")
+    let again = request(a.frame(), "OTHERS")
+    assert again > 0
+    answers(mut a, again, "{\"onResponseReceivedEndpoints\":[{}]}")
+    assert comments_line(mut a) == "one(297 likes · 6 replies)+ >r(1.2K likes) >[more] two(1 like · 1 reply)+ >[none] "
 }
 
 test "comments that did not come can be tried again, and none are said" {
@@ -240,8 +303,7 @@ test "comments that did not come can be tried again, and none are said" {
 test "a later page that failed keeps what came and goes on from the same place" {
     let a = searched()
     with_beside(mut a)
-    let first = look_at_comments(mut a)
-    answers(mut a, first, COMMENTS_ANSWER)
+    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
     page_does(mut a, "read_on", "")
     answers(mut a, a.id, "<html>")
     assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) [failed] "
@@ -254,15 +316,20 @@ test "what was asked for an earlier video is not the next one's" {
     let old = on_page(mut a, FILM_ID, PLAYER)
     page_does(mut a, "play", LIVE_ID)
     answers(mut a, old, BESIDE_ANSWER)
-    assert page_line(mut a) == "about* "
+    assert page_line(mut a) == "comments* related about "
     with_beside(mut a)
     let comments = look_at_comments(mut a)
+    page_does(mut a, "play", LIVE_ID)
+    answers(mut a, comments, COMMENTS_ANSWER)
+    assert page_line(mut a) == "comments* related about " && comments_line(mut a) == "[loading] "
     with_beside(mut a)
-    answers(mut a, comments, COMMENTS_ANSWER)
-    assert page_line(mut a) == "about* chapters related comments "
-    let now = look_at_comments(mut a)
-    answers(mut a, comments, COMMENTS_ANSWER)
-    assert now > 0 && comments_line(mut a) == "[loading] "
+    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
+    page_does(mut a, "replies", "one")
+    let replies = request(a.frame(), "REPLIES")
+    with_beside(mut a)
+    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
+    answers(mut a, replies, REPLIES_ANSWER)
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) "
 }
 
 test "category, tags and licence are said when known" {

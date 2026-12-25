@@ -69,6 +69,10 @@
     <string name="forget">Forget %s</string>
     <string name="nothing">Nothing found</string>
     <string name="loading">Loading…</string>
+    <string name="more_replies">more replies</string>
+    <!-- Said of "6 replies" by a screen reader. -->
+    <string name="expanded">expanded</string>
+    <string name="collapsed">collapsed</string>
     <string name="back">Back</string>
     <string name="play">Play</string>
     <string name="playing">Playing</string>
@@ -87,6 +91,7 @@
     <string name="auto">auto</string>
     <string name="live">Live</string>
     <string name="choices">Playback choices</string>
+    <string name="reset">reset</string>
     <string name="chosen">%s, chosen</string>
     <string name="switched_on">%s, on</string>
     <string name="switched_off">%s, off</string>

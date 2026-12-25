@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A name and its value, over a slider between a step down and a step up. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The slider says both to a screen reader. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:importantForAccessibility="no" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="15sp" />
+        <TextView android:id="@+id/value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
+            android:importantForAccessibility="no" android:textColor="@color/accent" android:textFontWeight="600" android:textSize="15sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/less" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
+            android:src="@drawable/minus" />
+        <SeekBar android:id="@+id/slider" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="@null"
+            android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
+        <ImageButton android:id="@+id/more" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
+            android:src="@drawable/plus" />
+    </LinearLayout>
+</merge>

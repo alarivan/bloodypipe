@@ -15,7 +15,8 @@ namespace bloodpipe.core
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id. `read_on`: that list's end is near.
-///   `chapters`: the chapter's name was tapped. `replies`: of a comment, by its id. `read_back`: from them.
+///   `chapters`: the chapter's name was tapped. `replies`: opens or closes a comment's,
+///   by its id. `more_replies`: of the comment with that id, the next part or the one that failed.
 /// - `hold`: a listed video's id. While one is held, `tab` and `read` tap what can be done with it. `let_go`: taps beside.
 /// - `add`: the playing video to a playlist. `choose`, while the playlists' lines are open: one of them.
 /// - `settings`: opens or closes them; `choose`, while they are open: one of their lines. `raise`: a word of the still page
@@ -89,6 +90,9 @@ pub struct Frame {
     pub errand: Option<Errand> = .None
     /// The lines are the settings.
     pub setting: bool = false
+    /// How deep the menu now open lies, lines or playback choices: 1 as it opens, 0 for none. By it the host sees
+    /// whether others are a level deeper or back.
+    pub depth: u64 = 0
     /// What the app looks like: `blood`, `light`, `dark`, `black`, or `phone` for light or dark as the phone is.
     pub look: str = ""
     /// The field for a name is open, with this in it.
@@ -150,8 +154,8 @@ pub struct App {
     state: str = "ready"
     playing: Option<Playing> = .None
     choosing: Choosing = Choosing {}
-    /// The word chosen on the video's page.
-    reading: str = "about"
+    /// The word chosen on the video's page; empty for none.
+    reading: str = ""
     more: More = More {}
     /// Whether the phone's network is one where data costs, and whether there is one.
     metered: bool = false
@@ -317,8 +321,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "take" => take(mut a, e.text)
         "read_on" => go_on(mut a, "ready")
         "chapters" => read_chapters(mut a)
-        "replies" => open_replies(mut a, e.text)
-        "read_back" => a.more.inside = false
+        "replies" => toggle_replies(mut a, e.text)
+        "more_replies" => more_replies(mut a, e.text)
         "small" => shrink(mut a)
         "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         "large" => if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
@@ -337,6 +341,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             else if !more_answered(mut a, e.id, e.ok, body) { arrived(mut a, e.id, e.ok, body) }
         _ => {}
     }
+    want_comments(mut a)
     schedule(mut a)
 }
 

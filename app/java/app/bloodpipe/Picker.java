@@ -10,6 +10,9 @@ final class Picker {
     private final View veil, foot, download;
     private final Choices lines;
     private final Naming naming;
+    private final Motion motion;
+    /** Whether the lines stand; on their way out they no longer do. */
+    private boolean open;
 
     Picker(View root) {
         veil = root.findViewById(R.id.veil);
@@ -18,29 +21,35 @@ final class Picker {
         naming = Naming.playlist(foot);
         download = foot.findViewById(R.id.download);
         veil.setOnClickListener(v -> Brain.it.tell("let_go"));
+        motion = new Motion(lines, veil, (ViewGroup) foot);
     }
 
     /**
      * @param all the lines, null while no video is put anywhere
+     * @param depth how deep among the menu they lie
      * @param add whether "new playlist" stands at the foot
      * @param name what its field holds, null while closed
      * @param keep whether "download" stands beside it
      */
-    void show(JSONArray all, boolean add, String name, boolean keep) {
-        veil.setVisibility(all != null ? View.VISIBLE : View.GONE);
-        lines.setVisibility(all != null ? View.VISIBLE : View.GONE);
-        lines.show(all != null ? all : new JSONArray());
-        foot.setVisibility(add ? View.VISIBLE : View.GONE);
-        download.setVisibility(keep ? View.VISIBLE : View.GONE);
+    void show(JSONArray all, int depth, boolean add, String name, boolean keep) {
+        open = all != null;
+        motion.fill(all, depth);
+        motion.stand(open, true, add);
+        // A tap meant for what is under it goes through while it leaves.
+        veil.setClickable(open);
+        // A foot that goes keeps its words.
+        if (add) download.setVisibility(keep ? View.VISIBLE : View.GONE);
         naming.show(add ? name : null);
     }
 
     boolean isOpen() {
-        return veil.getVisibility() == View.VISIBLE;
+        return open;
     }
 
     /** @param low where the foot's middle stands, in a page {@code height} high whose first {@code top} are Android's */
     void place(float low, int height, int top) {
+        // On their way out they stay where they stood, though the small video comes back under them.
+        if (lines.going && lines.getVisibility() == View.VISIBLE) return;
         foot.setTranslationY(low - foot.getHeight() / 2f);
         ViewGroup.MarginLayoutParams room = (ViewGroup.MarginLayoutParams) lines.getLayoutParams();
         int under = height - Math.round(low - 36 * lines.getResources().getDisplayMetrics().density);
