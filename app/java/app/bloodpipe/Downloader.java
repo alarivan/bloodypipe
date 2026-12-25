@@ -16,8 +16,8 @@ import android.util.Log;
 import org.json.JSONObject;
 
 /**
- * Keeps the app going while something is downloading, with a quiet notification: what, how far, and pause. What only
- * waits for a network holds nothing up. The fetching itself is {@link Downloads}'.
+ * Keeps the app going while something is downloading or waits to, with a quiet notification: what, how far, and pause.
+ * The fetching itself is {@link Downloads}'.
  */
 public final class Downloader extends Service {
     /** Media3 has 1001 for the video's. */
@@ -34,8 +34,7 @@ public final class Downloader extends Service {
     private PowerManager.WakeLock awake;
 
     /**
-     * Whether {@code fetch} has its service. Android lets one start only while the app is seen, and for some hours a day:
-     * what waited for a network goes on when the app is opened.
+     * Whether {@code fetch} has its service. Android lets one start only while the app is seen, and for some hours a day.
      */
     static boolean follow(Context app, JSONObject fetch) {
         latest = fetch;
@@ -83,14 +82,12 @@ public final class Downloader extends Service {
 
     private void update() {
         if (latest == null) {
-            // What comes now starts it anew.
-            it = null;
-            said = "";
-            stopSelf();
+            end();
             return;
         }
-        // Renewed with every report.
-        awake.acquire(10 * 60_000);
+        // Not while it only waits for a network. Renewed with every report.
+        if (latest.optLong("id") != 0) awake.acquire(10 * 60_000);
+        else if (awake.isHeld()) awake.release();
         String now = latest.optString("title") + latest.optString("line");
         if (now.equals(said)) return;
         said = now;
@@ -111,10 +108,20 @@ public final class Downloader extends Service {
         return made.build();
     }
 
-    /** Android 15 gives such a service six hours a day. */
-    @Override public void onTimeout(int startId, int type) {
-        Brain.it.tell("pause");
+    /** What comes after starts it anew. */
+    private void end() {
+        it = null;
+        said = "";
         stopSelf();
+    }
+
+    /**
+     * Android 15 gives such a service six hours a day. What is being fetched is paused; what only waits stays so, and
+     * goes on when the app is opened.
+     */
+    @Override public void onTimeout(int startId, int type) {
+        if (latest != null && latest.optLong("id") != 0) Brain.it.tell("pause");
+        end();
     }
 
     @Override public IBinder onBind(Intent intent) {

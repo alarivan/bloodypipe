@@ -4,6 +4,8 @@ namespace bloodpipe.core
 
 /// Requests for a download that may not get through before it is given up.
 const ASKS_AGAIN: u64 = 3
+/// Times in a row its addresses may be refused, each time asked for as someone new.
+const NEW_VISITORS: u64 = 3
 
 @derive(std.Json)
 pub struct Download {
@@ -38,7 +40,7 @@ pub struct Stock {
     pub asked: bool = false
 }
 
-/// What the host is to be fetching; without parts yet while the player is asked.
+/// What the host is to be fetching; without parts it only says so in its notification.
 @derive(std.Json)
 pub struct Fetch {
     /// The download's.
@@ -96,8 +98,8 @@ struct Job {
     question: Inquiry = Inquiry {}
     /// None while the player is asked.
     parts: Vec<Part> = []
-    /// The addresses ran out once and nothing came since.
-    renewed: bool = false
+    /// Times the addresses were refused since something last came.
+    refused: u64 = 0
     /// Requests that did not get through, in a row.
     lost: u64 = 0
 }
@@ -299,7 +301,7 @@ fn take_offer(mut a: App, key: str) {
 
 /// What to say of a download that was just asked for.
 fn started(a: App) -> str {
-    if may_fetch(a) { "downloading" } else if a.saved.wifi_only { "waiting for Wi-Fi" } else { "waiting for a network" }
+    if may_fetch(a) { "downloading" } else if a.saved.wifi_only { "waiting for Wi-Fi" } else { "waiting for the network" }
 }
 
 fn fetch_again(mut a: App, i: u64) {
@@ -346,9 +348,9 @@ fn toggle(mut a: App, i: u64) {
 fn downloads_event(mut a: App, e: Event) {
     match e.t {
         "got" => if download_at(a, e.id) is .Some(i) && (try std.num.parse_u64(e.text)).ok() is .Some(got) {
-            if got > a.stock.list[i].got && a.job is .Some(had) && had.id == e.id && had.renewed {
+            if got > a.stock.list[i].got && a.job is .Some(had) && had.id == e.id && had.refused > 0 {
                 let .Some(j) = std.mem.take(mut a.job) else { return }
-                a.job = .Some(Job { renewed: false, ..j })
+                a.job = .Some(Job { refused: 0, ..j })
             }
             a.stock.list[i].got = got
         }
@@ -382,10 +384,13 @@ fn downloads_event(mut a: App, e: Event) {
             let .Some(j) = std.mem.take(mut a.job) else { return }
             if j.id != e.id { a.job = .Some(move j); return }
             let .Some(i) = download_at(a, j.id) else { return }
-            if e.text == "expired" && !j.renewed {
-                j.renewed = true
+            if e.text == "expired" && j.refused < NEW_VISITORS {
+                j.refused += 1
                 j.parts = []
                 let video = a.stock.list[i].video.clone()
+                // They last some hours and hold on one network; and now and then YouTube refuses one visitor a file for
+                // good. So it asks as another, which leaves a video playing as it is.
+                a.visitor = ""
                 j.question = inquire(mut a, video, false)
                 a.job = .Some(move j)
             } else {
@@ -539,14 +544,17 @@ fn folder_words(a: App) -> str {
     else { a.saved.folder_name.replace("/", " / ") }
 }
 
-/// What the host is to be fetching; none while nothing can be.
+/// What the host is to be fetching; none when nothing waits.
 fn fetch_of(a: App) -> Option<Fetch> {
-    let .Some(j) = a.job else { return .None }
-    let .Some(i) = download_at(a, j.id) else { return .None }
-    let d: view Download = a.stock.list[i]
-    let ending = match d.mime { "video/mp4" => "mp4", "video/webm" => "webm", "audio/mp4" => "m4a", _ => "${d.language}.srt" }
-    .Some(Fetch {
-        id: d.id, parts: j.parts.clone(), agent: AGENT, name: file_name(a.saved.names, d, ending)
-        mime: d.mime.clone(), folder: a.saved.folder.clone(), image: d.image.clone(), title: d.title.clone(), line: download_line(a, d), got: d.got, size: d.size
-    })
+    if a.job is .Some(j) && download_at(a, j.id) is .Some(i) {
+        let d: view Download = a.stock.list[i]
+        let ending = match d.mime { "video/mp4" => "mp4", "video/webm" => "webm", "audio/mp4" => "m4a", _ => "${d.language}.srt" }
+        return .Some(Fetch {
+            id: d.id, parts: j.parts.clone(), agent: AGENT, name: file_name(a.saved.names, d, ending)
+            mime: d.mime.clone(), folder: a.saved.folder.clone(), image: d.image.clone(), title: d.title.clone(), line: download_line(a, d), got: d.got, size: d.size
+        })
+    }
+    if !any_waiting(a) { return .None }
+    let line = if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting for the network" }
+    .Some(Fetch { title: "Downloads", line })
 }

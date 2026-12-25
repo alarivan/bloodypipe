@@ -186,13 +186,15 @@ test "one is fetched at a time, pausing lets the next go, and a finished one is 
 test "nothing is fetched without a network, nor with Wi-Fi only while data costs" {
     let a = searched()
     download(mut a, FILM_ID, "Sound only")
-    assert a.frame().fetch.is_none() && a.job.is_none()
+    let f = a.frame()
+    assert f.fetch is .Some(x) && x.parts.is_empty() && x.line == "Waiting for the network"
     // One with a login page still to pass is none to fetch on, though a video is tried on it.
     does_it(mut a, "network", "metered unvalidated")
-    assert a.frame().fetch.is_none() && a.metered
+    assert a.job.is_none() && a.metered
     a.saved.wifi_only = true
     does_it(mut a, "network", "metered ")
-    assert a.frame().fetch.is_none() && download_line(a, a.stock.list[0]) == "Waiting for Wi-Fi · 10 MB"
+    assert a.job.is_none() && download_line(a, a.stock.list[0]) == "Waiting for Wi-Fi · 10 MB"
+    assert a.frame().fetch is .Some(x) && x.id == 0 && x.line == "Waiting for Wi-Fi"
     does_it(mut a, "network", "")
     job_hears(mut a, formats(1))
     assert wanted(mut a) == "140 "
@@ -204,23 +206,29 @@ test "nothing is fetched without a network, nor with Wi-Fi only while data costs
     assert wanted(mut a) == "" && a.job.is_none()
 }
 
-test "addresses that ran out are asked for again, once, and a changed size starts over" {
+test "refused addresses are asked for as a new visitor, three times in a row, and a changed size starts over" {
     let a = online()
     download(mut a, FILM_ID, "1080p60")
     let id = id_of(a, 0)
     job_hears(mut a, formats(280_000_000))
     fetched(mut a, "got", id, "100")
     fetched(mut a, "unfetched", id, "expired")
-    assert wanted(mut a) == ""
+    assert wanted(mut a) == "" && a.job is .Some(j) && j.question.knocking
     job_hears(mut a, formats(280_000_000))
     assert wanted(mut a) == "299 140 " && states(a) == "waiting:100 "
     fetched(mut a, "got", id, "200")
     fetched(mut a, "unfetched", id, "expired")
     job_hears(mut a, formats(300_000_000))
     assert states(a) == "waiting:0 "
-    // Nothing came since: it is not asked forever.
+    // Something came: three tries again, and then no more.
+    fetched(mut a, "got", id, "50")
+    for _ in 0..3 {
+        fetched(mut a, "unfetched", id, "expired")
+        job_hears(mut a, formats(300_000_000))
+        assert wanted(mut a) == "299 140 "
+    }
     fetched(mut a, "unfetched", id, "expired")
-    assert states(a) == "failed:0 " && a.job.is_none()
+    assert states(a) == "failed:50 " && a.job.is_none()
     to_downloads(mut a)
     assert page_lines(mut a) == "[Coming resume all] halted Failed · tap to try again; "
     does_it(mut a, "play", "$id")
@@ -485,4 +493,19 @@ test "a start sweeps away what is left of all but the downloads still coming" {
     let b = App {}
     does_it(mut b, "downloads", kept)
     assert b.frame().errand is .Some(e) && e.what == "sweep" && e.ids.len() == 1 && e.ids[0] == id_of(b, 1)
+}
+
+test "a video playing is left as it is while a download asks as a new visitor" {
+    let a = online()
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(1))
+    does_it(mut a, "play", FILM_ID)
+    player(mut a, OK_PLAYER)
+    let _ = a.frame()
+    fetched(mut a, "unfetched", id_of(a, 0), "expired")
+    let f = a.frame()
+    assert f.asks.len() == 1 && f.asks[0].url.contains("visitor_id")
+    assert f.playing is .Some(p) && p.state == "ready" && p.url == "https://p"
+    job_hears(mut a, formats(1))
+    assert a.frame().playing is .Some(p) && p.state == "ready" && p.url == "https://p"
 }
