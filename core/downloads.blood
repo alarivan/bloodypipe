@@ -154,11 +154,18 @@ fn any_waiting(a: App) -> bool { a.stock.list.any({ d => d.state == "waiting" })
 /// Without a network everything waits; with "Wi-Fi only", while data costs too.
 fn may_fetch(a: App) -> bool { a.networked && !(a.saved.wifi_only && a.metered) }
 
+/// Whether all of the one going is here, and its file is being made of it, which needs no network.
+fn joining(a: App) -> bool {
+    let .Some(j) = a.job else { return false }
+    let .Some(i) = download_at(a, j.id) else { return false }
+    !j.parts.is_empty() && a.stock.list[i].size > 0 && a.stock.list[i].got >= a.stock.list[i].size
+}
+
 /// Keeps one download going: the first that waits, until it no longer does or the network will not have it.
 fn schedule(mut a: App) {
     if a.job is .Some(j) {
         let waits = if download_at(a, j.id) is .Some(i) { a.stock.list[i].state == "waiting" } else { false }
-        if !waits || !may_fetch(a) { a.job = .None }
+        if !waits || !(may_fetch(a) || joining(a)) { a.job = .None }
     }
     if a.job.is_some() || !may_fetch(a) { return }
     let id: u64 = 0
@@ -449,6 +456,7 @@ fn download_line(a: App, d: Download) -> str {
     }
     if d.state == "failed" { return "${d.why} · tap to try again" }
     let coming = if a.job is .Some(j) { j.id == d.id } else { false }
+    if d.state == "waiting" && coming && joining(a) { return "Making the file · $label" }
     if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }
     let word = if d.state == "paused" { "Paused" } else if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting" }
     if d.size == 0 { return word.clone() }

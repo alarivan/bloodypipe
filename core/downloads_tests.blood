@@ -509,3 +509,14 @@ test "a video playing is left as it is while a download asks as a new visitor" {
     job_hears(mut a, formats(1))
     assert a.frame().playing is .Some(p) && p.state == "ready" && p.url == "https://p"
 }
+
+test "a file being made of what came needs no network" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "got", id_of(a, 0), "${a.stock.list[0].size}")
+    does_it(mut a, "network", "gone")
+    assert a.frame().fetch is .Some(x) && x.id == id_of(a, 0) && x.line == "Making the file · 1080p60"
+    fetched(mut a, "got", id_of(a, 0), "${a.stock.list[0].size - 1}")
+    assert a.frame().fetch is .Some(y) && y.parts.is_empty()
+}

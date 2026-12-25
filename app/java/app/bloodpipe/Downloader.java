@@ -102,8 +102,10 @@ public final class Downloader extends Service {
                 .setContentTitle(fetch.optString("title")).setContentText(fetch.optString("line")).setContentIntent(back)
                 .setOngoing(true).setOnlyAlertOnce(true)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.pause), pause).build());
-        long size = fetch.optLong("size");
-        if (fetch.optLong("id") != 0) made.setProgress(1000, size > 0 ? (int) (fetch.optLong("got") * 1000 / size) : 0, size == 0);
+        long size = fetch.optLong("size"), got = fetch.optLong("got");
+        // Without a known size, or while the file is made of what came, it only shows that something goes on.
+        boolean unknown = got >= size;
+        if (fetch.optLong("id") != 0) made.setProgress(1000, unknown ? 0 : (int) (got * 1000 / size), unknown);
         if (Build.VERSION.SDK_INT >= 31) made.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return made.build();
     }
