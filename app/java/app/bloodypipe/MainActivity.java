@@ -259,6 +259,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Started by its icon, with no search to come back to, sent or still typed: the app begins where it was asked to.
         boolean typing = saved != null && saved.getBoolean("typing");
         if (fresh && !typing && searched.isEmpty() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
+        // Swiped away and opened again, the process may be the same: it is a new start all the same.
+        if (saved == null && Playback.player() == null) Playback.loud(1);
         if (saved == null) receive(getIntent());
     }
 
