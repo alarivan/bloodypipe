@@ -109,8 +109,7 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
         }
         _ => {
             out.push(setting("look", "Look", name_in(LOOKS, look(a))))
-            // shortcut: the iPhone has no line for it, until its pages can be turned round.
-            if !a.iphone { out.push(setting("hand", "Primary hand", name_in(HANDS, hand(a)))) }
+            out.push(setting("hand", "Primary hand", name_in(HANDS, hand(a))))
             out.push(setting("lists", "Lists", name_in(LISTS, lists_as(a))))
             out.push(setting("words", "Words here", words_value(a)))
             let start = opens(a)

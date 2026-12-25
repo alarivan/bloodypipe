@@ -128,13 +128,14 @@ import UIKit
     override func layoutSubviews() {
         super.layoutSubviews()
         lay()
-        let l = sides.left + 20, end = bounds.width - sides.right - 8, y: CGFloat = 2 + 36
+        // Its buttons stand on the hand's side; the picture stays before the words.
+        let both = bounds.width + sides.left - sides.right, end = bounds.width - sides.right - 8, y: CGFloat = 2 + 36
+        let l = sides.left + (Hand.left ? 110 : 20)
         open.frame = bounds
         box.frame = CGRect(x: l, y: y - 24, width: 85, height: 48)
         if Picture.it.superview === box { Picture.it.frame = box.bounds }
-        shut.frame = CGRect(x: end - 48, y: y - 24, width: 48, height: 48)
-        pause.frame = CGRect(x: end - 96, y: y - 24, width: 48, height: 48)
-        let x = box.frame.maxX + 14, wide = max(0, end - 100 - x), a = title.high(wide), b = channel.high(wide)
+        for (b, x) in [(shut, end - 24), (pause, end - 72)] as [(UIView?, CGFloat)] { b?.frame = CGRect(x: Hand.turned(x, both) - 24, y: y - 24, width: 48, height: 48) }
+        let x = box.frame.maxX + 14, wide = max(0, end - (Hand.left ? 12 : 100) - x), a = title.high(wide), b = channel.high(wide)
         title.frame = CGRect(x: x, y: y - (a + b) / 2, width: wide, height: a)
         channel.frame = CGRect(x: x, y: title.frame.maxY, width: wide, height: b)
     }

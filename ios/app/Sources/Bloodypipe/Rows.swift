@@ -272,9 +272,17 @@ import UIKit
             return !line.cells.contains { !$0.isHidden && $0.bounds.contains(touch.location(in: $0)) }
         }
         // By its handle a row is dragged, and everywhere else the list.
-        let handle = at.x > bounds.width - 56 && (indexPathForRow(at: at).map { rows[starts[$0.row]].drag } ?? false)
+        let handle = Hand.turned(at.x, bounds.width) > bounds.width - 56 && (indexPathForRow(at: at).map { rows[starts[$0.row]].drag } ?? false)
         return g is UILongPressGestureRecognizer ? handle : g === panGestureRecognizer ? !handle : true
     }
+
+    /// At the left a handle stands where the swipe back begins, which goes first.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        g is UILongPressGestureRecognizer && other is UIScreenEdgePanGestureRecognizer
+    }
+
+    /// The hand changed: the buttons go to the other side.
+    func handed() { for case let line as Line_ in visibleCells { line.cells.forEach { $0.setNeedsLayout() } } }
 
     @objc private func tapped() { onNothing() }
 
@@ -492,7 +500,7 @@ class RowView: UIControl, UIGestureRecognizerDelegate {
     }
 }
 
-/// The button at a row's right: forgetting one watched, pausing one coming or going on with it.
+/// The button at a row's end by the hand: forgetting one watched, pausing one coming or going on with it.
 private extension RowView {
     func corner(_ row: Row, _ b: Press) {
         let coming = row.kind == "coming", halted = row.kind == "halted"
@@ -558,16 +566,16 @@ private final class VideoRow: RowView {
     }
 
     override func arrange(_ w: CGFloat) -> CGFloat {
-        let down: CGFloat = stack.isHidden ? 0 : 4, x: CGFloat = 20 + 128 + 14
-        let end = w - 20 - (forget.isHidden && handle.isHidden ? 0 : 36), wide = max(40, end - x)
+        let down: CGFloat = stack.isHidden ? 0 : 4, button: CGFloat = forget.isHidden && handle.isHidden ? 0 : 36
+        let l = 20 + (Hand.left ? button : 0), x = l + 128 + 14, end = w - 20 - (Hand.left ? 0 : button), wide = max(40, end - x)
         let a = title.high(wide), b = channel.high(wide), c = about.high(wide)
-        image.frame = CGRect(x: 20, y: 4 + down, width: 128, height: 72)
-        stack.frame = CGRect(x: 28, y: 4, width: 112, height: 14)
+        image.frame = CGRect(x: l, y: 4 + down, width: 128, height: 72)
+        stack.frame = CGRect(x: l + 8, y: 4, width: 112, height: 14)
         title.frame = CGRect(x: x, y: 4, width: wide, height: a)
         channel.frame = CGRect(x: x, y: title.frame.maxY + (b > 0 ? 2 : 0), width: wide, height: b)
         about.frame = CGRect(x: x, y: channel.frame.maxY, width: wide, height: c)
         let high = max(80 + down, about.frame.maxY + 4)
-        for v in [forget, handle] as [UIView] { v.frame = CGRect(x: w - 56, y: (high - 48) / 2, width: 48, height: 48) }
+        for v in [forget, handle] as [UIView] { v.frame = CGRect(x: Hand.left ? 8 : w - 56, y: (high - 48) / 2, width: 48, height: 48) }
         return high
     }
 
@@ -612,12 +620,12 @@ private final class CellRow: RowView {
 
     override func arrange(_ w: CGFloat) -> CGFloat {
         let side: CGFloat = card ? 10 : 6, top: CGFloat = card ? 10 : 8
-        let wide = w - 2 * side, words = wide - (forget.isHidden ? 0 : 36)
+        let wide = w - 2 * side, button: CGFloat = forget.isHidden ? 0 : 36, words = wide - button, x = side + (Hand.left ? button : 0)
         image.frame = CGRect(x: side, y: top, width: wide, height: (wide * 9 / 16).rounded())
-        title.frame = CGRect(x: side, y: image.frame.maxY + top, width: words, height: title.high(words))
-        channel.frame = CGRect(x: side, y: title.frame.maxY + 2, width: words, height: channel.high(words))
-        about.frame = CGRect(x: side, y: channel.frame.maxY + (card ? 2 : 0), width: words, height: about.high(words))
-        forget.frame = CGRect(x: w - side - 36, y: image.frame.maxY, width: 48, height: 48)
+        title.frame = CGRect(x: x, y: image.frame.maxY + top, width: words, height: title.high(words))
+        channel.frame = CGRect(x: x, y: title.frame.maxY + 2, width: words, height: channel.high(words))
+        about.frame = CGRect(x: x, y: channel.frame.maxY + (card ? 2 : 0), width: words, height: about.high(words))
+        forget.frame = CGRect(x: Hand.left ? side - 12 : w - side - 36, y: image.frame.maxY, width: 48, height: 48)
         return max(about.frame.maxY, forget.isHidden ? 0 : forget.frame.maxY) + top
     }
 

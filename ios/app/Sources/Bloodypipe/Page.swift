@@ -634,12 +634,14 @@ import UIKit
             // The menu is taken up at the arrow, or as far beside it as a thumb may miss it by; and down there, at the line and
             // on itself. Up once more it stays, and is no tap.
             let near = !arrow.isHidden && arrow.frame.insetBy(dx: -20, dy: -20).contains(start)
-            menuing = near && (unfolded || by.y < 0) || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
+            menuing = near || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
             if menuing {
                 // The line had the finger first, and goes back to where it was.
                 line.letGo()
                 dragging = false
                 time()
+                // Down on the closed one is no tap on it either.
+                guard unfolded || by.y < 0 else { return true }
                 sliding = slider.translation(in: window).y
                 drawer.grab()
                 // What is in it comes from Blood.
@@ -724,7 +726,8 @@ import UIKit
         if isFull {
             film(0, 0, w, h)
             put(jump, 0, 0, w, h)
-            put(dim, max(0, w - safe.right - 480), 0, w, h)
+            put(dim, Hand.left ? 0 : max(0, w - safe.right - 480), 0, Hand.left ? min(w, safe.left + 480) : w, h)
+            dim.transform = Hand.left ? CGAffineTransform(scaleX: -1, y: 1) : .identity
             let top = max(safe.top, 0) + 36, foot = h - max(safe.bottom, 12) - 44
             middle(back, left + 8, top)
             // Its first line beside the arrow, however many there are.
@@ -732,15 +735,18 @@ import UIKit
             middle(pause, w / 2, h / 2, 80)
             middle(previous, w / 2 - 88, h / 2)
             middle(onward, w / 2 + 88, h / 2)
-            middle(full, right - 8, foot)
-            middle(choose, right - 60, foot)
-            put(at, left, foot - line1 / 2, left + 64, foot + line1 / 2)
-            put(length, right - 100 - long, foot - line1 / 2, right - 100, foot + line1 / 2)
-            put(line, left + 44, foot - 24, right - 152, foot + 24)
-            let x = (left + 44 + right - 152) / 2
+            // The time line runs beside the two at the hand's side.
+            middle(full, Hand.turned(right - 8, left + right), foot)
+            middle(choose, Hand.turned(right - 60, left + right), foot)
+            let from = left + (Hand.left ? 100 : 0), to = right - (Hand.left ? 0 : 100)
+            put(at, from, foot - line1 / 2, from + 64, foot + line1 / 2)
+            put(length, to - long, foot - line1 / 2, to, foot + line1 / 2)
+            put(line, from + 44, foot - 24, to - 52, foot + 24)
+            let x = (from + 44 + to - 52) / 2
             below(chapter, x, foot + 12, right - left - 196)
             // Only while chosen: on their way out they stay where they stood.
-            if choosing { put(choices, right - 270, safe.top + 8, right, foot - 28) }
+            // At the left they begin under the way back.
+            if choosing { put(choices, Hand.left ? left : right - 270, Hand.left ? top + 32 : safe.top + 8, Hand.left ? left + 270 : right, foot - 28) }
         } else {
             // On a wide upright screen only the picture takes all of it.
             let over = max(0, (w - safe.left - safe.right - 640) / 2), l = safe.left + over, r = w - safe.right - over
@@ -769,20 +775,22 @@ import UIKit
             put(naming, l, times - 90, r, times - 42)
             put(name, left, under, right, under + title1)
             if choosing { put(choices, left, under + title1, right, max(under + title1, times - (picking && adding ? 98 : 56))) }
+            func turned(_ x: CGFloat) -> CGFloat { Hand.turned(x, left + right) }
             if now?.queue != nil {
                 // Six in a row, 48 each; pause in the middle where there is room.
-                let end6 = right - 4, after = min(w / 2 + 50, end6 - 96), mid = min(w / 2, after - 48), before = 2 * mid - after
-                middle(back, min(left + 16, before - 48), foot)
-                middle(previous, before, foot)
-                middle(pause, mid, foot)
-                middle(onward, after, foot)
-                middle(choose, (after + end6) / 2, foot)
-                middle(full, end6, foot)
+                let half = turned(w / 2), end6 = right - 4, after = min(half + 50, end6 - 96), mid = min(half, after - 48), before = 2 * mid - after
+                middle(back, turned(min(left + 16, before - 48)), foot)
+                // Previous stays before next.
+                middle(previous, Hand.left ? turned(after) : before, foot)
+                middle(pause, turned(mid), foot)
+                middle(onward, Hand.left ? turned(before) : after, foot)
+                middle(choose, turned((after + end6) / 2), foot)
+                middle(full, turned(end6), foot)
             } else {
-                middle(back, left + 36, foot, 64)
+                middle(back, turned(left + 36), foot, 64)
                 middle(pause, w / 2, foot, 80)
-                middle(choose, right - 96, foot)
-                middle(full, right - 36, foot, 64)
+                middle(choose, turned(right - 96), foot)
+                middle(full, turned(right - 36), foot, 64)
             }
             // The line runs edge to edge; its ends are room for the dot.
             put(line, left - 16, times - 42, right + 16, times + 6)
@@ -798,7 +806,9 @@ import UIKit
         let p = CGRect(x: picture.center.x - picture.bounds.width / 2, y: picture.center.y - picture.bounds.height / 2, width: picture.bounds.width, height: picture.bounds.height)
         captions.fit(p.size)
         let low = isFull && revealed ? min(p.maxY, h - max(safe.bottom, 12) - 76) : p.maxY
-        put(captions, p.minX, p.minY, isFull && choosing ? min(p.maxX, right - 270) : p.maxX, low - 8)
+        // And for the choices, on the hand's side.
+        let beside = isFull && choosing
+        put(captions, beside && Hand.left ? max(p.minX, left + 270) : p.minX, p.minY, beside && !Hand.left ? min(p.maxX, right - 270) : p.maxX, low - 8)
         // In fullscreen as wide as the screen: beside a tall picture there is room as well.
         var from = 0.0, to = 0.0, high = 0.0, over = 0.0
         func stand(_ side: CGFloat) {

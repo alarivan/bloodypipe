@@ -23,6 +23,7 @@ struct Frame: Decodable {
     let errand: Errand?
     let setting: Bool
     let depth: Int
+    let hand: String
     let look: String
     let naming: String?
 }

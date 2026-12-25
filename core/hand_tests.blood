@@ -57,7 +57,4 @@ test "the hand is changed in the settings" {
     set_do(mut a, "choose", "left")
     assert first_hand(written(mut a), false) == "left"
     assert setting_lines(mut a).contains("hand=Left")
-    // Its pages stand as they always did.
-    set_do(mut a, "host", "iphone")
-    assert !setting_lines(mut a).contains("hand=")
 }

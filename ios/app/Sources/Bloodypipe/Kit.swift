@@ -64,6 +64,15 @@ struct Palette {
     static var page: Palette { seen(plain.light ? .night : plain) }
 }
 
+/// The hand the phone is held in: on its side stands what is tapped most. What has a direction keeps it: text, the time
+/// line, previous and next.
+@MainActor enum Hand {
+    static var left = false
+
+    /// Where what stands at `x` for the right hand stands for this one, between edges that make `both`.
+    static func turned(_ x: CGFloat, _ both: CGFloat) -> CGFloat { left ? both - x : x }
+}
+
 extension UIView {
     /// The safe area, and clear of the dots a window of iPadOS has in its corner.
     var clear: UIEdgeInsets {

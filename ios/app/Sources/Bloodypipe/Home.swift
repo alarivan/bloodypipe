@@ -245,6 +245,13 @@ import UIKit
             place()
             root.isHidden = false
         }
+        if (next.hand == "left") != Hand.left {
+            Hand.left.toggle()
+            results.handed()
+            wordList.subviews.forEach { $0.setNeedsLayout() }
+            strip.setNeedsLayout()
+            page.setNeedsLayout()
+        }
         // Every new search passes through an empty list, one for the same words too.
         if next.videos.isEmpty { askedAt = 0 }
         // A link that was pasted opened, and left the search as it was.
@@ -432,22 +439,23 @@ import UIKit
         }
         let middle = (height - under) * 0.42, low = height - under - (keys ? 44 : 40), y = middle + (low - middle) * down
         field.frame = CGRect(x: 64, y: y - 40, width: room, height: 80)
-        clear.center = CGPoint(x: w - safe.right - 36, y: y)
+        let both = w + safe.left - safe.right
+        clear.center = CGPoint(x: Hand.turned(w - safe.right - 36, both), y: y)
         clear.alpha = down
         clear.isHidden = held || adding || picking || (over && find == nil) || (field.text ?? "").isEmpty
         // On the still page only, and at once: not when the search has risen back to its place.
         let still = sinksTo == 0 && !over && query.isEmpty && !typing && !held
         // The sliders end where the settings' lines do; on a wide screen, in the middle.
         let wide = max(0, (w - safe.left - safe.right - Choices.widest - 48) / 2)
-        settings.center = CGPoint(x: w - safe.right - wide - 36, y: low)
+        settings.center = CGPoint(x: Hand.turned(w - safe.right - wide - 36, both), y: low)
         settings.isHidden = !still
-        leave.center = CGPoint(x: safe.left + 36, y: low)
+        leave.center = CGPoint(x: Hand.turned(safe.left + 36, both), y: low)
         leave.isHidden = !over || typing || keys || picking
         // Beside the way back or the sliders the words stand in the middle too, while there is room.
         let free = w - safe.left - safe.right, sides: CGFloat = 60
         let first = over ? sides : still && spare > 0 ? sides + wide : 0, last = still ? sides + wide : over ? max(0, min(sides, free - sides - tabs.wide)) : 0
         let most = free - first - last, wides = min(most, tabs.wide)
-        tabs.frame = CGRect(x: safe.left + first + (most - wides) / 2, y: low - 24, width: wides, height: 48)
+        tabs.frame = CGRect(x: safe.left + (Hand.left ? last : first) + (most - wides) / 2, y: low - 24, width: wides, height: 48)
         tabs.isHidden = typing || keys || adding || frame?.setting == true || picking
         // On their way out the lines stay where they stood, though the small video comes back under them.
         if menu.open || !menu.there {
@@ -686,7 +694,7 @@ private final class WordLine: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         line.frame = bounds
-        forget.center = CGPoint(x: bounds.width - 36, y: bounds.midY)
+        forget.center = CGPoint(x: Hand.turned(bounds.width - 36, bounds.width), y: bounds.midY)
     }
 }
 
