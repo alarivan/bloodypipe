@@ -14,6 +14,7 @@ A calm, minimal YouTube client for Android, iPhone and iPad. No account and no a
 - Plays on with the screen off, as a small player or in a popup
 - Downloads of video, sound or subtitles
 - Quality, subtitles, speed and pitch; swipe for brightness and volume in fullscreen
+- For the right or the left hand: what you tap most stands on the side of your thumb
 
 What the app knows and decides is written in [Blood](https://blood-lang.org) (`core/`). A thin layer of Java (`app/`) draws and plays on Android, one of Swift (`ios/`) on an iPhone.
 
