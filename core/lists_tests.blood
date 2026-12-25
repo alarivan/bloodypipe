@@ -312,6 +312,16 @@ test "a refused video the queue came to by itself is passed over" {
     assert now_playing(mut a) == "c large failed"
 }
 
+test "a queue stops where YouTube refuses the connection" {
+    let a = queue_of_three()
+    let robot = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm you’re not a bot\"}}"
+    end(mut a)
+    player(mut a, robot)
+    answered(mut a, VISITOR)
+    player(mut a, robot)
+    assert now_playing(mut a) == "b large failed" && queued(a) == "a *b c " && a.frame().asks.is_empty()
+}
+
 test "one chosen by hand stays when refused, and so does one YouTube could not be reached for" {
     let a = queue_of_three()
     send(mut a, "next", "")

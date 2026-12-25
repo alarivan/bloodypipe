@@ -481,3 +481,20 @@ test "a playlist that is gone says so, and a channel that does not exist has no 
     a.event(Event { t: "answer", id: asked, ok: true }, "{\"alerts\":[]}")
     assert a.frame().head.is_none() && a.frame().state == "ready"
 }
+
+test "a connection taken for a robot's is told apart from an age limit" {
+    for (said, told) in [
+        ("Sign in to confirm you’re not a bot", UNWELCOME), ("Melde dich an, um zu bestätigen, dass du kein Bot bist", UNWELCOME)
+        ("Подтвердите, что вы не бот", UNWELCOME), ("ログインして bot ではないことを確認", UNWELCOME)
+        ("Sign in to confirm your age", "Sign in to confirm your age"), ("Melde dich an, um dein Alter zu bestätigen", "Melde dich an, um dein Alter zu bestätigen")
+    ] {
+        let answer = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"$said\"}}"
+        let a = searched()
+        a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
+        answered(mut a, VISITOR)
+        answered(mut a, answer)
+        answered(mut a, VISITOR)
+        answered(mut a, answer)
+        assert playing(mut a) == "failed $told"
+    }
+}

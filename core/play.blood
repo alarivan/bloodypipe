@@ -221,9 +221,24 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     }
     a.playing = .Some(move p)
     if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && renew(mut a) { return }
-    let why = words(root, "playabilityStatus.reason")
+    let why = reason(root)
     fail_playing(mut a, if why.is_empty() { "YouTube doesn't let this video be played here." } else { why })
-    pass_over(mut a)
+    // The next would be refused as well, and asking on makes YouTube the surer.
+    if why != UNWELCOME { pass_over(mut a) }
+}
+
+const UNWELCOME: str = "YouTube is refusing this connection for now. Try later, or on another network."
+
+/// "Bot" in the languages YouTube is asked in.
+const ROBOTS: [str; 11] = ["bot", "robô", "бот", "بوت", "बॉट", "रोबोट", "บอท", "봇", "ボット", "机器人", "機器人"]
+
+/// Why YouTube refuses a video. When it takes the network for a robot's it asks to sign in, which nobody can here; only
+/// its words tell that from an age limit or a private video.
+fn reason(root: std.json.Value) -> str {
+    let why = words(root, "playabilityStatus.reason")
+    let said = why.lower()
+    if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && ROBOTS.any({ r => said.contains(r) }) { return UNWELCOME.clone() }
+    why
 }
 
 /// Fills in what the player says about the video. One opened from a link has only its id until now.

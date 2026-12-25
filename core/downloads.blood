@@ -141,7 +141,7 @@ fn replied(mut a: App, mut q: Inquiry, ok: bool, body: [u8]) -> Reply {
         q = inquire(mut a, video, true)
         return .Asked
     }
-    if status != "OK" { return .Refused { why: words(root, "playabilityStatus.reason") } }
+    if status != "OK" { return .Refused { why: reason(root) } }
     .Found { root: move root }
 }
 
