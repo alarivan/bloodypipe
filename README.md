@@ -78,7 +78,7 @@ On Linux also:
 - [x86sim](https://github.com/x86sim/x86sim) 0.20 or newer, which brings Apple's simulator and Swift to Linux
 - `bwrap` (bubblewrap), `llvm-libtool-darwin` (LLVM) and `/usr/bin/libtool`, from your distribution
 
-Set up the tools once. On a Mac, open Xcode and let it install iOS; if it does not offer to, click Get next to iOS under Xcode > Settings > Components. Then make it the one the Terminal uses:
+Set up the tools once. On a Mac, open Xcode and let it install iOS; if it does not offer to, click Get next to iOS under Xcode > Settings > Components. Then make it the one the Terminal uses. This asks for your Mac's password, and shows nothing while you type it:
 
 ```sh
 sudo xcode-select --switch /Applications/Xcode.app
@@ -114,14 +114,35 @@ ios/build.sh run phone      # builds, installs and opens it
 
 #### On your iPhone or iPad
 
-1. Connect it by USB, unlock it and tap Trust.
-2. Build and install it.
-   - On a Mac, run `ios/build.sh`, which opens Xcode. Sign in with your Apple ID under Xcode > Settings > Apple Accounts. Click Bloodypipe at the top of the list on the left, then Signing & Capabilities, and choose your team twice: for Bloodypipe and for BloodypipeShare. Leave the bundle identifiers as they are. At the top of the window choose Bloodypipe and your iPhone, and click Run.
-   - On Linux, run `ios/build.sh device`. It builds the app, signs it with your Apple ID, installs it and opens it.
-3. If the phone asks for Developer Mode, turn it on under Settings > Privacy & Security > Developer Mode. The phone restarts; then repeat step 2.
+**On a Mac**
+
+1. Connect the iPhone by USB, unlock it and tap Trust. Run `ios/build.sh`; Xcode opens.
+2. Sign in with your Apple ID under Xcode > Settings > Apple Accounts.
+3. At the top of the window open the list of devices and choose Manage Devices. Select your iPhone and follow what it says; if there is a Pair button, click it.
+4. On the iPhone, turn on Settings > Privacy & Security > Developer Mode. It restarts; then swipe up, tap Enable and enter your passcode.
+5. In Xcode, click Bloodypipe at the top of the list on the left, then Bloodypipe under Targets, then Signing & Capabilities. Choose your team; if there is a Set Up Signing button, click it and choose the team there. Do the same for BloodypipeShare.
+6. The bundle identifiers should now be `app.bloodypipe` with your team's ID behind it, and the same with `.BloodypipeShare` at the end. If Xcode wants others, take your own, the second again with `.BloodypipeShare` at the end, and note them: a newer version keeps your data only under the same ones.
+7. At the top choose Bloodypipe and your iPhone, and click Run. If a Register button appears under Signing, click it. If your Mac asks whether codesign may use a key, enter the Mac's password and click Always Allow.
+8. If the iPhone says the developer is not trusted, allow your Apple ID under Settings > General > VPN & Device Management. Then open the app.
+
+For a newer version, run this, do steps 5 and 6 again, and click Run:
+
+```sh
+git checkout ios/Bloodypipe.xcodeproj   # Xcode wrote your team into it
+git pull
+ios/build.sh
+```
+
+**On Linux**
+
+1. Connect the iPhone by USB, unlock it and tap Trust.
+2. Run `ios/build.sh device`. It builds the app, signs it with your Apple ID, installs it and opens it.
+3. If the iPhone asks for Developer Mode, turn it on under Settings > Privacy & Security > Developer Mode. It restarts; then swipe up, tap Enable, enter your passcode, and run the command again.
 4. If it says the developer is not trusted, allow your Apple ID under Settings > General > VPN & Device Management.
 
-With a free Apple ID the app stops opening after 7 days. Repeat step 2 before or after that; installing over the old one keeps your data. Apple also allows only 3 such apps on a device at a time.
+**On both**
+
+With a free Apple ID the app stops opening after 7 days. Install it again before or after that: on a Mac click Run, on Linux run `ios/build.sh device`. Installing over the old one keeps your data. Apple also allows only 3 such apps on a device at a time. An app installed from a Mac and one from Linux are two apps, each with its own data.
 
 YouTube links open in the app from the share sheet: Share, then Bloodypipe.
 

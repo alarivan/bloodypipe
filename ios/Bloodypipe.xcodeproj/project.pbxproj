@@ -108,6 +108,8 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
 			};
 			buildConfigurationList = B10000000000000000000018 /* Build configuration list for PBXProject "Bloodypipe" */;
 			developmentRegion = en;

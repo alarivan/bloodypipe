@@ -12,8 +12,9 @@ mkdir -p ios/build/sdk/usr/include
 # Blood calls Apple's libtool by its full path; LLVM's stands in for it, seen by Blood alone. Nothing of ours needs
 # the SDK's headers, so an empty one does.
 blood_ios() {
-    # On a Mac it finds Xcode's own.
+    # On a Mac it finds Xcode's own. What is wrong with Xcode only Apple's tool says.
     if [ "$(uname)" = Darwin ]; then
+        xcrun --sdk iphoneos --show-sdk-path > /dev/null
         blood build bloodypipe.ios --emit staticlib --target "$1" -o "$2"
         return
     fi
