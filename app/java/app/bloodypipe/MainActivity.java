@@ -354,8 +354,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
-        // What the history is filtered by would come back as a search.
-        if (find != null) putKeyboardAway();
+        // What the history is filtered by would come back as a search; an empty field is nothing to come back to.
+        if (find != null || field.length() == 0) putKeyboardAway();
         super.onSaveInstanceState(out);
         out.putString("query", query);
         out.putBoolean("typing", field.hasFocus());
