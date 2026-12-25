@@ -438,7 +438,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     void back() {
         if (choosing) Brain.it.tell("choices_back");
-        else if (inside) Brain.it.tell("read_back");
+        else if (inside && !isFull) Brain.it.tell("read_back");
         else if (isFull) host.full(false, shape > 1);
         else Brain.it.tell("small");
     }
