@@ -5,7 +5,7 @@ A calm, minimal YouTube client for Android, iPhone and iPad. No account and no a
 <p>
   <img src="design/screen-home.png" width="24%" alt="The start page: the word search on black, with subscriptions and history below">
   <img src="design/screen-channel.png" width="24%" alt="A channel's page with its videos">
-  <img src="design/screen-video.png" width="24%" alt="A video playing, with its description below">
+  <img src="design/screen-video.png" width="24%" alt="A video, with its description and the menu below">
   <img src="design/screen-speed.png" width="24%" alt="Sliders for speed and pitch">
 </p>
 
