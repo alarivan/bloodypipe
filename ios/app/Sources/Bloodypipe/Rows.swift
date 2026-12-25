@@ -114,7 +114,7 @@ import UIKit
         }
         anchor = nil
         var kept: (id: String, was: Int, y: CGFloat)?
-        if contentOffset.y + contentInset.top > 0, next.count != rows.count || next.map(\.id) != rows.map(\.id) {
+        if contentOffset.y + contentInset.top > 0 {
             let ids = Set(next.map(\.id))
             for path in indexPathsForVisibleRows ?? [] where path.row < starts.count - 1 {
                 let row = rows[starts[path.row]]
@@ -544,6 +544,8 @@ private final class VideoRow: RowView {
         title.text = row.title
         channel.text = row.channel
         about.text = row.about
+        // Why a download stopped, and that a tap tries it again; or how much of a paused one is here.
+        about.numberOfLines = row.kind == "halted" ? 0 : 1
         stack.isHidden = row.kind != "playlist" && row.kind != "mine"
         handle.isHidden = !row.drag
         corner(row, forget)

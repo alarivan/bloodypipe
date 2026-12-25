@@ -332,12 +332,14 @@ private final class ChoiceLine: UIControl {
         return name.sizeThatFits(.zero).width + 24 + value.sizeThatFits(.zero).width > w - (ordered ? 60 : 0)
     }
 
-    func high(_ w: CGFloat) -> CGFloat { max(48, name.font.lineHeight * (under(w) ? 2 : 1) + 16) }
+    func high(_ w: CGFloat) -> CGFloat { max(48, (name.numberOfLines == 0 ? name.high(w) : name.font.lineHeight * (under(w) ? 2 : 1)) + 16) }
 
     func write(_ c: Choice, ordered: Bool) {
         choice = c
         self.ordered = ordered
         name.text = c.name
+        // One that only says something, such as why there is nothing to choose, says all of it.
+        name.numberOfLines = c.value.isEmpty && (c.off || c.key == "again") ? 0 : 1
         name.textColor = c.on ? look.accent : look.soft
         value.text = c.value
         value.textColor = c.off ? look.soft : look.accent
@@ -361,7 +363,7 @@ private final class ChoiceLine: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
         let h = bounds.height, end = bounds.width - (ordered ? 60 : 0)
-        let a = min(name.sizeThatFits(.zero).width, end - 32), line = name.font.lineHeight
+        let a = name.numberOfLines == 0 ? end : min(name.sizeThatFits(.zero).width, end - 32), line = name.font.lineHeight
         if under(bounds.width) {
             name.frame = CGRect(x: 0, y: h / 2 - line, width: end, height: line)
             value.frame = CGRect(x: 0, y: h / 2, width: end, height: line)

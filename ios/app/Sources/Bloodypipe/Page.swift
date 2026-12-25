@@ -227,8 +227,11 @@ import UIKit
         able()
         why.text = !failed ? "" : playing.why.isEmpty ? "Couldn't reach YouTube.\nTap to try again." : playing.why
         if failed && why.isHidden { UIAccessibility.post(notification: .announcement, argument: why.text) }
+        let other = why.isHidden == failed
         why.isHidden = !failed
         for b in [pause, choose] as [Press?] { b?.isEnabled = !failed }
+        // Over the picture the words stand where the pause sign does.
+        if other, isFull { reveal(revealed) }
         words.show(playing.tabs)
         let turned = another || playing.word != word
         var opens: Int?
@@ -403,7 +406,7 @@ import UIKit
             // On the page it heads the choices or a list; in fullscreen the choices take its room, and the middle.
             // While a name is typed its field may stand where the title would.
             case name: seen = seen && !typing && (isFull ? !choosing : choosing || word != "about")
-            case pause: seen = seen && !(isFull && choosing)
+            case pause: seen = seen && !(isFull && (choosing || !why.isHidden))
             case previous, onward: seen = seen && queued && !(isFull && choosing)
             default: break
             }
@@ -668,7 +671,9 @@ import UIKit
         let low = isFull && revealed ? min(p.maxY, h - max(safe.bottom, 12) - 76) : p.maxY
         put(captions, p.minX, p.minY, isFull && choosing ? min(p.maxX, right - 270) : p.maxX, low - 8)
         let high = why.high(p.width - 48) + 48
-        put(why, p.minX + 24, p.midY - high / 2, p.maxX - 24, p.midY + high / 2)
+        // Above the signs for the next and the one before, which a queue has there.
+        let up = isFull && now?.queue != nil ? high / 2 + 32 : 0
+        put(why, p.minX + 24, p.midY - up - high / 2, p.maxX - 24, p.midY - up + high / 2)
         if !isFull { write(right - left) }
         host?.sink.laid()
     }
