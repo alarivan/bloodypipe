@@ -625,6 +625,10 @@ private final class DialView: UIView {
 
     override var isEnabled: Bool { didSet { setNeedsLayout() } }
 
+    /// A finger that came down beside it goes on along it, and leaves it.
+    func lead(_ t: UITouch) { led = true; take(t) }
+    func leave() { if led { onLet(now) } }
+
     private func take(_ t: UITouch) {
         now = Double(max(0, min(1, (t.location(in: self).x - side) / max(1, bounds.width - 2 * side)))) * end
         onMove(now)
@@ -640,10 +644,8 @@ private final class DialView: UIView {
         return true
     }
     override func continueTracking(_ t: UITouch, with e: UIEvent?) -> Bool { if led { take(t) }; return true }
-    override func endTracking(_ t: UITouch?, with e: UIEvent?) {
-        if led { onLet(now) }
-    }
-    override func cancelTracking(with e: UIEvent?) { if led { onLet(now) } }
+    override func endTracking(_ t: UITouch?, with e: UIEvent?) { leave() }
+    override func cancelTracking(with e: UIEvent?) { leave() }
     override func accessibilityIncrement() { onStep(1) }
     override func accessibilityDecrement() { onStep(-1) }
 }

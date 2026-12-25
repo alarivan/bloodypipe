@@ -180,18 +180,6 @@ test "a video opens with nothing below it; what the arrow offers goes once somet
     assert menu_line(mut a) == "closed 0 related"
 }
 
-test "an iPhone's page opens with its first word, and its words stay" {
-    let a = searched()
-    page_does(mut a, "host", "iphone")
-    page_does(mut a, "play", FILM_ID)
-    page_does(mut a, "unfold", "")
-    page_does(mut a, "read", "1")
-    page_does(mut a, "read", "1")
-    assert menu_line(mut a) == "open 3 related"
-    page_does(mut a, "play", LIVE_ID)
-    assert menu_line(mut a) == "open 3 comments"
-}
-
 test "a word chosen while the answer is out stays open" {
     let a = searched()
     let id = on_page(mut a, FILM_ID, PLAYER)
@@ -485,14 +473,6 @@ test "the menu is opened or shut as said, however it stands" {
         page_does(mut a, "unfold", text)
         assert a.unfolded == open
     }
-}
-
-test "an iPhone's page has a word open for a video that won't play too" {
-    let a = searched()
-    page_does(mut a, "host", "iphone")
-    page_does(mut a, "play", FILM_ID)
-    answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
-    assert menu_line(mut a) == "closed 0 about"
 }
 
 test "about stays while the date's answer is out, and goes when a file has nothing in it" {

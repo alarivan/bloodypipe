@@ -93,20 +93,20 @@ struct Row: Decodable, Hashable {
 struct Playing: Decodable {
     let id: Int
     let video: Row
+    let channel_id: String
     let state: String
     let why: String
     let url: String
     let agent: String
     let language: String
     let start: Int
-    let resumed: Bool
     let text: String
     let times: [Time]
     let link: String
     let choices: [Choice]
     let wish: Wish
     let tabs: [Tab]
-    let several: Bool
+    let unfolded: Bool
     let rows: [Row]
     let chapters: [Chapter]
     let facts: [Fact]

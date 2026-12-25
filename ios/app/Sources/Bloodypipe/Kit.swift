@@ -173,6 +173,8 @@ enum Sign: String {
     case pause = "M20,17V31M28,17V31"
     case play = "M19,16.5L32,24L19,31.5Z"
     case up = "M17,27.5L24,20.5L31,27.5"
+    case shut = "M17,20.5L24,27.5L31,20.5"
+    case person = "M24,14.6a4.6,4.6 0 1,0 0,9.2a4.6,4.6 0 1,0 0,-9.2M15.5,33.5Q16,26.6 24,26.6Q32,26.6 32.5,33.5"
     case tick = "M19,24.5L22.5,28L29,20.5"
     case speaker = "M10,19h6l9,-8v26l-9,-8h-6zM31,18q4,6 0,12M35,13q8,11 0,22"
     case muted = "M10,19h6l9,-8v26l-9,-8h-6zM31,19l10,10M41,19l-10,10"
@@ -308,14 +310,16 @@ struct Unhurried {
     private var link: CADisplayLink?
     private let begun = CACurrentMediaTime()
     private let from, to: CGFloat, seconds: Double
+    private let bend: (CGFloat) -> CGFloat
     private let step: (CGFloat) -> Void
     private let done: () -> Void
 
-    /// It slows down towards its end; with no time it is there at once.
-    init(_ from: CGFloat, _ to: CGFloat, _ seconds: Double, step: @escaping (CGFloat) -> Void, done: @escaping () -> Void = {}) {
+    /// It slows down towards its end, unless told how to go; with no time it is there at once.
+    init(_ from: CGFloat, _ to: CGFloat, _ seconds: Double, bend: @escaping (CGFloat) -> CGFloat = { 1 - (1 - $0) * (1 - $0) }, step: @escaping (CGFloat) -> Void, done: @escaping () -> Void = {}) {
         self.from = from
         self.to = to
         self.seconds = seconds
+        self.bend = bend
         self.step = step
         self.done = done
         if seconds <= 0 {
@@ -328,8 +332,8 @@ struct Unhurried {
     }
 
     @objc private func tick() {
-        let t = min(1, (CACurrentMediaTime() - begun) / seconds), left = 1 - CGFloat(t)
-        step(to + (from - to) * left * left)
+        let t = min(1, (CACurrentMediaTime() - begun) / seconds)
+        step(from + (to - from) * bend(CGFloat(t)))
         guard t >= 1 else { return }
         stop()
         done()

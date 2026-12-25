@@ -313,7 +313,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "link" => if read_link(e.text) is .Some(l) { follow_link(mut a, l) } else {
             leave(mut a)
             fold(mut a)
-            if !a.iphone { a.reading = "" }
+            a.reading = ""
             a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "Nothing to open in that link." })
         }
         "at" => {
