@@ -4,7 +4,8 @@ namespace bloodpipe.core
 /// A row of a list: a video, a channel or a playlist.
 @derive(std.Json)
 pub struct Video {
-    /// Empty for a video, else `channel` or `playlist`; on the history page `watched`, and `day` for the headings.
+    /// Empty for a video, else `channel` or `playlist`; on the history page `watched`, `day` for the headings, and
+    /// `mine` for a playlist of one's own.
     pub kind: str = ""
     pub id: str = ""
     pub title: str = ""
@@ -14,6 +15,10 @@ pub struct Video {
     pub image: str = ""
     /// How much of it was watched, in percent; 0 for none.
     pub seen: u64 = 0
+    /// Tinted: it is held, or it is the queue's current one.
+    pub mark: bool = false
+    /// It has a handle to drag it by.
+    pub drag: bool = false
 }
 
 struct Found {

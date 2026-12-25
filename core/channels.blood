@@ -14,6 +14,8 @@ pub struct Tab {
     pub text: str = ""
     /// The open one, or a group the channel is in.
     pub on: bool = false
+    /// Something to do now: written firmer.
+    pub firm: bool = false
 }
 
 /// The top of a channel's page.
@@ -25,6 +27,10 @@ pub struct Head {
     pub about: str = ""
     pub followed: bool = false
     pub groups: Vec<Tab> = []
+    /// Of a playlist: whose it is, what can be done with it, and for one of YouTube's whether it is kept.
+    pub channel: str = ""
+    pub words: Vec<Tab> = []
+    pub keep: Option<bool> = .None
 }
 
 /// A tab the channel has, and what YouTube is asked for it.
@@ -37,14 +43,17 @@ struct Section {
 struct Page {
     /// Another for every page and tab, see `Frame.page`.
     key: u64 = 0
-    /// `feed`, `history`, `channel` or `playlist`; of the last two, the id.
+    /// `feed`, `history`, `playlists`, `channel`, `playlist` (YouTube's) or `mine`; of the last three, the id.
     kind: str = ""
     /// What the history page is filtered by.
     find: str = ""
     id: str = ""
     name: str = ""
     image: str = ""
+    /// Of a YouTube playlist, how many videos it has.
     subscribers: str = ""
+    /// A YouTube playlist's.
+    channel: str = ""
     tabs: Vec<Section> = []
     /// The open tab; empty on a channel with none of ours.
     tab: str = ""
@@ -101,8 +110,12 @@ fn tapped(mut a: App, move v: Video) {
         "watched" => play(mut a, Video { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone() }, 0)
         "playlist" => {
             let key = new_key(mut a)
-            a.pages.push(Page { key, kind: "playlist", id: v.id.clone(), name: v.title.clone() })
+            a.pages.push(Page { key, kind: "playlist", id: v.id.clone(), name: v.title.clone(), image: v.image.clone(), channel: v.channel.clone() })
             load(mut a, a.pages.len() - 1)
+        }
+        "mine" => {
+            let key = new_key(mut a)
+            a.pages.push(Page { key, kind: "mine", id: v.id.clone() })
         }
         _ => {
             let n = a.pages.len()
@@ -124,6 +137,7 @@ fn still_words(a: App) -> Vec<Tab> {
     if !a.query.is_empty() { return out }
     if !a.saved.followed.is_empty() { out.push(Tab { text: "subscriptions" }) }
     if !a.history.all.is_empty() { out.push(Tab { text: "history" }) }
+    if !a.shelf.own.is_empty() || !a.shelf.kept.is_empty() { out.push(Tab { text: "playlists" }) }
     out
 }
 
@@ -132,7 +146,9 @@ fn choose(mut a: App, i: u64) {
     let n = a.pages.len()
     if n == 0 {
         let words = still_words(a)
-        if i < words.len() { if words[i].text == "history" { open_history(mut a) } else { open_feed(mut a) } }
+        if i < words.len() {
+            match words[i].text { "history" => open_history(mut a), "playlists" => open_playlists(mut a), _ => open_feed(mut a) }
+        }
         return
     }
     if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }
@@ -193,6 +209,7 @@ fn fill(mut a: App, i: u64, root: std.json.Value) {
                 }
             }
         }
+        else if a.pages[i].kind == "playlist" { list_heading(mut a, i, root) }
         if open_tab(root) is .Some(t) { collect(t, mut found) }
     }
     for v in found.videos {
@@ -306,6 +323,11 @@ fn lockup(v: std.json.Value) -> Option<Video> {
     if v.get_view("contentImage") is .Some(c) { badges(c, mut marks) }
     if list {
         out.kind = "playlist"
+        // "Blender · Playlist"; a channel's own tab names nobody.
+        if dig(v, "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) {
+            let first = line(rows, 0)
+            if first.len() > 1 { out.channel = first[0].clone() }
+        }
         out.image = url_at(v, "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources", false)
         if !marks.is_empty() { out.about = marks[0].clone() }
         return .Some(move out)

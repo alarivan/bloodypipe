@@ -1,0 +1,576 @@
+namespace bloodpipe.core
+
+/// A row of search results.
+fn hit(id: str, length: str) -> str {
+    """
+    {"videoRenderer":{"videoId":"$id","title":{"simpleText":"Title $id"},"shortBylineText":{"simpleText":"By $id"},"lengthText":{"simpleText":"$length"},
+    "shortViewCountText":{"simpleText":"2K views"},"thumbnail":{"thumbnails":[{"url":"https://i/$id.jpg"}]}}}
+    """
+}
+
+/// A channel, a playlist, a mix and the videos `a` to `e`, `a` 1:00 long, `b` 2:00 and so on.
+fn five() -> str {
+    """
+    {"contents":[{"channelRenderer":{"channelId":"UCx","title":{"simpleText":"X"}}},
+    {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"PLx","metadata":{"lockupMetadataViewModel":{"title":{"content":"Listed"},
+    "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Maker"}},{"text":{"content":"Playlist"}}]}]}}}}}},
+    {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"RDmix"}},
+    ${hit("a", "1:00")},${hit("b", "2:00")},${hit("c", "3:00")},${hit("d", "4:00")},${hit("e", "1:05:00")}]}
+    """
+}
+
+const OK_PLAYER: str = "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{\"lengthSeconds\":\"95\",\"title\":\"Said\",\"author\":\"Who\"},\"streamingData\":{\"hlsManifestUrl\":\"https://p\"}}"
+const REFUSED: str = "{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\",\"reason\":\"Not here\"}}"
+
+fn send(mut a: App, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone() }, "") }
+
+fn found_five() -> App {
+    let a = App {}
+    send(mut a, "search", "x")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.id, ok: true }, five())
+    a
+}
+
+/// Answers what was asked last; an empty body is a failure.
+fn reply(mut a: App, body: str) {
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.id, ok: !body.is_empty() }, body)
+}
+
+/// Answers the request for the player of the video just opened, a visitor's id first when there is none.
+fn player(mut a: App, body: str) {
+    if a.visitor.is_empty() { reply(mut a, "{\"responseContext\":{\"visitorData\":\"ME\"}}") }
+    let id = a.opening
+    let _ = a.frame()
+    a.event(Event { t: "answer", id, ok: !body.is_empty() }, body)
+}
+
+fn opening_id(a: App) -> u64 { if a.playing is .Some(p) { p.id } else { 0 } }
+
+fn end(mut a: App) { a.event(Event { t: "ended", id: opening_id(a) }, "") }
+
+/// "video small|large state", or "none".
+fn now_playing(mut a: App) -> str {
+    let .Some(p) = a.frame().playing else { return "none" }
+    "${p.video.id} ${if p.small { "small" } else { "large" }} ${p.state}"
+}
+
+/// The queue's videos, the current one starred.
+fn queued(a: App) -> str {
+    let out = ""
+    for i in 0..a.queue.clips.len() { out.push(if i == a.queue.at { "*${a.queue.clips[i].id} " } else { "${a.queue.clips[i].id} " }) }
+    out
+}
+
+fn texts(tabs: Vec<Tab>) -> str {
+    let out = ""
+    for t in tabs { out.push(if t.on { "*${t.text}, " } else { "${t.text}, " }) }
+    out
+}
+
+/// The ids of rows, the marked ones starred.
+fn marked(rows: Vec<Video>) -> str {
+    let out = ""
+    for v in rows { out.push(if v.mark { "*${v.id} " } else { "${v.id} " }) }
+    out
+}
+
+fn saved_as(f: Frame, name: str) -> str {
+    for k in f.save { if k.name == name { return k.text.clone() } }
+    ""
+}
+
+/// Holds a row and taps the word `word` of those offered.
+fn held_do(mut a: App, id: str, word: str) {
+    send(mut a, "hold", id)
+    let words = acts(a)
+    for i in 0..words.len() { if words[i] == word { send(mut a, if page_shown(a) { "read" } else { "tab" }, "$i") } }
+}
+
+/// Plays `a` large, with `b` and `c` queued behind it and the page's queue open.
+fn queue_of_three() -> App {
+    let a = found_five()
+    send(mut a, "play", "a")
+    player(mut a, OK_PLAYER)
+    send(mut a, "small", "")
+    held_do(mut a, "b", "add to queue")
+    held_do(mut a, "c", "add to queue")
+    send(mut a, "large", "")
+    send(mut a, "read", "0")
+    a
+}
+
+test "holding marks the row and offers what can be done; anything else lets go" {
+    let a = found_five()
+    send(mut a, "hold", "b")
+    let f = a.frame()
+    assert f.held && texts(f.tabs) == "play next, add to queue, playlist, " && marked(f.videos) == "UCx PLx a *b c d e "
+    // A tap on another row only lets go.
+    send(mut a, "play", "c")
+    let f = a.frame()
+    assert !f.held && f.playing.is_none() && texts(f.tabs) == "" && marked(f.videos) == "UCx PLx a b c d e "
+    for way in ["back", "let_go", "scrolled"] {
+        send(mut a, "hold", "b")
+        send(mut a, way, "")
+        let f = a.frame()
+        assert !f.held && f.query == "x" && f.videos.len() == 7
+    }
+    // What comes by itself leaves it.
+    send(mut a, "hold", "b")
+    send(mut a, "shown", "")
+    assert a.frame().held
+}
+
+test "channels, playlists and headings cannot be held" {
+    let a = found_five()
+    for id in ["UCx", "PLx", "nothing"] {
+        send(mut a, "hold", id)
+        assert !a.frame().held
+    }
+}
+
+test "search lists playlists where they are, with whose they are, and no mixes" {
+    let a = found_five()
+    let f = a.frame()
+    assert marked(f.videos) == "UCx PLx a b c d e "
+    assert f.videos[1].kind == "playlist" && f.videos[1].channel == "Maker"
+}
+
+test "a video from the history is held as any other, and keeps its length" {
+    let a = App {}
+    send(mut a, "history", std.json.encode(Map.new<str, Watched>()))
+    a.history.all.insert("h", Watched { id: "h", title: "Seen", channel: "C", length: 200, at: 100 })
+    send(mut a, "tab", "0")
+    send(mut a, "hold", "h")
+    assert texts(a.frame().tabs) == "play next, add to queue, playlist, "
+    send(mut a, "tab", "1")
+    let f = a.frame()
+    assert queued(a) == "*h " && a.queue.clips[0].length == 200 && f.note == "added to queue"
+    assert a.frame().note == ""
+}
+
+test "with nothing playing, the first one queued starts, small" {
+    let a = found_five()
+    held_do(mut a, "b", "play next")
+    assert now_playing(mut a) == "b small loading" && queued(a) == "*b "
+    held_do(mut a, "c", "add to queue")
+    held_do(mut a, "d", "play next")
+    assert queued(a) == "*b d c " && now_playing(mut a) == "b small loading"
+    // One queued again moves, never twice.
+    held_do(mut a, "c", "play next")
+    assert queued(a) == "*b c d "
+    held_do(mut a, "b", "add to queue")
+    assert queued(a) == "*b c d "
+}
+
+test "with a video open and no queue, it is the queue's first" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    send(mut a, "small", "")
+    held_do(mut a, "c", "add to queue")
+    assert queued(a) == "*a c " && now_playing(mut a) == "a small loading"
+}
+
+test "a video opened by hand comes after the current one and plays; no queue, no change" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    send(mut a, "small", "")
+    send(mut a, "play", "b")
+    assert queued(a) == ""
+    send(mut a, "small", "")
+    held_do(mut a, "c", "add to queue")
+    held_do(mut a, "d", "add to queue")
+    send(mut a, "play", "d")
+    assert queued(a) == "b *d c " && now_playing(mut a) == "d large loading"
+    send(mut a, "small", "")
+    send(mut a, "play", "e")
+    assert queued(a) == "b d *e c "
+}
+
+test "each ending goes to the next, small staying small, and stops at the last" {
+    let a = queue_of_three()
+    send(mut a, "small", "")
+    let first = opening_id(a)
+    end(mut a)
+    assert queued(a) == "a *b c " && now_playing(mut a) == "b small loading"
+    // Told twice, or late: once.
+    a.event(Event { t: "ended", id: first }, "")
+    assert queued(a) == "a *b c "
+    send(mut a, "large", "")
+    end(mut a)
+    assert now_playing(mut a) == "c large loading"
+    end(mut a)
+    assert queued(a) == "a b *c " && now_playing(mut a) == "c large loading"
+}
+
+test "repeat goes round all, then one, then off" {
+    let a = queue_of_three()
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.queue is .Some(q) && texts(q.words) == "shuffle, repeat, " && !q.previous && q.next && q.place == "1 of 3"
+    send(mut a, "order", "1")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.queue is .Some(q) && texts(q.words) == "shuffle, *repeat, " && q.previous && !q.looping
+    send(mut a, "next", "")
+    send(mut a, "next", "")
+    end(mut a)
+    assert queued(a) == "*a b c "
+    send(mut a, "order", "1")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.queue is .Some(q) && texts(q.words) == "shuffle, *repeat one, " && q.looping
+    end(mut a)
+    assert queued(a) == "*a b c "
+    send(mut a, "order", "1")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.queue is .Some(q) && texts(q.words) == "shuffle, repeat, " && !q.looping
+}
+
+test "previous goes to the start past five seconds, else to the one before" {
+    let a = queue_of_three()
+    send(mut a, "next", "")
+    send(mut a, "previous", "6")
+    assert queued(a) == "a *b c " && (if a.playing is .Some(p) { p.rewound } else { 0 }) == 1
+    send(mut a, "previous", "5")
+    assert queued(a) == "*a b c "
+    // None before: back to its start.
+    send(mut a, "previous", "2")
+    assert queued(a) == "*a b c " && (if a.playing is .Some(p) { p.rewound } else { 0 }) == 1
+}
+
+test "shuffle mixes what is to come, keeping every video and the current one" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    send(mut a, "small", "")
+    for id in ["b", "c", "d", "e"] { held_do(mut a, id, "add to queue") }
+    send(mut a, "large", "")
+    end(mut a)
+    let mixed = false
+    for _ in 0..6 {
+        send(mut a, "order", "0")
+        assert a.queue.clips[0].id == "a" && a.queue.clips[1].id == "b" && a.queue.at == 1
+        assert ["c", "d", "e"].all({ id => index_of(a.queue.clips, id).is_some() }) && a.queue.clips.len() == 5
+        if queued(a) != "a *b c d e " { mixed = true }
+    }
+    assert mixed
+}
+
+test "rows dragged move in the queue, and the current one goes on" {
+    let a = queue_of_three()
+    send(mut a, "next", "")
+    send(mut a, "move", "c a")
+    assert queued(a) == "c a *b "
+    send(mut a, "move", "b c")
+    assert queued(a) == "*b c a "
+    let f = a.frame()
+    assert f.playing is .Some(p) && marked(p.rows) == "*b c a " && p.rows[0].drag && p.rows[0].about == "2:00"
+}
+
+test "removing from the queue: the current one gives way to the next" {
+    let a = queue_of_three()
+    send(mut a, "hold", "b")
+    let f = a.frame()
+    assert f.playing is .Some(p) && texts(p.tabs) == "play next, playlist, remove, " && marked(p.rows) == "*a *b c " && p.word == "queue"
+    send(mut a, "let_go", "")
+    send(mut a, "next", "")
+    // An earlier one.
+    held_do(mut a, "a", "remove")
+    assert queued(a) == "*b c " && now_playing(mut a) == "b large loading" && a.frame().note == ""
+    // The current one.
+    held_do(mut a, "b", "remove")
+    assert queued(a) == "*c " && now_playing(mut a) == "c large loading"
+    // The last one out leaves the video playing, and no queue.
+    held_do(mut a, "c", "remove")
+    assert queued(a) == "" && now_playing(mut a) == "c large loading"
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.queue.is_none() && texts(p.tabs) == "*about, "
+}
+
+test "removing a later one, and the current one at the end" {
+    let a = queue_of_three()
+    held_do(mut a, "c", "remove")
+    assert queued(a) == "*a b "
+    send(mut a, "next", "")
+    held_do(mut a, "b", "remove")
+    assert queued(a) == "*a " && now_playing(mut a) == "a large loading"
+}
+
+test "a tap on a queued row plays it; the rows go where the page is not" {
+    let a = queue_of_three()
+    send(mut a, "take", "c")
+    assert queued(a) == "a b *c " && now_playing(mut a) == "c large loading" && a.reading == "queue"
+    send(mut a, "small", "")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.rows.is_empty()
+}
+
+test "a refused video the queue came to by itself is passed over" {
+    let a = queue_of_three()
+    end(mut a)
+    player(mut a, REFUSED)
+    assert queued(a) == "a b *c " && now_playing(mut a) == "c large loading"
+    player(mut a, REFUSED)
+    assert now_playing(mut a) == "c large failed"
+}
+
+test "one chosen by hand stays when refused, and so does one YouTube could not be reached for" {
+    let a = queue_of_three()
+    send(mut a, "next", "")
+    player(mut a, REFUSED)
+    assert now_playing(mut a) == "b large failed" && queued(a) == "a *b c "
+    send(mut a, "previous", "0")
+    player(mut a, OK_PLAYER)
+    end(mut a)
+    player(mut a, "")
+    assert now_playing(mut a) == "b large failed" && queued(a) == "a *b c "
+    // Back keeps it, so it can be tried again; x ends the queue.
+    send(mut a, "small", "")
+    assert now_playing(mut a) == "b small failed"
+    send(mut a, "close", "")
+    assert now_playing(mut a) == "none" && queued(a) == "" && a.frame().playing.is_none()
+}
+
+test "with everything refused and all repeating, it gives up after once round" {
+    let a = queue_of_three()
+    send(mut a, "order", "1")
+    end(mut a)
+    for _ in 0..3 { player(mut a, REFUSED) }
+    assert a.frame().asks.is_empty() && now_playing(mut a).ends_with(" large failed")
+}
+
+test "a playlist is made with a held video, joined, left, and saved" {
+    let a = found_five()
+    held_do(mut a, "b", "playlist")
+    let f = a.frame()
+    assert f.lines is .Some(l) && l.is_empty() && f.add && f.naming.is_none()
+    send(mut a, "new_playlist", "")
+    assert a.frame().naming is .Some(n) && n == ""
+    send(mut a, "named", " Later ")
+    let f = a.frame()
+    assert f.lines is .Some(l) && l.len() == 1 && l[0].name == "Later" && l[0].on && f.naming.is_none()
+    let file = saved_as(f, "playlists.json")
+    // Blank is no name, a taken one leaves the field open.
+    send(mut a, "new_playlist", "")
+    send(mut a, "named", "  ")
+    assert a.frame().naming.is_none() && a.shelf.own.len() == 1
+    send(mut a, "new_playlist", "")
+    send(mut a, "named", "LATER")
+    assert a.frame().naming is .Some(_) && a.shelf.own.len() == 1
+    send(mut a, "named", "Evening")
+    // The latest used stands last, nearest the thumb.
+    let f = a.frame()
+    assert f.lines is .Some(l) && l[0].name == "Later" && l[1].name == "Evening" && l[1].on
+    send(mut a, "choose", "1")
+    let f = a.frame()
+    assert f.lines is .Some(l) && l[1].name == "Later" && !l[1].on && a.shelf.own[0].clips.is_empty()
+    send(mut a, "choices_back", "")
+    let f = a.frame()
+    assert f.lines.is_none() && !f.add && f.query == "x"
+
+    let b = App {}
+    send(mut b, "playlists", file)
+    assert b.shelf.own.len() == 1 && b.shelf.own[0].name == "Later" && b.shelf.own[0].clips[0].id == "b" && b.shelf.own[0].clips[0].length == 120
+    assert b.shelf.own[0].clips[0].channel == "By b" && b.shelf.own[0].clips[0].image == "https://i/b.jpg"
+}
+
+test "a missing or broken file is no playlists" {
+    for text in ["", "{", "[1]"] {
+        let a = App {}
+        send(mut a, "playlists", text)
+        let f = a.frame()
+        assert f.tabs.is_empty() && f.save.is_empty()
+    }
+}
+
+/// An app with the playlists "One" (`a`, `e`) and then "Two" (empty), and a kept one, on the still page.
+fn shelved() -> App {
+    let one = Playlist {
+        id: 1, name: "One", changed: 1, used: 1
+        clips: [Clip { id: "a", title: "A", channel: "C", image: "https://i/a", length: 60 }, Clip { id: "e", title: "E", length: 7500 }]
+    }
+    let shelf = Shelf {
+        own: [move one, Playlist { id: 2, name: "Two", changed: 2, used: 2 }]
+        kept: [Album { id: "PLk", title: "Kept one", channel: "Blender", count: "43 videos", image: "https://i/k" }]
+    }
+    let a = App {}
+    send(mut a, "playlists", std.json.encode(shelf))
+    a
+}
+
+fn to_playlists(mut a: App) {
+    let words = a.frame().tabs.clone()
+    for i in 0..words.len() { if words[i].text == "playlists" { send(mut a, "tab", "$i") } }
+}
+
+fn rows_text(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push("${v.title}(${v.about}) ") }
+    out
+}
+
+test "playlists stands third on the still page once there is one, and opens them, the latest changed first" {
+    let a = shelved()
+    a.history.all.insert("h", Watched { id: "h" })
+    a.saved.followed.push(Followed { id: "UC" })
+    assert texts(a.frame().tabs) == "subscriptions, history, playlists, "
+    to_playlists(mut a)
+    let f = a.frame()
+    assert f.over && f.add && f.head.is_none()
+    assert rows_text(f) == "Yours() Two(0 videos) One(2 videos) From YouTube() Kept one(Blender · 43 videos) "
+    assert f.videos[2].image == "https://i/a" && f.videos[2].kind == "mine"
+    send(mut a, "back", "")
+    assert !a.frame().over
+}
+
+test "one's own playlist opens with its length, reorders, loses rows, is renamed and deleted" {
+    let a = shelved()
+    to_playlists(mut a)
+    send(mut a, "play", "1")
+    let f = a.frame()
+    assert f.head is .Some(h) && h.name == "One" && h.about == "2 videos · 2 h 6 min" && texts(h.words) == "play all, shuffle, rename, delete, "
+    assert marked(f.videos) == "a e " && f.videos[0].drag && f.videos[0].about == "1:00" && texts(f.tabs) == "*One, "
+    send(mut a, "move", "e a")
+    let f = a.frame()
+    assert marked(f.videos) == "e a " && !saved_as(f, "playlists.json").is_empty()
+    send(mut a, "hold", "e")
+    assert texts(a.frame().tabs) == "play next, add to queue, playlist, remove, "
+    send(mut a, "tab", "3")
+    let f = a.frame()
+    assert marked(f.videos) == "a " && f.note == "removed" && texts(f.tabs) == "*One, "
+    send(mut a, "does", "2")
+    assert a.frame().naming is .Some(n) && n == "One"
+    send(mut a, "named", "two")
+    assert a.frame().naming is .Some(_) && a.shelf.own[0].name == "One"
+    // Its own name in other letters is no other's.
+    send(mut a, "named", "ONE")
+    let f = a.frame()
+    assert f.naming.is_none() && f.head is .Some(h) && h.name == "ONE"
+    // Asked once, and anything else takes the question back.
+    send(mut a, "does", "3")
+    assert a.frame().head is .Some(h) && texts(h.words) == "play all, shuffle, rename, delete?, "
+    send(mut a, "scrolled", "")
+    send(mut a, "does", "3")
+    assert a.shelf.own.len() == 2
+    send(mut a, "does", "3")
+    let f = a.frame()
+    assert rows_text(f) == "Yours() Two(0 videos) From YouTube() Kept one(Blender · 43 videos) " && !saved_as(f, "playlists.json").contains("ONE")
+}
+
+test "back closes a name's field before it leaves the page" {
+    let a = shelved()
+    to_playlists(mut a)
+    send(mut a, "new_playlist", "")
+    send(mut a, "back", "")
+    let f = a.frame()
+    assert f.over && f.naming.is_none()
+    send(mut a, "new_playlist", "")
+    send(mut a, "unname", "")
+    assert a.frame().naming.is_none()
+}
+
+test "the playing video is put into a playlist from its page, with the player's length" {
+    let a = shelved()
+    send(mut a, "link", "https://youtu.be/dQw4w9WgXcQ")
+    player(mut a, OK_PLAYER)
+    send(mut a, "add", "")
+    assert a.frame().lines is .Some(l) && l.len() == 2
+    send(mut a, "choose", "2")
+    assert a.shelf.own[1].clips[0].id == "dQw4w9WgXcQ" && a.shelf.own[1].clips[0].length == 95 && a.shelf.own[1].clips[0].title == "Said"
+    send(mut a, "small", "")
+    assert a.frame().lines.is_none() && now_playing(mut a) == "dQw4w9WgXcQ large ready"
+}
+
+/// A YouTube playlist's page: its head, the videos `ids` and, when `next` is not empty, the way to more.
+fn list_page(ids: Vec<str>, next: str) -> str {
+    let items = ""
+    for id in ids { items.push("${hit(id, "1:00")},") }
+    if !next.is_empty() { items.push("{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"$next\"}}}},") }
+    """
+    {"header":{"pageHeaderRenderer":{"pageTitle":"Fundamentals","content":{"pageHeaderViewModel":{"metadata":{"contentMetadataViewModel":{"metadataRows":[
+    {"metadataParts":[{"avatarStack":{"avatarStackViewModel":{"text":{"content":"by Blender"}}}}]},
+    {"metadataParts":[{"text":{"content":"Playlist"}},{"text":{"content":"43 videos"}},{"text":{"content":"17M views"}}]}]}}}}}},
+    "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"items":[$items{}]}}}]}}}
+    """
+}
+
+fn more_page(id: str, next: str) -> str {
+    let token = if next.is_empty() { "" } else { ",{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"$next\"}}}}" }
+    "{\"onResponseReceivedActions\":[{\"appendContinuationItemsAction\":{\"continuationItems\":[${hit(id, "1:00")}$token]}}]}"
+}
+
+/// On the page of the playlist in the results, its answer come.
+fn on_list(move ids: Vec<str>, next: str) -> App {
+    let a = found_five()
+    send(mut a, "play", "PLx")
+    reply(mut a, list_page(ids, next))
+    a
+}
+
+test "a YouTube playlist has its head and can be kept" {
+    let a = on_list(["a", "b"], "")
+    let f = a.frame()
+    assert f.head is .Some(h) && h.name == "Fundamentals" && h.channel == "Blender" && h.about == "43 videos" && texts(h.words) == "play all, shuffle, "
+    assert f.head is .Some(h) && h.keep is .Some(kept) && !kept
+    send(mut a, "keep", "")
+    let f = a.frame()
+    assert f.head is .Some(h) && h.keep is .Some(kept) && kept
+    let b = App {}
+    send(mut b, "playlists", saved_as(f, "playlists.json"))
+    assert b.shelf.kept.len() == 1 && b.shelf.kept[0].id == "PLx" && b.shelf.kept[0].title == "Fundamentals"
+    assert b.shelf.kept[0].channel == "Blender" && b.shelf.kept[0].count == "43 videos" && texts(b.frame().tabs) == "playlists, "
+    send(mut a, "keep", "")
+    assert a.shelf.kept.is_empty()
+}
+
+test "play all queues what is listed and fetches the rest into the queue" {
+    let a = on_list(["a", "b"], "P2")
+    send(mut a, "does", "0")
+    let f = a.frame()
+    assert queued(a) == "*a b " && now_playing(mut a) == "a large loading"
+    assert f.asks.any({ q => q.body.contains("\"continuation\":\"P2\"") })
+    let rest = a.queue.asked
+    a.event(Event { t: "answer", id: rest, ok: true }, more_page("c", "P3"))
+    assert a.frame().asks.any({ q => q.body.contains("\"continuation\":\"P3\"") })
+    a.event(Event { t: "answer", id: a.queue.asked, ok: true }, more_page("d", ""))
+    assert queued(a) == "*a b c d " && a.frame().asks.is_empty()
+}
+
+test "shuffled, the rest is mixed in behind the one playing, which closing ends" {
+    let a = on_list(["a", "b", "c"], "P2")
+    send(mut a, "does", "1")
+    let first = a.queue.clips[0].id.clone()
+    a.event(Event { t: "answer", id: a.queue.asked, ok: true }, more_page("d", "P3"))
+    assert a.queue.clips.len() == 4 && a.queue.clips[0].id == first && a.queue.at == 0
+    let late = a.queue.asked
+    send(mut a, "close", "")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: late, ok: true }, more_page("e", "P4"))
+    assert queued(a) == "" && a.frame().asks.is_empty()
+}
+
+test "play all on one's own playlist plays its first, shuffle all of them" {
+    let a = shelved()
+    to_playlists(mut a)
+    send(mut a, "play", "1")
+    send(mut a, "does", "0")
+    assert queued(a) == "*a e " && now_playing(mut a) == "a large loading"
+    send(mut a, "small", "")
+    send(mut a, "does", "1")
+    assert a.queue.clips.len() == 2 && index_of(a.queue.clips, "a").is_some() && index_of(a.queue.clips, "e").is_some()
+    // An empty one starts nothing.
+    send(mut a, "close", "")
+    send(mut a, "back", "")
+    send(mut a, "play", "2")
+    send(mut a, "does", "0")
+    assert now_playing(mut a) == "none"
+}
+
+test "a video on a channel's page is queued with the channel's name" {
+    let a = found_five()
+    send(mut a, "play", "UCx")
+    reply(mut a, """
+    {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"title":"Videos","content":{"items":[${hit("z", "5:00")}]}}}]}},
+    "metadata":{"channelMetadataRenderer":{"title":"The X"}}}
+    """)
+    held_do(mut a, "z", "add to queue")
+    assert queued(a) == "*z " && a.queue.clips[0].channel == "The X"
+}

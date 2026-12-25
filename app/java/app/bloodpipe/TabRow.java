@@ -41,6 +41,7 @@ public final class TabRow extends LinearLayout {
             int at = i;
             word.setText(text);
             word.setSelected(open);
+            word.setActivated(tab.optBoolean("firm"));
             word.setOnClickListener(v -> click.on(at, text, open));
         }
     }

@@ -1,0 +1,246 @@
+/// One's own playlists and the YouTube ones kept: their file, their pages, and the lines to put a video in them.
+namespace bloodpipe.core
+
+@derive(std.Json)
+pub struct Playlist {
+    pub id: u64 = 0
+    pub name: str = ""
+    pub clips: Vec<Clip> = []
+    /// Counted over all of them: the latest changed is listed first, the latest used stands nearest the thumb.
+    pub changed: u64 = 0
+    pub used: u64 = 0
+}
+
+/// A playlist or album of YouTube's, kept.
+@derive(std.Json)
+pub struct Album {
+    pub id: str = ""
+    pub title: str = ""
+    pub channel: str = ""
+    pub image: str = ""
+    /// "43 videos"
+    pub count: str = ""
+}
+
+/// What playlists.json holds.
+@derive(std.Json)
+pub struct Shelf {
+    pub own: Vec<Playlist> = []
+    /// The latest kept last.
+    pub kept: Vec<Album> = []
+}
+
+fn stamp(a: App) -> u64 {
+    let out: u64 = 0
+    for p in a.shelf.own { out = std.num.max(out, std.num.max(p.changed, p.used)) }
+    out + 1
+}
+
+fn own_at(a: App, id: str) -> Option<u64> {
+    for i in 0..a.shelf.own.len() { if "${a.shelf.own[i].id}" == id { return .Some(i) } }
+    .None
+}
+
+/// The playlist of one's own whose page is on top.
+fn top_mine(a: App) -> Option<u64> {
+    let n = a.pages.len()
+    if n > 0 && a.pages[n - 1].kind == "mine" { own_at(a, a.pages[n - 1].id) } else { .None }
+}
+
+fn kept_at(a: App, id: str) -> Option<u64> {
+    for i in 0..a.shelf.kept.len() { if a.shelf.kept[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn open_playlists(mut a: App) {
+    let key = new_key(mut a)
+    a.pages.push(Page { key, kind: "playlists" })
+}
+
+fn count_of(n: u64) -> str { if n == 1 { "1 video" } else { "$n videos" } }
+
+/// "2 h 6 min"
+fn duration(s: u64) -> str {
+    let m = std.num.max(s / 60, 1)
+    if m < 60 { "$m min" } else { "${m / 60} h ${m % 60} min" }
+}
+
+/// Where each of one's own stands, ordered by `rank`, the least first.
+fn ranked(a: App, by_use: bool) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.shelf.own.len() { out.push(i) }
+    out.sort_by_key({ i => if by_use { a.shelf.own[i].used } else { std.u64.MAX - a.shelf.own[i].changed } })
+    out
+}
+
+fn playlists_rows(a: App) -> Vec<Video> {
+    let out: Vec<Video> = []
+    if !a.shelf.own.is_empty() { out.push(Video { kind: "day", id: "yours", title: "Yours" }) }
+    for i in ranked(a, false) {
+        let p: view Playlist = a.shelf.own[i]
+        let image = if p.clips.is_empty() { "" } else { p.clips[0].image.clone() }
+        out.push(Video { kind: "mine", id: "${p.id}", title: p.name.clone(), about: count_of(p.clips.len()), image })
+    }
+    let n = a.shelf.kept.len()
+    if n > 0 { out.push(Video { kind: "day", id: "youtube", title: "From YouTube" }) }
+    for i in 0..n {
+        let k: view Album = a.shelf.kept[n - 1 - i]
+        let about = if k.channel.is_empty() { k.count.clone() } else if k.count.is_empty() { k.channel.clone() } else { "${k.channel} · ${k.count}" }
+        out.push(Video { kind: "playlist", id: k.id.clone(), title: k.title.clone(), about, image: k.image.clone() })
+    }
+    out
+}
+
+/// The rows of one's own playlist `id`.
+fn mine_rows(a: App, id: str) -> Vec<Video> {
+    let out: Vec<Video> = []
+    let .Some(i) = own_at(a, id) else { return out }
+    for c in a.shelf.own[i].clips {
+        let v = row_of(c)
+        v.drag = true
+        out.push(move v)
+    }
+    out
+}
+
+/// The top of the page of one's own playlist, or of YouTube's.
+fn list_head(a: App) -> Option<Head> {
+    let n = a.pages.len()
+    let words: Vec<str> = ["play all", "shuffle"]
+    if top_mine(a) is .Some(i) {
+        let total: u64 = 0
+        for c in a.shelf.own[i].clips { total += c.length }
+        let about = count_of(a.shelf.own[i].clips.len())
+        if total > 0 { about.push(" · ${duration(total)}") }
+        words.push("rename")
+        words.push(if a.deleting { "delete?" } else { "delete" })
+        return .Some(Head { name: a.shelf.own[i].name.clone(), about, words: as_tabs(words, 2) })
+    }
+    if n == 0 || a.pages[n - 1].kind != "playlist" { return .None }
+    let kept = kept_at(a, a.pages[n - 1].id).is_some()
+    // Nothing to keep before YouTube said what it is.
+    let keep: Option<bool> = if kept || !a.pages[n - 1].subscribers.is_empty() { .Some(kept) } else { .None }
+    .Some(Head {
+        name: a.pages[n - 1].name.clone(), channel: a.pages[n - 1].channel.clone(), about: a.pages[n - 1].subscribers.clone()
+        words: as_tabs(words, 2), keep
+    })
+}
+
+/// Keeps the YouTube playlist of the top page, or no longer.
+fn keep(mut a: App) {
+    let n = a.pages.len()
+    if n == 0 || a.pages[n - 1].kind != "playlist" { return }
+    if kept_at(a, a.pages[n - 1].id) is .Some(i) { a.reshelve = a.shelf.kept.try_remove(i).is_some() }
+    else {
+        a.shelf.kept.push(Album {
+            id: a.pages[n - 1].id.clone(), title: a.pages[n - 1].name.clone(), channel: a.pages[n - 1].channel.clone()
+            image: a.pages[n - 1].image.clone(), count: a.pages[n - 1].subscribers.clone()
+        })
+        a.reshelve = true
+    }
+}
+
+/// The name, channel and count a YouTube playlist's or album's answer gives; a kept one is brought up to date.
+fn list_heading(mut a: App, i: u64, root: std.json.Value) {
+    let name = ""
+    let channel = ""
+    let count = ""
+    if dig(root, "header.playlistHeaderRenderer") is .Some(h) {
+        name = words(h, "title")
+        let by = words(h, "subtitle")
+        channel = by[0..by.find(" • ") ?? by.len()].clone()
+        count = words(h, "numVideosText")
+    } else if dig(root, "header.pageHeaderRenderer") is .Some(h) {
+        name = words(h, "pageTitle")
+        if dig(h, "content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) {
+            for r in 0..rows.len() {
+                for text in line(rows, r) { if text.ends_with("videos") || text.ends_with("video") || text.ends_with("lessons") || text.ends_with("episodes") { count = text.clone() } }
+                if child(rows, r) is .Some(row) && row.get_view("metadataParts") is .Some(parts) && child(parts, 0) is .Some(part) {
+                    let by = words(part, "avatarStack.avatarStackViewModel.text.content")
+                    if !by.is_empty() { channel = by.replace("by ", "") }
+                }
+            }
+        }
+    }
+    if !name.is_empty() { a.pages[i].name = name }
+    if !channel.is_empty() { a.pages[i].channel = channel }
+    if !count.is_empty() { a.pages[i].subscribers = count }
+    let .Some(k) = kept_at(a, a.pages[i].id) else { return }
+    let title = a.pages[i].name.clone()
+    let by = a.pages[i].channel.clone()
+    let videos = a.pages[i].subscribers.clone()
+    if a.shelf.kept[k].title == title && a.shelf.kept[k].channel == by && a.shelf.kept[k].count == videos { return }
+    a.shelf.kept[k].title = move title
+    a.shelf.kept[k].channel = move by
+    a.shelf.kept[k].count = move videos
+    a.reshelve = true
+}
+
+/// Asks which playlists the video is to be in.
+fn choose_lines(mut a: App, move c: Clip) {
+    a.pick = .Some(move c)
+    a.choosing.level = ""
+}
+
+/// The lines of that choice; none while it is not open.
+fn picker_lines(a: App) -> Option<Vec<Choice>> {
+    let .Some(c) = a.pick else { return .None }
+    let out: Vec<Choice> = []
+    for i in ranked(a, true) {
+        let p: view Playlist = a.shelf.own[i]
+        out.push(Choice { key: "${p.id}", name: p.name.clone(), on: index_of(p.clips, c.id).is_some() })
+    }
+    .Some(move out)
+}
+
+/// A tap on a line: the video goes in, or out again.
+fn put_in(mut a: App, key: str) {
+    let .Some(i) = own_at(a, key) else { return }
+    let .Some(c) = a.pick.clone() else { return }
+    if drop_clip(mut a.shelf.own[i].clips, c.id).is_none() { a.shelf.own[i].clips.push(move c) }
+    let now = stamp(a)
+    a.shelf.own[i].changed = now
+    a.shelf.own[i].used = now
+    a.reshelve = true
+}
+
+/// The name typed for a new playlist, or the top page's new one. A name taken leaves the field open.
+fn named(mut a: App, text: str) {
+    if a.naming.is_empty() { return }
+    let name = text.trim()
+    if name.is_empty() { a.naming = ""; return }
+    let renamed: Option<u64> = if a.naming == "rename" { top_mine(a) } else { .None }
+    for i in 0..a.shelf.own.len() {
+        if a.shelf.own[i].name.lower() == name.lower() && !(renamed is .Some(r) && r == i) { return }
+    }
+    let now = stamp(a)
+    if renamed is .Some(i) {
+        a.shelf.own[i].name = name.clone()
+        a.shelf.own[i].changed = now
+    } else if a.naming == "new" {
+        let id: u64 = 1
+        for p in a.shelf.own { id = std.num.max(id, p.id + 1) }
+        let clips: Vec<Clip> = []
+        if a.pick is .Some(c) { clips.push(c.clone()) }
+        a.shelf.own.push(Playlist { id, name: name.clone(), clips: move clips, changed: now, used: now })
+    }
+    a.naming = ""
+    a.reshelve = true
+}
+
+/// A tap on the `i`th word over a playlist. "delete" asks first.
+fn does(mut a: App, i: u64) {
+    let sure = std.mem.take(mut a.deleting)
+    a.naming = ""
+    match i {
+        0 => play_all(mut a, false)
+        1 => play_all(mut a, true)
+        2 => if top_mine(a).is_some() { a.naming = "rename" }
+        3 => if top_mine(a) is .Some(p) {
+            if !sure { a.deleting = true; return }
+            if a.shelf.own.try_remove(p).is_some() { a.reshelve = true }
+            a.pages.truncate(a.pages.len() - 1)
+        }
+        _ => {}
+    }
+}

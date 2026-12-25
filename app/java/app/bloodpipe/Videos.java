@@ -11,15 +11,54 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** A list of videos, channels and playlists; the history's has its days' headings between them. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** A list of videos, channels and playlists; the history's and the playlists' have headings between them. */
 final class Videos extends BaseAdapter {
     private JSONArray all = new JSONArray();
+    /** What came while a row was dragged. */
+    private JSONArray waiting;
+    private boolean frozen;
     /** When "forget all" was tapped last. */
     private long tapped;
 
     void set(JSONArray videos) {
+        if (frozen) {
+            waiting = videos;
+            return;
+        }
         all = videos;
         notifyDataSetChanged();
+    }
+
+    /** While a row is dragged, the rows stay as they are. */
+    void freeze() {
+        frozen = true;
+    }
+
+    /** The row at {@code from} was let go at {@code to}: shown so at once, and told to Blood. */
+    void drop(int from, int to) {
+        frozen = false;
+        if (from != to) {
+            Brain.it.tell("move", getItem(from).optString("id") + " " + getItem(to).optString("id"));
+            List<JSONObject> rows = new ArrayList<>();
+            for (int i = 0; i < all.length(); i++) rows.add(getItem(i));
+            rows.add(to, rows.remove(from));
+            all = new JSONArray(rows);
+        } else if (waiting != null) all = waiting;
+        waiting = null;
+        notifyDataSetChanged();
+    }
+
+    /** A row of a list was held; true when it is a video, which can be. */
+    static boolean hold(Object row) {
+        JSONObject video = (JSONObject) row;
+        if (video == null) return false;
+        String kind = video.optString("kind");
+        if (!kind.isEmpty() && !kind.equals("watched")) return false;
+        Brain.it.tell("hold", video.optString("id"));
+        return true;
     }
 
     /** Where the row with this id stands, or -1. */
@@ -79,10 +118,21 @@ final class Videos extends BaseAdapter {
         write(row.findViewById(R.id.channel), video.optString("channel"));
         write(row.findViewById(R.id.about), video.optString("about"));
         Pictures.show(row.findViewById(R.id.image), video.optString("image"));
+        row.setActivated(video.optBoolean("mark"));
+        // One that left the list while a row was dragged may still stand aside.
+        row.setTranslationY(0);
+        row.setAlpha(1);
         if (type == 0) {
+            String kind = video.optString("kind");
+            boolean drag = video.optBoolean("drag"), playlist = kind.equals("playlist") || kind.equals("mine");
+            row.findViewById(R.id.handle).setVisibility(drag ? View.VISIBLE : View.GONE);
+            ((Row) row).moves(drag && i > 0 ? () -> drop(i, i - 1) : null, drag && i < getCount() - 1 ? () -> drop(i, i + 1) : null);
+            View stack = row.findViewById(R.id.stack);
+            stack.setBackgroundResource(playlist ? R.drawable.stack : 0);
+            stack.setPadding(0, playlist ? Math.round(4 * row.getResources().getDisplayMetrics().density) : 0, 0, 0);
             ((Thumbnail) row.findViewById(R.id.image)).seen(video.optInt("seen"));
             View forget = row.findViewById(R.id.forget);
-            forget.setVisibility(video.optString("kind").equals("watched") ? View.VISIBLE : View.GONE);
+            forget.setVisibility(kind.equals("watched") ? View.VISIBLE : View.GONE);
             forget.setContentDescription(list.getContext().getString(R.string.forget, title));
             String id = video.optString("id");
             forget.setOnClickListener(v -> Brain.it.tell("unwatch", id));

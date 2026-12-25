@@ -146,13 +146,13 @@ const ARTIST: str = """
     {"text":{"content":"Taylor Swift"}},{"text":{"content":"621M views"}},{"text":{"content":"1 year ago"}}]}]}}}}}}]}}]}}]}
     """
 
-test "search shows channels and videos, no Shorts or playlists, nothing twice, and goes on" {
+test "search shows channels, playlists and videos, no Shorts, nothing twice, and goes on" {
     let a = App {}
     tell(mut a, "search", "nasa")
     assert !asked(a.frame()).contains("params")
     answered(mut a, MIXED)
     let f = a.frame()
-    assert listed(f) == "UCnasa(15.2M subscribers) one(1:00) live(Live) "
+    assert listed(f) == "UCnasa(15.2M subscribers) PLmix() one(1:00) live(Live) "
     assert f.videos[0].kind == "channel" && f.videos[0].title == "NASA" && f.videos[0].image == "https://yt3/n=s176"
     tell(mut a, "more", "")
     assert asked(a.frame()).contains("\"continuation\":\"MORE\"")
@@ -288,7 +288,8 @@ test "a playlist opens as a list, and back returns to its tab as it was" {
     assert listed(tab) == "PLa(13 videos) PLb(13 videos) " && tab.videos[0].title == "List PLa" && tab.videos[0].image == "https://i.ytimg.com/PLa.jpg"
     tell(mut a, "play", "PLb")
     let f = a.frame()
-    assert f.over && foot(f) == "*List PLb " && f.head.is_none() && f.playing.is_none() && f.page != tab.page
+    assert f.over && foot(f) == "*List PLb " && f.head is .Some(h) && h.name == "List PLb" && h.keep.is_none()
+    assert f.playing.is_none() && f.page != tab.page
     let item = """
     {"lockupViewModel":{"contentId":"v9","metadata":{"lockupMetadataViewModel":{"title":{"content":"Nine"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
         {"metadataParts":[{"text":{"content":"Someone"}}]},{"metadataParts":[{"text":{"content":"6M views"}},{"text":{"content":"2 months ago"}}]}]}}}}}}

@@ -1,0 +1,119 @@
+/// A held video: its row is marked and the words become what can be done with it. And what any deed by hand takes back.
+namespace bloodpipe.core
+
+/// Whether the video's page is shown, over everything else.
+fn page_shown(a: App) -> bool { if a.playing is .Some(p) { !p.small } else { false } }
+
+fn in_queue(a: App) -> bool { page_shown(a) && page_open(a) == "queue" }
+
+/// What can be done with the video held.
+fn acts(a: App) -> Vec<str> {
+    if in_queue(a) { ["play next", "playlist", "remove"] }
+    else if !page_shown(a) && top_mine(a).is_some() { ["play next", "add to queue", "playlist", "remove"] }
+    else { ["play next", "add to queue", "playlist"] }
+}
+
+/// A video of the list shown is held; channels, playlists and headings are not.
+fn hold(mut a: App, id: str) {
+    let rows = if page_shown(a) { page_rows(a) } else { shown_rows(a) }
+    for v in rows {
+        if v.id != id || !(v.kind.is_empty() || v.kind == "watched") { continue }
+        let c = clip_of(a, v)
+        // A channel's page does not say on each row whose it is.
+        let n = a.pages.len()
+        if c.channel.is_empty() && !page_shown(a) && n > 0 && a.pages[n - 1].kind == "channel" { c.channel = a.pages[n - 1].name.clone() }
+        a.held = .Some(move c)
+        return
+    }
+}
+
+/// A tap on the `i`th of the words while a video is held.
+fn act(mut a: App, i: u64) {
+    let words = acts(a)
+    if i >= words.len() { return }
+    let .Some(c) = std.mem.take(mut a.held) else { return }
+    match words[i] {
+        "play next" => {
+            enqueue(mut a, move c, false)
+            a.note = "plays next"
+        }
+        "add to queue" => {
+            enqueue(mut a, move c, true)
+            a.note = "added to queue"
+        }
+        "playlist" => choose_lines(mut a, move c)
+        _ => {
+            if in_queue(a) { unqueue(mut a, c.id) } else if top_mine(a) is .Some(p) {
+                let _ = drop_clip(mut a.shelf.own[p].clips, c.id)
+                a.shelf.own[p].changed = stamp(a)
+                a.reshelve = true
+            }
+            a.note = "removed"
+        }
+    }
+}
+
+/// A deed by hand takes back a held video, a question, and an open choice of playlist or field for a name.
+/// True when that was all it was for.
+fn let_go(mut a: App, t: str) -> bool {
+    // What comes by itself, or from the lock screen, leaves it all.
+    if ["at", "answer", "tracks", "network", "more", "ended", "next", "previous", "shown", "again", "broken"].any({ k => k == t }) { return false }
+    let only = ["back", "small", "let_go", "choices_back", "scrolled"].any({ k => k == t })
+    if t != "does" { a.deleting = false }
+    if a.held.is_some() {
+        if t == "hold" || t == "tab" || t == "read" { return false }
+        a.held = .None
+        // A tap on another row only lets go.
+        return only || t == "play" || t == "take"
+    }
+    if a.pick.is_some() {
+        if t == "choose" || t == "named" || t == "new_playlist" || t == "unname" { return false }
+        a.pick = .None
+        a.naming = ""
+        return only
+    }
+    if !a.naming.is_empty() {
+        if t == "named" || t == "unname" || t == "new_playlist" { return false }
+        a.naming = ""
+        return only
+    }
+    false
+}
+
+/// Words that do something, the first `firm` of them written firmer.
+fn as_tabs(words: Vec<str>, firm: u64) -> Vec<Tab> {
+    let out: Vec<Tab> = []
+    for w in words { out.push(Tab { text: w.clone(), firm: out.len() < firm }) }
+    out
+}
+
+/// Tints the row `id`.
+fn mark(mut rows: Vec<Video>, id: str) {
+    for v in mut rows { if v.id == id { v.mark = true } }
+}
+
+/// Adds to a frame what is held, kept and queued.
+fn finish(mut a: App, mut f: Frame) {
+    if std.mem.take(mut a.reshelve) { f.save.push(Kept { name: "playlists.json", text: std.json.encode(a.shelf) }) }
+    f.note = std.mem.take(mut a.note)
+    f.held = a.held.is_some()
+    f.lines = picker_lines(a)
+    let n = a.pages.len()
+    f.add = a.pick.is_some() || (n > 0 && a.pages[n - 1].kind == "playlists")
+    if a.naming == "new" { f.naming = .Some("") }
+    else if a.naming == "rename" && top_mine(a) is .Some(i) { f.naming = .Some(a.shelf.own[i].name.clone()) }
+    let shown = page_shown(a)
+    if std.mem.take(mut f.playing) is .Some(p) {
+        p.queue = turns(a)
+        p.word = page_open(a)
+        if shown && a.held is .Some(c) {
+            p.tabs = as_tabs(acts(a), 4)
+            mark(mut p.rows, c.id)
+        }
+        f.playing = .Some(move p)
+    }
+    if !shown && a.held is .Some(c) {
+        f.tabs = as_tabs(acts(a), 4)
+        mark(mut f.videos, c.id)
+    }
+}

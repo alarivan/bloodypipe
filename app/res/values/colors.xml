@@ -10,6 +10,8 @@
     <!-- Where a picture is still to come. -->
     <color name="blank">#17314A54</color>
     <color name="hairline">#66314A54</color>
+    <color name="veil_top">#A6E4EAEC</color>
+    <color name="veil_middle">#E6DAE3E5</color>
     <!-- The lake at night: the dark theme, and the video page in either. -->
     <color name="night_top">#0C1317</color>
     <color name="night_bottom">#121D23</color>

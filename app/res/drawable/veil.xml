@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over a list while the playlists' lines lie on it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="@color/veil_top" android:centerColor="@color/veil_middle" android:endColor="@color/water_bottom" /></shape>

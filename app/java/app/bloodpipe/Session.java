@@ -4,10 +4,14 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
+import androidx.media3.common.ForwardingSimpleBasePlayer;
 import androidx.media3.common.Player;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 
 import java.util.List;
 
@@ -18,10 +22,22 @@ import java.util.List;
 public final class Session extends MediaSessionService {
     private static Session it;
     private MediaSession session;
+    /** Whether its buttons are those of a queue. */
+    private boolean queued;
 
-    static void follow(Context context, Player player) {
+    static void follow(Context context, Outside player) {
         if (it == null) context.startService(new Intent(context, Session.class));
-        else it.session.setPlayer(player);
+        else if (it.session.getPlayer() != player) {
+            it.session.setPlayer(player);
+            turned();
+        }
+    }
+
+    /** A queue may have come or gone: the buttons change where they are. */
+    static void turned() {
+        if (it == null || it.queued == Playback.outside().queued()) return;
+        it.queued = !it.queued;
+        it.session.setMediaButtonPreferences(it.buttons());
     }
 
     /** The video was closed. */
@@ -32,16 +48,24 @@ public final class Session extends MediaSessionService {
 
     @Override public void onCreate() {
         super.onCreate();
-        Player player = Playback.player();
+        Outside player = Playback.outside();
         // Closed before this came to be.
         if (player == null) return;
         // Back into the app as it was left.
         PendingIntent back = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
-        session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(List.of(
-                button(CommandButton.ICON_SKIP_BACK_10, Player.COMMAND_SEEK_BACK, R.string.back_10),
-                button(CommandButton.ICON_SKIP_FORWARD_10, Player.COMMAND_SEEK_FORWARD, R.string.forward_10))).build();
+        queued = player.queued();
+        session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(buttons()).build();
         addSession(session);
         it = this;
+    }
+
+    private List<CommandButton> buttons() {
+        return queued ? List.of(
+                button(CommandButton.ICON_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS, R.string.previous),
+                button(CommandButton.ICON_NEXT, Player.COMMAND_SEEK_TO_NEXT, R.string.next))
+                : List.of(
+                button(CommandButton.ICON_SKIP_BACK_10, Player.COMMAND_SEEK_BACK, R.string.back_10),
+                button(CommandButton.ICON_SKIP_FORWARD_10, Player.COMMAND_SEEK_FORWARD, R.string.forward_10));
     }
 
     private CommandButton button(int icon, int command, int name) {
@@ -74,5 +98,38 @@ public final class Session extends MediaSessionService {
         session.release();
         session = null;
         it = null;
+    }
+
+    /** The player as the lock screen and headsets see it: with a queue it has a next and a previous, which Blood plays. */
+    static final class Outside extends ForwardingSimpleBasePlayer {
+        private boolean queued;
+
+        Outside(Player player) {
+            super(player);
+        }
+
+        boolean queued() {
+            return queued;
+        }
+
+        void queued(boolean now) {
+            if (now == queued) return;
+            queued = now;
+            invalidateState();
+        }
+
+        @Override protected State getState() {
+            State state = super.getState();
+            if (!queued) return state;
+            return state.buildUpon().setAvailableCommands(state.availableCommands.buildUpon()
+                    .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build()).build();
+        }
+
+        @Override protected ListenableFuture<?> handleSeek(int item, long position, int command) {
+            if (queued && (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) Brain.it.tell("next");
+            else if (queued && (command == Player.COMMAND_SEEK_TO_PREVIOUS || command == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) Playback.previous();
+            else return super.handleSeek(item, position, command);
+            return Futures.immediateVoidFuture();
+        }
     }
 }

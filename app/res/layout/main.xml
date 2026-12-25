@@ -5,7 +5,7 @@
     <FrameLayout android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
         android:focusableInTouchMode="true" android:defaultFocusHighlightEnabled="false">
         <app.bloodpipe.Water android:id="@+id/water" android:layout_width="match_parent" android:layout_height="match_parent" />
-        <ListView android:id="@+id/results" android:layout_width="match_parent" android:layout_height="match_parent"
+        <app.bloodpipe.DragList android:id="@+id/results" android:layout_width="match_parent" android:layout_height="match_parent"
             android:clipToPadding="false" android:divider="@null" android:listSelector="@drawable/pressed" android:drawSelectorOnTop="false"
             android:scrollbars="none" android:overScrollMode="never" android:visibility="invisible" />
         <app.bloodpipe.Surface android:id="@+id/surface" android:layout_width="match_parent" android:layout_height="match_parent" />
@@ -33,6 +33,15 @@
         </HorizontalScrollView>
         <app.bloodpipe.Strip android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom" android:background="@color/water_bottom" android:visibility="invisible" />
+        <!-- A video put into playlists: a veil over everything, their lines on it, and "new playlist" at the foot, which
+             stands alone on the playlists page. -->
+        <View android:id="@+id/veil" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/veil"
+            android:importantForAccessibility="no" android:visibility="gone" />
+        <app.bloodpipe.Choices android:id="@+id/lines" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom" android:paddingHorizontal="24dp" android:clipToPadding="false" android:fadingEdgeLength="28dp"
+            android:overScrollMode="never" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="gone" />
+        <include layout="@layout/naming" android:id="@+id/new_playlist" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:visibility="gone" />
     </FrameLayout>
     <app.bloodpipe.VideoPage android:id="@+id/page" android:defaultFocusHighlightEnabled="false" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
 </FrameLayout>

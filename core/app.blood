@@ -15,8 +15,13 @@ namespace bloodpipe.core
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id.
+/// - `hold`: a listed video's id. While one is held, `tab` and `read` tap what can be done with it. `let_go`: taps beside.
+/// - `add`: the playing video to a playlist. `choose`, while the playlists' lines are open: one of them.
+/// - `new_playlist`: asks for a name; `named`: what was typed; `unname`: the keyboard was put away.
+/// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
+/// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.
-/// - Those of the playback choices are at `choosing`.
+/// - Those of the queue are at `queueing`, those of the playback choices at `choosing`.
 @derive(std.Json)
 pub struct Event {
     pub t: str = ""
@@ -61,6 +66,16 @@ pub struct Frame {
     pub asking: bool = false
     /// To be kept on the phone, each file under its name; none when nothing changed.
     pub save: Vec<Kept> = []
+    /// A video is held.
+    pub held: bool = false
+    /// What was just done, to be said once.
+    pub note: str = ""
+    /// The playlists to put a video in, while that is chosen.
+    pub lines: Option<Vec<Choice>> = .None
+    /// "new playlist" stands at the foot.
+    pub add: bool = false
+    /// The field for a name is open, with this in it.
+    pub naming: Option<str> = .None
 }
 
 /// A file the host keeps and hands back at the next start.
@@ -113,6 +128,17 @@ pub struct App {
     pages: Vec<Page> = []
     feed: Feed = Feed {}
     history: History = History {}
+    queue: Queue = Queue {}
+    /// Kept in playlists.json, and whether it changed since the host last got it.
+    shelf: Shelf = Shelf {}
+    reshelve: bool = false
+    /// The held video, the one being put into playlists, the field for a name (`new`, `rename` or empty),
+    /// whether "delete" was tapped once, and what to say was done.
+    held: Option<Clip> = .None
+    pick: Option<Clip> = .None
+    naming: str = ""
+    deleting: bool = false
+    note: str = ""
     /// The time of the last event.
     now: u64 = 0
     /// The last page key given out, and the search's.
@@ -135,9 +161,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
     match e.t {
         // What comes by itself leaves a question standing.
-        "at" | "answer" | "tracks" | "network" | "more" | "forget_all" => {}
+        "at" | "answer" | "tracks" | "network" | "more" | "ended" | "forget_all" => {}
         _ => a.history.asking = false
     }
+    if let_go(mut a, e.t) { return }
     match e.t {
         "start" => a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
         "history" => load_history(mut a, e.text)
@@ -173,6 +200,26 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             }
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
+        "playlists" => a.shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => Shelf {} }
+        "hold" => hold(mut a, e.text)
+        "add" => if playing_clip(a) is .Some(c) { choose_lines(mut a, c.clone()) }
+        "choose" if a.pick is .Some(_) => put_in(mut a, e.text)
+        "new_playlist" => a.naming = "new"
+        "named" => named(mut a, e.text)
+        "unname" => a.naming = ""
+        "does" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { does(mut a, i) }
+        "keep" => keep(mut a)
+        "move" => {
+            let ids = std.text.split_whitespace(e.text)
+            if ids.len() == 2 {
+                if in_queue(a) { requeue(mut a, ids[0], ids[1]) } else if top_mine(a) is .Some(i) {
+                    shift(mut a.shelf.own[i].clips, ids[0], ids[1])
+                    a.shelf.own[i].changed = stamp(a)
+                    a.reshelve = true
+                }
+            }
+        }
+        "ended" | "next" | "previous" | "order" => queueing(mut a, e)
         "play" => for v in shown_rows(a) {
             if v.id == e.text { tapped(mut a, v.clone()); break }
         }
@@ -180,7 +227,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             visit(mut a, Video { kind: "channel", id: p.channel_id.clone(), title: p.video.channel.clone() })
         }
         "back" => back(mut a)
-        "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { choose(mut a, i) }
+        "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { choose(mut a, i) } }
         "subscribe" => subscribe(mut a)
         "group" => join(mut a, e.text, true)
         "join" => join(mut a, e.text, false)
@@ -198,8 +245,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
-        "close" => leave(mut a)
-        "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { read(mut a, i) }
+        "close" => {
+            leave(mut a)
+            a.queue = Queue {}
+        }
+        "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { read(mut a, i) } }
         "take" => take(mut a, e.text)
         "small" => shrink(mut a)
         "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
@@ -213,6 +263,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
             else if e.id == a.dating { if e.ok { dated(mut a, body) } }
             else if e.id == a.suggesting { if e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) } }
+            else if e.id == a.queue.asked { queue_more(mut a, e.ok, body) }
             else { arrived(mut a, e.id, e.ok, body) }
         _ => {}
     }
@@ -228,12 +279,13 @@ fn found(mut a: App, ok: bool, body: [u8]) {
     let had = a.videos.len()
     let was = a.next.clone()
     for v in found.videos {
-        // Playlists come later. YouTube repeats a video now and then.
-        if v.kind != "playlist" && !a.videos.any({ had => had.id == v.id }) { a.videos.push(v.clone()) }
+        // A mix is made for whoever asks and has no page. YouTube repeats a video now and then.
+        let mix = v.kind == "playlist" && v.id.starts_with("RD")
+        if !mix && !a.videos.any({ had => had.id == v.id }) { a.videos.push(v.clone()) }
     }
     a.next = found.next.clone()
     a.state = "ready"
-    // Only Shorts and playlists here: on to the next.
+    // Only Shorts and mixes here: on to the next.
     if a.videos.len() == had && !a.next.is_empty() && a.next != was { find(mut a) }
 }
 
@@ -243,10 +295,19 @@ fn shown_rows(a: App) -> Vec<Video> {
     if n == 0 { a.videos.clone() }
     else if a.pages[n - 1].kind == "feed" { feed_rows(a) }
     else if a.pages[n - 1].kind == "history" { history_rows(a, a.pages[n - 1].find) }
+    else if a.pages[n - 1].kind == "mine" { mine_rows(a, a.pages[n - 1].id) }
+    else if a.pages[n - 1].kind == "playlists" { playlists_rows(a) }
     else { a.pages[n - 1].videos.clone() }
 }
 
 pub fn App.frame(mut a: App) -> Frame {
+    let f = lists(mut a)
+    finish(mut a, mut f)
+    f
+}
+
+/// The frame as the lists and the video have it.
+fn lists(mut a: App) -> Frame {
     let save: Vec<Kept> = []
     if std.mem.take(mut a.save) { save.push(Kept { name: "saved.json", text: std.json.encode(a.saved) }) }
     if std.mem.take(mut a.history.write) { save.push(Kept { name: "history.json", text: std.json.encode(a.history.all) }) }
@@ -271,7 +332,11 @@ pub fn App.frame(mut a: App) -> Frame {
         f.asking = a.history.asking
     } else if a.pages[n - 1].kind == "playlist" {
         f.tabs.push(Tab { text: a.pages[n - 1].name.clone(), on: true })
-    } else {
+        f.head = list_head(a)
+    } else if top_mine(a) is .Some(i) {
+        f.tabs.push(Tab { text: a.shelf.own[i].name.clone(), on: true })
+        f.head = list_head(a)
+    } else if a.pages[n - 1].kind == "channel" {
         for s in a.pages[n - 1].tabs { f.tabs.push(Tab { text: s.name.clone(), on: s.name == a.pages[n - 1].tab }) }
         let head = Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].subscribers.clone() }
         for c in a.saved.followed {

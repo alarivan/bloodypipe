@@ -37,6 +37,15 @@ pub struct Playing {
     /// In the strip under the lists, not on its page.
     pub small: bool = false
     pub automatic: Vec<Caption> = []
+    /// Its length in seconds as the player's answer has it; 0 before and for a live stream.
+    pub length: u64 = 0
+    /// The queue came to it by itself: refused, it is passed over.
+    pub passing: bool = false
+    /// Another each time it is to go back to its start.
+    pub rewound: u64 = 0
+    /// While there is a queue, and the word open on its page; both made for each frame.
+    pub queue: Option<Turns> = .None
+    pub word: str = ""
 }
 
 /// Subtitles YouTube's machine made: they are not in the playlist, each is a file of its own.
@@ -47,9 +56,9 @@ pub struct Caption {
     pub url: str = ""
 }
 
-/// Back from the video's page, which goes on small; one that failed there is closed.
+/// Back from the video's page, which goes on small; one that failed there is closed, unless the queue holds it.
 fn shrink(mut a: App) {
-    if a.playing is .Some(p) && p.state == "failed" && !p.small { leave(mut a) }
+    if a.playing is .Some(p) && p.state == "failed" && !p.small && a.queue.clips.is_empty() { leave(mut a) }
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.choosing.level = ""
     a.playing = .Some(Playing { small: true, ..p })
@@ -63,8 +72,14 @@ fn enlarge(mut a: App, video: str) -> bool {
     same
 }
 
-/// Starts on `video`, at `start` seconds; for 0, where it was left.
+/// A video opened by hand.
 fn play(mut a: App, move video: Video, start: u64) {
+    queue_opened(mut a, video)
+    start_video(mut a, move video, start)
+}
+
+/// Starts on `video`, at `start` seconds; for 0, where it was left.
+fn start_video(mut a: App, move video: Video, start: u64) {
     let link = "https://youtu.be/${video.id}"
     leave(mut a)
     a.history.forgotten.remove(video.id)
@@ -156,6 +171,8 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         // A file does not follow a live stream.
         let made = if is_live(root) { [] } else { automatic(root) }
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
+        a.queue.passed = 0
+        learn(mut a)
         // A live stream's would be the day it was announced.
         if is_live(root) { return }
         a.dating = new_id(mut a)
@@ -166,6 +183,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     if words(root, "playabilityStatus.status") == "LOGIN_REQUIRED" && renew(mut a) { return }
     let why = words(root, "playabilityStatus.reason")
     fail_playing(mut a, if why.is_empty() { "YouTube doesn't let this video be played here." } else { why })
+    pass_over(mut a)
 }
 
 /// Fills in what the player says about the video. One opened from a link has only its id until now.
@@ -173,6 +191,7 @@ fn describe(mut p: Playing, root: std.json.Value) {
     let .Some(d) = dig(root, "videoDetails") else { return }
     p.text = words(d, "shortDescription")
     p.channel_id = words(d, "channelId")
+    if !is_live(root) { p.length = std.num.parse_u64(words(d, "lengthSeconds")) ?? 0 }
     if p.video.title.is_empty() { p.video.title = words(d, "title") }
     if p.video.channel.is_empty() { p.video.channel = words(d, "author") }
     if is_live(root) {

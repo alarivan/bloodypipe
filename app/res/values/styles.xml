@@ -36,6 +36,17 @@
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
     <string name="new_group">New group</string>
+    <string name="keep">Keep</string>
+    <string name="kept">Kept</string>
+    <string name="new_playlist">new playlist</string>
+    <string name="playlist_name">name</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="move_up">move up</string>
+    <string name="move_down">move down</string>
+    <item type="id" name="move_up" />
+    <item type="id" name="move_down" />
     <string name="search">search</string>
     <string name="search_history">search history</string>
     <string name="unwatched">Nothing watched yet</string>

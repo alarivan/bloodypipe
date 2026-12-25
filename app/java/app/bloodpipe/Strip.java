@@ -41,7 +41,11 @@ public final class Strip extends LinearLayout implements Player.Listener {
         pause = findViewById(R.id.strip_pause);
         setOnClickListener(v -> Brain.it.tell("large"));
         findViewById(R.id.strip_close).setOnClickListener(v -> Brain.it.tell("close"));
-        pause.setOnClickListener(v -> Playback.toggle());
+        pause.setOnClickListener(v -> {
+            // A tap beside a held video lets it go.
+            Brain.it.tell("let_go");
+            Playback.toggle();
+        });
     }
 
     boolean isOpen() {

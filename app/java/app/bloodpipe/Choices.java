@@ -12,7 +12,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb. */
+/** The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb; the playlists' lines too. */
 final class Choices extends ScrollView {
     private final LinearLayout rows;
     /** The lines shown, to know when they are others. */
@@ -44,9 +44,9 @@ final class Choices extends ScrollView {
             View row = rows.getChildAt(i);
             TextView name = row.findViewById(R.id.name), value = row.findViewById(R.id.value);
             name.setText(words);
-            name.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+            name.setTextColor(getContext().getColor(on ? R.color.firm : R.color.soft));
             value.setText(set);
-            value.setTextColor(getContext().getColor(off ? R.color.night_soft : R.color.night_firm));
+            value.setTextColor(getContext().getColor(off ? R.color.soft : R.color.firm));
             value.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.tick : 0, 0);
             row.setActivated(on);
             row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);

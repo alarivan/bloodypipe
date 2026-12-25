@@ -1,0 +1,307 @@
+/// The queue: what plays after what, as long as the process lives.
+namespace bloodpipe.core
+
+/// The second past which "previous" goes to the video's start.
+const BEGUN: u64 = 5
+
+/// A video as the queue and the playlists keep it.
+@derive(std.Json)
+pub struct Clip {
+    pub id: str = ""
+    pub title: str = ""
+    pub channel: str = ""
+    pub image: str = ""
+    /// Seconds; 0 when not known, as of a live stream.
+    pub length: u64 = 0
+}
+
+/// What the video's page, the player and the lock screen need of the queue.
+@derive(std.Json)
+pub struct Turns {
+    /// "2 of 4"
+    pub place: str = ""
+    /// There is one before this one, and one after.
+    pub previous: bool = false
+    pub next: bool = false
+    /// This one plays over and over.
+    pub looping: bool = false
+    /// The words over the queue's rows.
+    pub words: Vec<Tab> = []
+}
+
+@derive(Copy, Eq)
+enum Repeat { Off, All, One }
+
+struct Queue {
+    /// None while there is no queue.
+    clips: Vec<Clip> = []
+    /// The one playing.
+    at: u64 = 0
+    repeat: Repeat = .Off
+    /// Videos passed over in a row: once round is enough.
+    passed: u64 = 0
+    /// Of a YouTube playlist played whole: its id, where the rest begins, the request out and whether it is mixed.
+    list: str = ""
+    next: str = ""
+    asked: u64 = 0
+    mixed: bool = false
+}
+
+/// The last time a row's line says, in seconds: "8:27 · 2.5M views", "0:05 of 8:27". 0 without one.
+fn length_in(about: str) -> u64 {
+    let out: u64 = 0
+    for word in std.text.split_whitespace(about) {
+        if !word.contains(":") { continue }
+        let total: u64 = 0
+        let is_time = true
+        for part in word.split(":") {
+            if (try std.num.parse_u64(part)).ok() is .Some(n) { total = total * 60 + n } else { is_time = false }
+        }
+        if is_time { out = total }
+    }
+    out
+}
+
+fn clip_of(a: App, v: Video) -> Clip {
+    let length = length_in(v.about)
+    if length == 0 && a.history.all.get_view(v.id) is .Some(w) { length = w.length }
+    Clip { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone(), length }
+}
+
+fn row_of(c: Clip) -> Video {
+    let about = if c.length > 0 { clock(c.length) } else { "" }
+    Video { id: c.id.clone(), title: c.title.clone(), channel: c.channel.clone(), image: c.image.clone(), about }
+}
+
+/// The video open, unless there is none or it is an address that was none.
+fn playing_clip(a: App) -> Option<Clip> {
+    if a.playing is .Some(p) && !p.video.id.is_empty() {
+        let c = clip_of(a, p.video)
+        if p.length > 0 { c.length = p.length }
+        return .Some(move c)
+    }
+    .None
+}
+
+fn index_of(clips: Vec<Clip>, id: str) -> Option<u64> {
+    for i in 0..clips.len() { if clips[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Takes `id` out of the clips; says where it was.
+fn drop_clip(mut clips: Vec<Clip>, id: str) -> Option<u64> {
+    let .Some(i) = index_of(clips, id) else { return .None }
+    if clips.try_remove(i).is_none() { return .None }
+    .Some(i)
+}
+
+/// The clip `from` goes to where `to` stands.
+fn shift(mut clips: Vec<Clip>, from: str, to: str) {
+    let .Some(j) = index_of(clips, to) else { return }
+    let .Some(i) = index_of(clips, from) else { return }
+    let .Some(c) = clips.try_remove(i) else { return }
+    clips.insert(j, move c) ?? ()
+}
+
+/// Puts `c` right after the current one, or last; the current one stays where it is.
+fn put(mut a: App, move c: Clip, at_end: bool) {
+    if a.queue.clips[a.queue.at].id == c.id { return }
+    if drop_clip(mut a.queue.clips, c.id) is .Some(i) && i < a.queue.at { a.queue.at -= 1 }
+    let i = if at_end { a.queue.clips.len() } else { a.queue.at + 1 }
+    a.queue.clips.insert(i, move c) ?? ()
+}
+
+/// "play next" and "add to queue". With no video open, the first one starts, small.
+fn enqueue(mut a: App, move c: Clip, at_end: bool) {
+    if a.queue.clips.is_empty() {
+        if playing_clip(a) is .Some(now) { a.queue.clips.push(now.clone()) } else {
+            a.queue.clips.push(move c)
+            go(mut a, 0, false)
+            return
+        }
+    }
+    put(mut a, move c, at_end)
+}
+
+/// A video opened by hand while there is a queue comes after the current one, and is the current one then.
+fn queue_opened(mut a: App, v: Video) {
+    if a.queue.clips.is_empty() || v.id.is_empty() { return }
+    a.queue.passed = 0
+    put(mut a, clip_of(a, v), false)
+    if index_of(a.queue.clips, v.id) is .Some(i) { a.queue.at = i }
+}
+
+/// The queue's video at `i` plays, large or small as the one before; `by_itself` when no one chose it.
+fn go(mut a: App, i: u64, by_itself: bool) {
+    a.queue.at = i
+    let small = if a.playing is .Some(p) { p.small } else { true }
+    // What was being read stays open.
+    let reading = a.reading.clone()
+    let v = row_of(a.queue.clips[i])
+    start_video(mut a, move v, 0)
+    a.reading = move reading
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.playing = .Some(Playing { small, passing: by_itself, ..p })
+}
+
+/// The place after the current one: the first again when all repeats.
+fn after(a: App) -> Option<u64> {
+    let n = a.queue.clips.len()
+    if a.queue.at + 1 < n { .Some(a.queue.at + 1) } else if a.queue.repeat is .All && n > 0 { .Some(0) } else { .None }
+}
+
+fn before(a: App) -> Option<u64> {
+    let n = a.queue.clips.len()
+    if a.queue.at > 0 { .Some(a.queue.at - 1) } else if a.queue.repeat is .All && n > 1 { .Some(n - 1) } else { .None }
+}
+
+/// The events of the queue: `ended` (id: the opening's), `next`, `previous` (text: the second it is at) and `order`
+/// (text: which word over its rows).
+fn queueing(mut a: App, e: Event) {
+    if a.queue.clips.is_empty() { return }
+    match e.t {
+        "ended" => if a.playing is .Some(p) && p.id == e.id {
+            a.queue.passed = 0
+            if a.queue.repeat is .One { go(mut a, a.queue.at, true) } else if after(a) is .Some(i) { go(mut a, i, true) }
+        }
+        "next" => if after(a) is .Some(i) { go(mut a, i, false) }
+        "previous" => {
+            if (std.num.parse_u64(e.text) ?? 0) <= BEGUN && before(a) is .Some(i) { go(mut a, i, false) }
+            else if std.mem.take(mut a.playing) is .Some(p) {
+                p.rewound += 1
+                a.playing = .Some(move p)
+            }
+        }
+        "order" => if e.text == "0" { mix(mut a, a.queue.at + 1) }
+            else { a.queue.repeat = match a.queue.repeat { .Off => .All, .All => .One, .One => .Off } }
+        _ => {}
+    }
+}
+
+/// Mixes the queue from `from` on.
+fn mix(mut a: App, from: u64) {
+    let n = a.queue.clips.len()
+    if from >= n { return }
+    let dice = std.rand.seeded(a.now + new_id(mut a) * 1_000_003)
+    dice.shuffle(mut a.queue.clips.slice_mut(from, n))
+}
+
+/// One the queue came to by itself, which YouTube will not play, is left behind.
+fn pass_over(mut a: App) {
+    let by_itself = if a.playing is .Some(p) { p.passing } else { false }
+    // Each one once.
+    if !by_itself || a.queue.passed + 1 >= a.queue.clips.len() { return }
+    let .Some(i) = after(a) else { return }
+    if i == a.queue.at { return }
+    a.queue.passed += 1
+    go(mut a, i, true)
+}
+
+/// What the player says of a video the queue had only by its link.
+fn learn(mut a: App) {
+    if a.queue.clips.is_empty() { return }
+    let .Some(c) = playing_clip(a) else { return }
+    let at = a.queue.at
+    if a.queue.clips[at].id != c.id { return }
+    if a.queue.clips[at].title.is_empty() { a.queue.clips[at] = move c } else if a.queue.clips[at].length == 0 { a.queue.clips[at].length = c.length }
+}
+
+/// A tap on a row of the queue.
+fn jump(mut a: App, id: str) {
+    let .Some(i) = index_of(a.queue.clips, id) else { return }
+    let failed = if a.playing is .Some(p) { p.state == "failed" } else { true }
+    if i != a.queue.at || failed { go(mut a, i, false) }
+}
+
+/// Takes a video out of the queue. After the one playing comes the next; the last one out leaves it playing on.
+fn unqueue(mut a: App, id: str) {
+    let .Some(i) = drop_clip(mut a.queue.clips, id) else { return }
+    let n = a.queue.clips.len()
+    if n == 0 { a.queue = Queue {}; return }
+    if i < a.queue.at { a.queue.at -= 1 }
+    else if i == a.queue.at { go(mut a, if i < n { i } else if a.queue.repeat is .All { 0 } else { n - 1 }, true) }
+}
+
+/// Moves a row of the queue; the one playing goes on.
+fn requeue(mut a: App, from: str, to: str) {
+    if a.queue.clips.is_empty() { return }
+    let now = a.queue.clips[a.queue.at].id.clone()
+    shift(mut a.queue.clips, from, to)
+    if index_of(a.queue.clips, now) is .Some(i) { a.queue.at = i }
+}
+
+/// "play all" and "shuffle" on the page of a playlist, one's own or YouTube's, whose rest is fetched as well.
+fn play_all(mut a: App, mixed: bool) {
+    let n = a.pages.len()
+    if n == 0 { return }
+    let q = Queue { mixed }
+    if top_mine(a) is .Some(i) {
+        q.clips = a.shelf.own[i].clips.clone()
+        a.shelf.own[i].used = stamp(a)
+        a.reshelve = true
+    } else if a.pages[n - 1].kind == "playlist" {
+        for v in a.pages[n - 1].videos { if v.kind.is_empty() { q.clips.push(clip_of(a, v)) } }
+        q.list = a.pages[n - 1].id.clone()
+        q.next = a.pages[n - 1].next.clone()
+    }
+    if q.clips.is_empty() { return }
+    leave(mut a)
+    a.queue = move q
+    if mixed { mix(mut a, 0) }
+    go(mut a, 0, true)
+    // On its page, not small.
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.playing = .Some(Playing { small: false, ..p })
+    fetch_rest(mut a)
+}
+
+fn fetch_rest(mut a: App) {
+    if a.queue.next.is_empty() { return }
+    a.queue.asked = new_id(mut a)
+    a.asks.push(ask_browse(a.queue.asked, "VL${a.queue.list}", "", a.queue.next))
+}
+
+/// The next part of a playlist played whole.
+fn queue_more(mut a: App, ok: bool, body: [u8]) {
+    a.queue.asked = 0
+    // shortcut: a part that does not come ends the fetching; what is queued plays.
+    if !ok { return }
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    let found = Found {}
+    if dig(root, "onResponseReceivedActions") is .Some(more) { collect(more, mut found) } else { collect(root, mut found) }
+    for v in found.videos {
+        if !v.kind.is_empty() || index_of(a.queue.clips, v.id).is_some() { continue }
+        let c = clip_of(a, v)
+        if !a.queue.mixed { a.queue.clips.push(move c); continue }
+        let dice = std.rand.seeded(a.now + new_id(mut a) * 1_000_003)
+        let i = a.queue.at + 1 + dice.below(a.queue.clips.len() - a.queue.at)
+        a.queue.clips.insert(i, move c) ?? ()
+    }
+    let next = if found.next == a.queue.next { "" } else { found.next.clone() }
+    a.queue.next = move next
+    fetch_rest(mut a)
+}
+
+fn turns(a: App) -> Option<Turns> {
+    let n = a.queue.clips.len()
+    if n == 0 { return .None }
+    let one = a.queue.repeat is .One
+    let words: Vec<Tab> = [Tab { text: "shuffle" }, Tab { text: if one { "repeat one" } else { "repeat" }, on: !(a.queue.repeat is .Off) }]
+    .Some(Turns {
+        place: "${a.queue.at + 1} of $n", previous: before(a).is_some(), next: after(a).is_some()
+        looping: one || (a.queue.repeat is .All && n == 1), words: move words
+    })
+}
+
+/// The queue's rows on the video's page; not sent for a page that is not shown.
+fn queue_rows(a: App) -> Vec<Video> {
+    let out: Vec<Video> = []
+    if !page_shown(a) { return out }
+    for i in 0..a.queue.clips.len() {
+        let v = row_of(a.queue.clips[i])
+        v.drag = true
+        v.mark = i == a.queue.at
+        out.push(move v)
+    }
+    out
+}

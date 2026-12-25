@@ -6,6 +6,7 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.AtomicFile;
 import android.util.Log;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -77,6 +78,7 @@ final class Brain {
         folder = app.getFilesDir();
         tell("start", read("saved.json"));
         tell("history", read("history.json"));
+        tell("playlists", read("playlists.json"));
     }
 
     private String read(String name) {
@@ -130,6 +132,9 @@ final class Brain {
                     last = frame;
                     Playback.follow(app, frame.optJSONObject("playing"));
                     show(frame);
+                    // Said once, as it happens, and to a screen reader too.
+                    String note = frame.optString("note");
+                    if (!note.isEmpty()) Toast.makeText(app, note, Toast.LENGTH_SHORT).show();
                 });
                 JSONArray files = frame.getJSONArray("save");
                 for (int i = 0; i < files.length(); i++) {

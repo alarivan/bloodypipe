@@ -36,8 +36,8 @@ import java.util.Objects;
 
 /**
  * The search page: one word on still water, which sinks to the thumb when there are results to read. Channels, lists,
- * the feed and the history are shown in the same list, with their words at the foot, or in the history's place the same
- * field, to filter it. A video tapped opens {@link VideoPage} over it.
+ * the feed, the history and the playlists are shown in the same list, with their words at the foot, or in the history's
+ * place the same field, to filter it. While a video is held the foot says what can be done with it. A video tapped opens {@link VideoPage} over it.
  */
 public final class MainActivity extends Activity implements Brain.Screen, VideoPage.Host {
     private final Videos videos = new Videos();
@@ -48,7 +48,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private Surface surface;
     private TabRow tabs;
     private Head head;
-    private ListView results, wordList;
+    private DragList results;
+    private ListView wordList;
+    private Picker picker;
+    /** Whether a video is held, a field for a name is open, and "new playlist" stands at the foot. */
+    private boolean held, naming, adding;
     private EditText field;
     private VideoPage page;
     private Strip strip;
@@ -65,6 +69,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private final Runnable stopTyping = () -> {
         putKeyboardAway();
         head.stopNaming();
+        if (naming) Brain.it.tell("unname");
     };
     /** Whether a page lies over the search. */
     private boolean over;
@@ -98,6 +103,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         page = findViewById(R.id.page);
         page.set(this);
         strip = findViewById(R.id.strip);
+        picker = new Picker(root);
         foot = findViewById(R.id.foot);
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
@@ -111,6 +117,17 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // For the field in the header.
         results.setItemsCanFocus(true);
         results.setAdapter(videos);
+        results.drags(videos);
+        results.setOnItemLongClickListener((list, row, i, id) -> {
+            stopTyping.run();
+            return Videos.hold(list.getItemAtPosition(i));
+        });
+        // A tap beside the rows lets a held video go.
+        results.setOnTouchListener((v, e) -> {
+            if (held && e.getActionMasked() == MotionEvent.ACTION_UP
+                    && results.pointToPosition(Math.round(e.getX()), Math.round(e.getY())) == ListView.INVALID_POSITION) Brain.it.tell("let_go");
+            return false;
+        });
         results.setOnItemClickListener((list, row, i, id) -> {
             stopTyping.run();
             Brain.it.tell("play", ((JSONObject) list.getItemAtPosition(i)).optString("id"));
@@ -119,7 +136,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             @Override public void onScrollStateChanged(AbsListView list, int now) {
                 if (now == SCROLL_STATE_IDLE) return;
                 stopTyping.run();
-                if (asking) Brain.it.tell("scrolled");
+                if (asking || held) Brain.it.tell("scrolled");
                 // The rest of the list did not come: a new scroll asks again.
                 if (state.equals("failed")) Brain.it.tell("retry");
             }
@@ -176,8 +193,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             return true;
         });
         ((View) root.getParent()).setOnApplyWindowInsetsListener((v, insets) -> {
-            page.setEdge(insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()));
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            // The keyboard too: a new playlist is named at its foot.
+            page.setEdge(bars);
             // The keyboard was put away: so is the typing. Turning the phone hides it too, but only for a moment.
             boolean keyboard = insets.isVisible(WindowInsets.Type.ime());
             if (keyboard) root.removeCallbacks(stopTyping);
@@ -206,6 +224,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         root.addOnLayoutChangeListener(resized);
         field.addOnLayoutChangeListener(resized);
         foot.addOnLayoutChangeListener(resized);
+        findViewById(R.id.new_playlist).addOnLayoutChangeListener(resized);
         strip.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
         if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
@@ -298,6 +317,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         state = frame.getString("state");
         over = frame.getBoolean("over");
         asking = frame.getBoolean("asking");
+        held = frame.getBoolean("held");
+        adding = frame.getBoolean("add");
+        String name = frame.isNull("naming") ? null : frame.getString("naming");
+        naming = name != null;
+        JSONArray lines = frame.optJSONArray("lines");
         int count = frame.getJSONArray("videos").length();
         boolean started = true;
         if (!now.equals(query) || !Objects.equals(filter, find)) {
@@ -323,8 +347,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean small = playing != null && playing.optBoolean("small");
         // The new place takes the picture before the old one lets it go.
         if (small) strip.show(playing);
-        page.show(small ? null : playing);
+        page.show(small ? null : playing, lines, name);
         if (!small) strip.show(null);
+        // On the video's page it has its own.
+        if (page.isOpen()) picker.show(null, false, null);
+        else picker.show(lines, adding, name);
+        head.rename(page.isOpen() || adding ? null : name);
         arrange(started);
         if (open != page.isOpen()) opened();
     }
@@ -415,9 +443,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Invisible, not gone: a list never measured starts without its space at the top.
         results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
-        field.setVisibility(over && find == null ? View.INVISIBLE : View.VISIBLE);
+        // A held video's actions, or "new playlist", stand in its place.
+        field.setVisibility(held || adding || over && find == null ? View.INVISIBLE : View.VISIBLE);
         message.setText(failed ? R.string.failed : find != null && find.isBlank() ? R.string.unwatched : R.string.nothing);
-        message.setVisibility(!typing && (failed || nothing) ? View.VISIBLE : View.GONE);
+        // A playlist with nothing in it yet says so itself.
+        message.setVisibility(!typing && (failed || nothing && !adding && !head.isList()) ? View.VISIBLE : View.GONE);
         message.setClickable(failed);
         sink(typing || searched || over ? 1 : 0, slowly && !over);
         place();
@@ -441,7 +471,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         int height = root.getHeight(), room = field.getWidth();
         if (height == 0 || room == 0) return;
         // The small video stands on the navigation bar, and what stood there stands on it, a little closer.
-        boolean stripped = strip.isOpen() && !field.hasFocus() && !hadKeyboard;
+        boolean stripped = strip.isOpen() && !field.hasFocus() && !hadKeyboard && !picker.isOpen();
         strip.setVisibility(stripped ? View.VISIBLE : View.INVISIBLE);
         int under = stripped ? Math.max(bottom, strip.getHeight() - Math.round(16 * dp)) : bottom;
         // The list ends above what stands at its foot.
@@ -464,9 +494,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
-        clear.setVisibility((!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
+        clear.setVisibility(!held && !adding && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
         foot.setTranslationY(low - foot.getHeight() / 2f);
-        foot.setVisibility(field.hasFocus() || hadKeyboard ? View.INVISIBLE : View.VISIBLE);
+        foot.setVisibility(field.hasFocus() || hadKeyboard || adding ? View.INVISIBLE : View.VISIBLE);
+        picker.place(low, height, top);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(low - 30 * dp);
         if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) {
@@ -474,7 +505,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }
-        surface.set(field, down, top, over && find == null);
+        surface.set(field, down, top, held || over && find == null);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
     }
 
@@ -505,6 +536,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override public void onBackPressed() {
         if (page.isOpen()) page.back();
         else if (head.isNaming()) head.stopNaming();
+        else if (held || naming || picker.isOpen()) Brain.it.tell("let_go");
         else if (field.hasFocus()) putKeyboardAway();
         else if (over) Brain.it.tell("back");
         else if (query == null || query.isEmpty()) super.onBackPressed();

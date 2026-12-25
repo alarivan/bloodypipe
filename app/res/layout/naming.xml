@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "new playlist", which gives its place to a field for the name. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content">
+    <TextView android:id="@+id/word" style="@style/Word" android:layout_gravity="center" android:text="@string/new_playlist" android:textColor="@color/firm" />
+    <EditText android:id="@+id/typed" style="@style/Word" android:layout_gravity="center" android:minWidth="200dp" android:background="@null"
+        android:hint="@string/playlist_name" android:textColor="@color/firm" android:textColorHint="@color/soft" android:textCursorDrawable="@drawable/caret"
+        android:inputType="textCapSentences" android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen" android:maxLength="60" android:visibility="gone" />
+</FrameLayout>

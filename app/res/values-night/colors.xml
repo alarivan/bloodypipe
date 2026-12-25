@@ -8,5 +8,7 @@
     <color name="firm">@color/night_firm</color>
     <color name="blank">#17A8C0CA</color>
     <color name="hairline">#66A8C0CA</color>
+    <color name="veil_top">#A60C1317</color>
+    <color name="veil_middle">#E6101A1F</color>
     <bool name="light">false</bool>
 </resources>

@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -51,6 +52,10 @@ final class Playback {
     private static final Runnable telling = () -> tellPlace(false);
     private static Context app;
     private static ExoPlayer player;
+    /** The same as the lock screen and headsets see it. */
+    private static Session.Outside outside;
+    /** How often this video was sent back to its start. */
+    private static long rewound;
     /** Whether a screen is there to see the picture; without one only the sound is fetched. */
     private static boolean seen;
     /** Which opening of a video is played; 0 for none. */
@@ -77,12 +82,17 @@ final class Playback {
             if (on) main.postDelayed(telling, TELL_MS);
             else tellPlace(true);
             // Android may have ended the service while the video rested.
-            if (on && seen) Session.follow(app, player);
+            if (on && seen) Session.follow(app, outside);
         }
 
         // A button outside the app set one going that Blood gave up: it gets a new address.
         @Override public void onPlaybackStateChanged(int now) {
             if (failed && now == Player.STATE_BUFFERING) Brain.it.tell("again");
+            if (now != Player.STATE_ENDED) return;
+            // The next one is asked for while nothing plays; with the screen off the phone would sleep over it.
+            if (outside.queued()) app.getSystemService(PowerManager.class)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bloodpipe:next").acquire(30_000);
+            Brain.it.tell("ended", "", opened);
         }
 
         // Moved while it rests: nothing else would tell.
@@ -106,6 +116,15 @@ final class Playback {
     /** The player of the video open, or null. */
     static ExoPlayer player() {
         return player;
+    }
+
+    static Session.Outside outside() {
+        return outside;
+    }
+
+    /** "previous": Blood says from how far in it goes back to the start. */
+    static void previous() {
+        Brain.it.tell("previous", Long.toString(player.getCurrentPosition() / 1000));
     }
 
     /** Whether it is set to play, as a pause button shows. */
@@ -132,6 +151,11 @@ final class Playback {
         if (id == 0) return;
         // Before it plays, so it starts as wished.
         wish(now.optJSONObject("wish"));
+        queue(now.optJSONObject("queue"));
+        if (now.optLong("rewound") != rewound) {
+            rewound = now.optLong("rewound");
+            player.seekTo(0);
+        }
         failed = now.optString("state").equals("failed");
         if (now.optString("state").equals("ready")) play(now);
     }
@@ -149,6 +173,8 @@ final class Playback {
         playing = "";
         told = "";
         wished = null;
+        rewound = 0;
+        outside = null;
         if (id == 0) Session.end(app);
         else {
             AudioAttributes film = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
@@ -158,10 +184,19 @@ final class Playback {
             player.addListener(listener);
             // Named before there is anything to play, so the notification goes from one video to the next without leaving.
             player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());
-            Session.follow(app, player);
+            outside = new Session.Outside(player);
+            outside.queued(!now.isNull("queue"));
+            Session.follow(app, outside);
             watch(app);
         }
         if (old != null) old.release();
+    }
+
+    /** What of the queue the player and the session act on; null while there is none. */
+    private static void queue(JSONObject queue) {
+        player.setRepeatMode(queue != null && queue.optBoolean("looping") ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+        outside.queued(queue != null);
+        Session.turned();
     }
 
     /** What the notification and the lock screen say of it. */
