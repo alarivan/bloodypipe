@@ -330,7 +330,7 @@ import UIKit
         dragging = false
         name.numberOfLines = 1
         pause.forget()
-        played = Playback.it.playing
+        played = Playback.it.runs
         starting = !played
         captions.write()
         isHidden = false
@@ -474,7 +474,7 @@ import UIKit
         // The captions make way for the controls.
         if isFull { setNeedsLayout() }
         // A screen reader's finger has no eye to see them go, and a switch could not bring them back.
-        guard isFull, !choosing, revealed, !dragging, Playback.it.playing, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
+        guard isFull, !choosing, revealed, !dragging, Playback.it.runs, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
         hiding = .scheduledTimer(withTimeInterval: moment ?? Page.shownSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(false) } }
     }
 
@@ -525,9 +525,9 @@ import UIKit
         able()
         let p = Playback.it
         // Stopped, over or broken off, it is begun anew; one that waits for what is to come only catches up.
-        if !p.on || p.broken { starting = true } else if played && p.playing { starting = false }
-        guard p.playing != played, !(p.rounding && p.on) else { time(); return }
-        played = p.playing
+        if !p.on || p.broken { starting = true } else if played && p.runs { starting = false }
+        guard p.runs != played else { time(); return }
+        played = p.runs
         // Where it stops, the controls come.
         reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil)
         if played { starting = false }
