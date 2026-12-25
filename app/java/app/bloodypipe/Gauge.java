@@ -8,7 +8,8 @@ import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** The sign for brightness or volume: a ring filled as far as it is, a sun or a speaker in it, and the number. */
+/** The sign for brightness or volume: a ring filled as far as it is, a sun or a speaker in it, and the number.
+ * It stands on the finger's half of the picture. */
 final class Gauge extends View {
     private final float dp = getResources().getDisplayMetrics().density;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -22,6 +23,7 @@ final class Gauge extends View {
     private Drawable sign;
     private int shown;
     private float level;
+    private boolean right;
     private String words = "";
 
     public Gauge(Context context, AttributeSet attributes) {
@@ -34,13 +36,14 @@ final class Gauge extends View {
     }
 
     /** @param level 0 to 1: how far the ring is filled */
-    void show(int icon, float level, String words) {
+    void show(int icon, float level, String words, boolean right) {
         if (icon != shown) {
             shown = icon;
             sign = getContext().getDrawable(icon);
         }
         this.level = level;
         this.words = words;
+        this.right = right;
         removeCallbacks(hide);
         // Once: begun anew with every step of the finger, it would hardly get there.
         if (!up) {
@@ -66,7 +69,7 @@ final class Gauge extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float x = getWidth() / 2f, y = getHeight() / 2f, ring = 44 * dp;
+        float x = getWidth() * (right ? .75f : .25f), y = getHeight() / 2f, ring = 44 * dp;
         // A dim disk of its own, so it can be read on any picture.
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xA60C1317);

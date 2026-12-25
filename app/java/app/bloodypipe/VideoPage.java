@@ -72,6 +72,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final SurfaceView picture;
     private final ImageView still;
     private final Jump jump;
+    /** Darkens the picture a little in fullscreen while the controls show. */
     private final View shade;
     private final TextView name, why, at, length, again;
     /** Title, channel and what it is about, scrolling between the picture and the controls. */
@@ -528,6 +529,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
         for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.accent : R.color.night_soft));
+        // The shade is light: over a bright picture the thin letters need a little more.
+        for (TextView v : new TextView[] {name, at, length, chapter, again}) v.setShadowLayer(on ? px(3) : 0, 0, 0, 0xFF000000);
         // There it only says where one is.
         chapter.setClickable(!on);
         arrange();
@@ -758,7 +761,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             int high = Math.min(Math.round((w - edge.left - edge.right) / shape), !choosing && h > px(560) ? h / 2 : h / 3), y = edge.top + high;
             picture(edge.left, edge.top, w - edge.right, y);
             put(jump, 0, edge.top, w, y);
-            put(shade, 0, edge.top, w, y);
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             int foot = h - edge.bottom - px(40), times = foot - px(46);
             boolean headed = choosing || !word.equals("about");

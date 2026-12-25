@@ -78,9 +78,9 @@ final class Levels {
         if (sound) {
             // The steps the phone has, not the finger's way between them.
             float now = (float) step / steps;
-            gauge.show(step == 0 ? R.drawable.muted : R.drawable.speaker, now, Integer.toString(Math.round(100 * now)));
+            gauge.show(step == 0 ? R.drawable.muted : R.drawable.speaker, now, Integer.toString(Math.round(100 * now)), true);
         } else {
-            gauge.show(R.drawable.sun, level, level == 0 ? gauge.getContext().getString(R.string.auto) : Integer.toString(Math.round(100 * level)));
+            gauge.show(R.drawable.sun, level, level == 0 ? gauge.getContext().getString(R.string.auto) : Integer.toString(Math.round(100 * level)), false);
         }
     }
 

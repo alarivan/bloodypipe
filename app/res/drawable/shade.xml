@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Over the picture in fullscreen, so the controls can be read. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="#B00C1317" android:centerColor="#900C1317" android:endColor="#D00C1317" /></shape>
+<!-- Over the picture in fullscreen, so the controls can be read; light and even, so it stays well visible. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#730C1317" /></shape>
