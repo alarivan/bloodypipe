@@ -181,6 +181,8 @@ import VideoToolbox
     /// Whether it is set to play, as a pause button shows.
     var on: Bool { going && !ended && !failed }
     var playing: Bool { player.timeControlStatus == .playing }
+    /// Whether what is there broke off, or was given up.
+    var broken: Bool { brokeTold || failed }
     var waiting: Bool { !failed && (item?.status != .readyToPlay || player.timeControlStatus == .waitingToPlayAtSpecifiedRate) }
     /// Whether there is something to play.
     var begun: Bool { item != nil && !failed }

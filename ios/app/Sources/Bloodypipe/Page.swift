@@ -3,8 +3,8 @@ import UIKit
 /// A video on night water: the picture above, what moves it near the thumb. In fullscreen the picture is everything.
 @MainActor final class Page: UIView, UIGestureRecognizerDelegate {
     private static let jumps = 10
-    /// How long the controls stay in fullscreen.
-    private static let shownSeconds = 3.0
+    /// How long the controls stay in fullscreen; and once a video starts or goes on.
+    private static let shownSeconds = 3.0, startedSeconds = 0.6
     /// How far into a video that went on "start over" is offered.
     private static let againSeconds = 8.0
     /// Past this, "previous" has the start to go back to; Blood counts the same five seconds.
@@ -17,7 +17,8 @@ import UIKit
     /// Darkens the picture a little in fullscreen while the controls show; light and even, so it stays well visible.
     private let shade = UIView(), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
     private let jump: Jump, gauge: Gauge, captions = Captions(), levels: Levels
-    private let name, at, length, title, channel, about: UILabel
+    private let name = Name()
+    private let at, length, title, channel, about: UILabel
     private let why: UILabel
     private let details = Fading(), text = Linked()
     private var facts: [(UILabel, UILabel)] = []
@@ -44,6 +45,8 @@ import UIKit
     /// How long the comments were when more was asked for: once for each length.
     private var askedAt = 0
     private var revealed = true, dragging = false
+    /// Whether it played when last looked at; and whether, the next time it does, it was begun, and has not just caught up.
+    private var played = false, starting = false
     /// Whether "start over" is offered, and the place the video went on from.
     private var offered = false, from = 0.0
     private var hiding: Timer?, tick: Timer?
@@ -57,7 +60,8 @@ import UIKit
         jump = Jump(look)
         gauge = Gauge(look)
         levels = Levels(gauge)
-        name = label(18, look.text, .light)
+        name.font = font(18, .light)
+        name.textColor = look.text
         at = label(13, look.soft, digits: true)
         length = label(13, look.soft, digits: true)
         title = label(22, look.text, .light, lines: 0)
@@ -140,7 +144,8 @@ import UIKit
         pause = PlayPause(small: false, look) { [weak self] in
             Brain.it.tell("let_go")
             Playback.it.toggle()
-            self?.reveal(true)
+            // Once it plays, they follow that.
+            if !Playback.it.on { self?.reveal(true) }
         }
         again = wordButton("start over", 13, look) { [weak self] in
             Playback.it.seek(0)
@@ -171,7 +176,7 @@ import UIKit
         }
         line.onStep = { by in Playback.it.jump(Double(by * Page.jumps)) }
         for v in [at, length] { v.isAccessibilityElement = false }
-        name.accessibilityTraits = .header
+        name.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedName)))
 
         menu = Motion(choices, shade: dim, foot: naming, under: [details, byline, list, queueHead, words])
         // From back to front.
@@ -234,7 +239,7 @@ import UIKit
         why.isHidden = !failed
         for b in [pause, choose] as [Press?] { b?.isEnabled = !failed }
         // Over the picture the words stand where the pause sign does.
-        if other, isFull { reveal(revealed) }
+        if other, isFull { controls() }
         words.show(playing.tabs)
         let turned = another || playing.word != word
         var opens: Int?
@@ -250,6 +255,8 @@ import UIKit
             opens = playing.word == "chapters" ? max(0, list.here) : list.marked
         }
         let options = frame.lines ?? playing.choices, chosen = frame.lines != nil || !options.isEmpty, named = frame.lines != nil && frame.naming != nil
+        // Only then are the controls called for; other words below the picture change nothing about them.
+        let call = another || choosing != chosen
         menu.still = another
         menu.fill(chosen ? options : nil, frame.depth)
         if let queue = playing.queue {
@@ -272,8 +279,10 @@ import UIKit
         UIView.animate(withDuration: another ? 0 : 0.18, delay: 0, options: .allowUserInteraction) { self.fold.transform = self.wordy ? CGAffineTransform(rotationAngle: .pi) : .identity }
         naming.show(picking ? frame.naming : nil)
         let state = [choosing, picking, adding, typing, wordy, playing.queue != nil, playing.several]
-        // Not for each word from Blood: in fullscreen the controls come with it.
-        if turned || state != arranged { arrange() } else {
+        if turned || state != arranged {
+            arrange()
+            if call { reveal(true) }
+        } else {
             for b in [onward, choose] as [Press] where b.alpha > 0 { b.alpha = b.isEnabled ? 1 : 0.3 }
             setNeedsLayout()
         }
@@ -295,7 +304,12 @@ import UIKit
         details.contentOffset = .zero
         shape = Playback.it.shape ?? 16 / 9
         line.now = 0
+        line.letGo()
+        dragging = false
+        name.numberOfLines = 1
         pause.forget()
+        played = Playback.it.playing
+        starting = !played
         captions.write()
         isHidden = false
         revealed = true
@@ -371,6 +385,7 @@ import UIKit
         ground.isHidden = on
         backgroundColor = on ? .black : nil
         arrange()
+        reveal(true)
     }
 
     /// What stands where follows from fullscreen and whether the choices are open.
@@ -399,7 +414,7 @@ import UIKit
         menu.stand(choosing, shaded: isFull, footed: picking && adding && !isFull)
         // Over the picture it is brighter than as the choices' heading.
         name.textColor = isFull ? look.accent : look.text
-        reveal(true)
+        controls()
         setNeedsLayout()
     }
 
@@ -409,9 +424,19 @@ import UIKit
     }
 
     /// In fullscreen the controls show for a moment; otherwise, and while choosing, they stay.
-    private func reveal(_ show: Bool) {
+    private func reveal(_ show: Bool, for moment: Double = Page.shownSeconds) {
         hiding?.invalidate()
         revealed = show || !isFull || choosing
+        controls()
+        // The captions make way for the controls.
+        if isFull { setNeedsLayout() }
+        // A screen reader's finger has no eye to see them go, and a switch could not bring them back.
+        guard isFull, !choosing, revealed, !dragging, Playback.it.playing, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
+        hiding = .scheduledTimer(withTimeInterval: moment, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(false) } }
+    }
+
+    /// Which of the controls stand there, while they are revealed.
+    private func controls() {
         let queued = now?.queue != nil
         for v in [shade, name, line, at, length, chapter, again, back, previous, pause, onward, choose, full] as [UIView] {
             var seen = revealed
@@ -428,17 +453,12 @@ import UIKit
             let faint = (v === onward && !onward.isEnabled) || (v === choose && !choose.isEnabled)
             let to: CGFloat = seen ? faint ? 0.3 : 1 : 0
             // Unseen, it is not there to be tapped.
-            v.isUserInteractionEnabled = seen && v !== shade && v !== name && !(v === chapter && isFull)
+            v.isUserInteractionEnabled = seen && v !== shade && (v !== name || name.more) && !(v === chapter && isFull)
             v.accessibilityElementsHidden = !seen
             v.isAccessibilityElement = seen && v !== shade && v !== at && v !== length
             if v.alpha != to { UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { v.alpha = to } }
         }
         time()
-        // The captions make way for the controls.
-        if isFull { setNeedsLayout() }
-        // A screen reader's finger has no eye to see them go, and a switch could not bring them back.
-        guard isFull, !choosing, revealed, !dragging, Playback.it.playing, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
-        hiding = .scheduledTimer(withTimeInterval: Page.shownSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(false) } }
     }
 
     private func able() {
@@ -455,14 +475,25 @@ import UIKit
             setNeedsLayout()
         }
         able()
+        let p = Playback.it
+        // Stopped, over or broken off, it is begun anew; one that waits for what is to come only catches up.
+        if !p.on || p.broken { starting = true } else if played && p.playing { starting = false }
+        guard p.playing != played else { time(); return }
+        played = p.playing
         // Where it stops, the controls come.
-        if !Playback.it.playing && !revealed { reveal(true) } else if isFull && revealed && hiding?.isValid != true { reveal(true) } else { time() }
+        reveal(revealed || !played, for: played && starting ? Page.startedSeconds : Page.shownSeconds)
+        if played { starting = false }
     }
 
     private func time() {
         tick?.invalidate()
         guard id != 0 else { return }
         let p = Playback.it, live = p.live, end = p.length ?? 0, here = p.position
+        // Without a length the line rests, and so does the finger on it.
+        if end <= 0 {
+            line.letGo()
+            dragging = false
+        }
         if !dragging {
             line.end = max(1, end.rounded())
             line.now = end > 0 ? here : 0
@@ -512,6 +543,12 @@ import UIKit
     func onLine(_ touch: UITouch) -> Bool { id != 0 && line.isEnabled && revealed && line.frame.contains(touch.location(in: self)) }
 
     @objc private func retry() { Brain.it.tell("retry") }
+
+    @objc private func tappedName() {
+        name.numberOfLines = name.numberOfLines == 1 ? 0 : 1
+        setNeedsLayout()
+        reveal(true)
+    }
 
     @objc private func tapped() {
         // Beside a held video or the playlists' lines.
@@ -617,7 +654,8 @@ import UIKit
             put(dim, max(0, w - safe.right - 480), 0, w, h)
             let top = max(safe.top, 0) + 36, foot = h - max(safe.bottom, 12) - 44
             middle(back, left + 8, top)
-            put(name, left + 44, top - named / 2, right, top + named / 2)
+            // Its first line beside the arrow, however many there are.
+            put(name, left + 44, top - named / 2, right, top - named / 2 + name.high(right - left - 44))
             middle(pause, w / 2, h / 2, 80)
             middle(previous, w / 2 - 88, h / 2)
             middle(onward, w / 2 + 88, h / 2)
@@ -642,9 +680,10 @@ import UIKit
             put(jump, 0, safe.top, w, y)
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             let foot = foot0 - 32, times = foot - 46, headed = choosing || word != "about"
+            let nameHigh = name.high(right - left)
             // The words end where the line can be touched.
             put(words, max(l, (w - words.wide) / 2), times - 90, min(r, (w + words.wide) / 2), times - 42)
-            let end = times - (wordy ? 86 : 28), under = y + 16, title1 = headed ? named : 0
+            let end = times - (wordy ? 86 : 28), under = y + 16, title1 = headed ? nameHigh : 0
             put(details, l, y, r, max(y, end))
             let byHigh = byline.superview === self ? bylineHigh(right - left) : 0
             // As the details have them, the last button reaches 14 into the side.
@@ -707,8 +746,14 @@ import UIKit
             stand(0)
         }
         put(why, from, over - 24, to, over + high + 24)
-        // It has the title's place first.
-        name.isHidden = isFull && !why.isHidden && over < name.frame.maxY
+        // It has the title's place first, and an opened title ends above it.
+        if isFull, !why.isHidden {
+            let top = name.frame.minY
+            name.isHidden = over < top + named
+            if over < name.frame.maxY { put(name, left + 44, top, right, max(top + named, over)) }
+        } else { name.isHidden = false }
+        name.fit()
+        name.isUserInteractionEnabled = name.more && name.accessibilityElementsHidden == false
         if !isFull { write(right - left) }
         host?.sink.laid()
     }
@@ -746,6 +791,23 @@ import UIKit
         channel.frame = CGRect(x: 0, y: (b - c - d) / 2, width: end, height: c)
         about.frame = CGRect(x: 0, y: channel.frame.maxY, width: end, height: d)
     }
+}
+
+/// The video's name: one that is cut off opens to all its lines with a tap and closes with another. Else it is as what
+/// lies behind it.
+private final class Name: UILabel {
+    /// Whether there is more of it to open, or to close.
+    private(set) var more = false
+
+    func fit() {
+        let whole = numberOfLines != 1
+        more = whole ? sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height > font.lineHeight * 1.5 : sizeThatFits(.zero).width > bounds.width + 0.5
+        accessibilityTraits = more ? [.header, .button] : .header
+        accessibilityValue = !more ? nil : whole ? "expanded" : "collapsed"
+    }
+
+    /// 48 high for a finger.
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: min(0, (font.lineHeight - 48) / 2)).contains(p) }
 }
 
 /// A scrolling text that fades at its ends.

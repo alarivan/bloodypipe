@@ -630,10 +630,20 @@ private final class DialView: UIView {
         onMove(now)
     }
 
-    override func beginTracking(_ t: UITouch, with e: UIEvent?) -> Bool { take(t); return true }
-    override func continueTracking(_ t: UITouch, with e: UIEvent?) -> Bool { take(t); return true }
-    override func endTracking(_ t: UITouch?, with e: UIEvent?) { onLet(now) }
-    override func cancelTracking(with e: UIEvent?) { onLet(now) }
+    /// Whether the finger on it leads: one that held the line of the video before is no more than resting on it.
+    private var led = false
+    func letGo() { led = false }
+
+    override func beginTracking(_ t: UITouch, with e: UIEvent?) -> Bool {
+        led = true
+        take(t)
+        return true
+    }
+    override func continueTracking(_ t: UITouch, with e: UIEvent?) -> Bool { if led { take(t) }; return true }
+    override func endTracking(_ t: UITouch?, with e: UIEvent?) {
+        if led { onLet(now) }
+    }
+    override func cancelTracking(with e: UIEvent?) { if led { onLet(now) } }
     override func accessibilityIncrement() { onStep(1) }
     override func accessibilityDecrement() { onStep(-1) }
 }
