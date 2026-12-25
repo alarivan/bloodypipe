@@ -9,7 +9,7 @@
     <app.bloodpipe.Captions android:id="@+id/captions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
         android:paddingHorizontal="8dp" />
     <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
-        android:textColor="@color/night_firm" android:textFontWeight="300" android:textSize="18sp" />
+        android:textColor="@color/accent" android:textFontWeight="300" android:textSize="18sp" />
     <ScrollView android:id="@+id/details" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="28dp"
         android:overScrollMode="never" android:requiresFadingEdge="vertical" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
@@ -58,7 +58,7 @@
         <app.bloodpipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
     </HorizontalScrollView>
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
-        android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_firm" android:textFontWeight="300"
+        android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/accent" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />
     <app.bloodpipe.Choices android:id="@+id/choices" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="28dp"
         android:overScrollMode="never" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="invisible" />
@@ -84,5 +84,5 @@
     <!-- On a video that goes on where it was left, for a moment. It stands among the times, its words at their height. -->
     <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
         android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
-        android:text="@string/start_over" android:textColor="@color/night_firm" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
+        android:text="@string/start_over" android:textColor="@color/accent" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
 </merge>

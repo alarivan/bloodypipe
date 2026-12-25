@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The black look: the lake at night with its water gone. See Look.java. -->
+<!-- The black look: the lake at night with its water gone, and a clear blue. See Look.java. -->
 <resources>
     <color name="night_top">#000000</color>
     <color name="night_bottom">#000000</color>
+    <color name="accent">#7DB7FF</color>
     <color name="veil_top">#A6000000</color>
     <color name="veil_middle">#E6000000</color>
 </resources>
