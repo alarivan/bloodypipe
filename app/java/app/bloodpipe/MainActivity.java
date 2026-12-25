@@ -129,14 +129,16 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setItemsCanFocus(true);
         results.setAdapter(videos);
         results.drags(videos);
-        results.setOnItemLongClickListener((list, row, i, id) -> {
+        videos.tap = video -> {
             stopTyping.run();
-            return Videos.hold(list.getItemAtPosition(i));
-        });
-        results.setOnItemClickListener((list, row, i, id) -> {
+            Brain.it.tell("play", video.optString("id"));
+        };
+        videos.hold = video -> {
             stopTyping.run();
-            Brain.it.tell("play", ((JSONObject) list.getItemAtPosition(i)).optString("id"));
-        });
+            return Videos.hold(video);
+        };
+        results.setOnItemLongClickListener((list, row, i, id) -> videos.hold.test((JSONObject) list.getItemAtPosition(i)));
+        results.setOnItemClickListener((list, row, i, id) -> videos.tap.accept((JSONObject) list.getItemAtPosition(i)));
         results.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView list, int now) {
                 if (now == SCROLL_STATE_IDLE) return;
@@ -148,8 +150,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
             @Override public void onScroll(AbsListView list, int first, int shown, int total) {
                 // The header counts too, on an empty list as well.
-                if (videos.getCount() == 0 || total == askedAt || first + shown < total - 6 || !state.equals("ready")) return;
-                askedAt = total;
+                if (videos.getCount() == 0 || videos.rows() == askedAt || first + shown < total - 6 || !state.equals("ready")) return;
+                askedAt = videos.rows();
                 Brain.it.tell("more");
             }
         });
@@ -211,8 +213,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // The water runs under the camera's cutout; what is read or tapped does not.
             int above = top + Math.round(4 * dp);
             boolean moved = above != results.getPaddingTop();
-            results.setPadding(bars.left, above, bars.right, results.getPaddingBottom());
-            strip.setPadding(bars.left, 0, bars.right, bottom);
+            results.setPadding(results.getPaddingLeft(), above, results.getPaddingRight(), results.getPaddingBottom());
             // A list at its start stays there; it counts with the new space only once laid out.
             if (moved) results.post(() -> {
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
@@ -235,7 +236,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         strip.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
         if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
-        if (saved == null) receive(getIntent());
+        if (saved != null) return;
+        // Started by its icon, not by a link: the app begins where it was asked to.
+        if (Brain.it.isNew() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
+        receive(getIntent());
     }
 
     /** A video opened or shared from another app. */
@@ -349,7 +353,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
         boolean other = frame.getLong("page") != shown;
-        list(frame.getLong("page"), frame.optJSONObject("head"), frame.getJSONArray("videos"));
+        list(frame.getLong("page"), frame.getString("lists"), frame.optJSONObject("head"), frame.getJSONArray("videos"));
         tabs.show(frame.getJSONArray("tabs"));
         if (other) tabs.post(tabs::seeOpen);
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
@@ -368,8 +372,34 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (open != page.isOpen()) opened();
     }
 
+    /** How many videos stand side by side in the width there is. */
+    private int across(String layout) {
+        int wide = getResources().getConfiguration().screenWidthDp;
+        return switch (layout) {
+            case "rows" -> wide >= 600 ? 2 : 1;
+            case "grid" -> Math.max(2, wide / 200);
+            case "cards" -> Math.max(1, wide / 380);
+            default -> 1;
+        };
+    }
+
+    /** The width changed, as on turning: others may stand side by side now, and the video at the top stays there. */
+    private void reshape() {
+        int at = results.getFirstVisiblePosition(), across = across(videos.layout());
+        View top = results.getChildAt(0);
+        if (across == videos.across() || top == null) {
+            videos.shape(videos.layout(), across);
+            return;
+        }
+        // The header is the first position; above all rows it is -1.
+        int row = at == 0 ? -1 : videos.first(at - 1), y = top.getTop() - results.getPaddingTop();
+        results.callOff();
+        videos.shape(videos.layout(), across);
+        results.setSelectionFromTop(videos.line(row) + 1, y);
+    }
+
     /** Fills the list. One left comes back where it was, and rows stay under the finger when others come above. */
-    private void list(long next, JSONObject channel, JSONArray rows) {
+    private void list(long next, String layout, JSONObject channel, JSONArray rows) {
         int at = results.getFirstVisiblePosition();
         boolean turned = next != shown, fresh = videos.getCount() == 0;
         // The rows in sight, and where each stands.
@@ -377,25 +407,28 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         int[] ys = new int[Math.max(1, results.getChildCount())];
         for (int i = 0; i < results.getChildCount(); i++) {
             ys[i] = results.getChildAt(i).getTop() - results.getPaddingTop();
-            // The header is the first position; the rows follow it.
-            if (!turned && at + i > 0) ids[i] = videos.getItem(at + i - 1).optString("id");
+            // The header is the first position; the lines follow it.
+            // Those not laid out anew since the last frame may stand past its end.
+            if (!turned && at + i > 0 && at + i <= videos.getCount()) ids[i] = videos.getItem(at + i - 1).optString("id");
         }
         if (turned) {
-            places.put(shown, new int[] {at, ys[0]});
+            // By its row: lines may hold others by the time it is shown again.
+            places.put(shown, new int[] {at == 0 ? -1 : videos.first(at - 1), ys[0]});
             shown = next;
             askedAt = 0;
             results.callOff();
         }
         head.show(channel);
+        videos.shape(layout, across(layout));
         videos.set(rows);
         if (turned) {
-            int[] place = places.getOrDefault(next, new int[2]);
-            results.setSelectionFromTop(place[0], place[1]);
+            int[] place = places.getOrDefault(next, new int[] {-1, 0});
+            results.setSelectionFromTop(videos.line(place[0]) + 1, place[1]);
         } else if (fresh) {
             results.setSelectionFromTop(0, 0);
         } else if (at > 0) {
             for (int i = 0; i < ids.length; i++) {
-                int now = videos.find(ids[i]) + 1;
+                int now = videos.line(videos.find(ids[i])) + 1;
                 // Gone, or moved up as one just watched does: the row after it is held on to.
                 if (now < at + i) continue;
                 if (now > at + i) results.setSelectionFromTop(now, ys[i]);
@@ -420,7 +453,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override public void full(boolean on, boolean wide) {
-        if (!on) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
+        // A tablet is read either way up, and is left as it is held.
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (!on) setRequestedOrientation(tablet ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
         else if (wide) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         fill(on);
     }
@@ -443,6 +478,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     @Override public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
+        reshape();
         if (page.isOpen()) turned(now);
     }
 
@@ -486,14 +522,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private void place() {
         int height = root.getHeight(), room = field.getWidth();
         if (height == 0 || room == 0) return;
+        // On a wide screen what is read stands in the middle, no wider than 600dp; videos side by side take it all.
+        int spare = Math.max(0, (root.getWidth() - left - right - Math.round(600 * dp)) / 2);
+        int side = videos.across() > 1 ? 0 : spare;
+        strip.setPadding(left + spare, 0, right + spare, bottom);
         // The small video stands on the navigation bar, and what stood there stands on it, a little closer.
         boolean stripped = strip.isOpen() && !field.hasFocus() && !hadKeyboard && !picker.isOpen();
         strip.setVisibility(stripped ? View.VISIBLE : View.INVISIBLE);
         int under = stripped ? Math.max(bottom, strip.getHeight() - Math.round(16 * dp)) : bottom;
         // The list ends above what stands at its foot.
         int below = under + Math.round(120 * dp);
-        if (results.getPaddingBottom() != below) {
-            results.setPadding(results.getPaddingLeft(), results.getPaddingTop(), results.getPaddingRight(), below);
+        if (results.getPaddingBottom() != below || results.getPaddingLeft() != left + side || results.getPaddingRight() != right + side) {
+            results.setPadding(left + side, results.getPaddingTop(), right + side, below);
         }
         CharSequence words = field.length() > 0 ? field.getText() : field.getHint();
         float px = getResources().getDisplayMetrics().scaledDensity, small = 26 * px, large = 58 * px;
@@ -521,8 +561,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         picker.place(low, height, top);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(low - 30 * dp);
-        if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top) {
-            wordList.setPadding(0, top, 0, end);
+        if (wordList.getPaddingBottom() != end || wordList.getPaddingTop() != top || wordList.getPaddingLeft() != left + spare) {
+            wordList.setPadding(left + spare, top, right + spare, end);
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }

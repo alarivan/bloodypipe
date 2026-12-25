@@ -30,6 +30,11 @@ final class Pictures {
     private Pictures() {}
 
     static void show(ImageView view, String url) {
+        show(view, url, url);
+    }
+
+    /** As {@link #show(ImageView, String)}, taking {@code other} where there is no picture at {@code url}. */
+    static void show(ImageView view, String url, String other) {
         if (url.equals(view.getTag())) return;
         boolean night = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         ColorMatrix muted = new ColorMatrix();
@@ -45,7 +50,8 @@ final class Pictures {
         net.execute(() -> {
             // Scrolled past before its turn came.
             if (!url.equals(view.getTag())) return;
-            Bitmap made = load(url);
+            Bitmap first = load(url);
+            Bitmap made = first != null || other.equals(url) ? first : load(other);
             if (made != null) cache.put(url, made);
             main.post(() -> {
                 if (!url.equals(view.getTag()) || view.getDrawable() != null) return;

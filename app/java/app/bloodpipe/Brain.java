@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -76,6 +77,7 @@ final class Brain {
         if (app != null) return;
         app = context.getApplicationContext();
         folder = app.getFilesDir();
+        tell("locale", Locale.getDefault().toLanguageTag());
         tell("start", read("saved.json"));
         tell("history", read("history.json"));
         tell("playlists", read("playlists.json"));

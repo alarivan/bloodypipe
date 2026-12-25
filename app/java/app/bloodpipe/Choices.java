@@ -14,8 +14,13 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb; the playlists' lines too. */
+/**
+ * The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb; the playlists' lines and the
+ * settings too.
+ */
 final class Choices extends ScrollView {
+    /** Lines no wider than this: a name and what it is set to stay one thing. */
+    private static final int WIDEST = 480;
     private final LinearLayout rows;
     /** Only a touch that no line took comes to this view itself. */
     private final GestureDetector beside;
@@ -41,6 +46,9 @@ final class Choices extends ScrollView {
         while (rows.getChildCount() > all.length()) rows.removeViewAt(rows.getChildCount() - 1);
         while (rows.getChildCount() < all.length()) LayoutInflater.from(getContext()).inflate(R.layout.choice, rows);
         StringBuilder now = new StringBuilder();
+        // Lines that are moved into an order leave room for that, the first too.
+        boolean ordered = false;
+        for (int i = 0; i < all.length(); i++) ordered |= all.optJSONObject(i).optBoolean("up");
         for (int i = 0; i < all.length(); i++) {
             JSONObject choice = all.optJSONObject(i);
             String key = choice.optString("key"), words = choice.optString("name"), set = choice.optString("value");
@@ -54,7 +62,12 @@ final class Choices extends ScrollView {
             value.setTextColor(getContext().getColor(off ? R.color.soft : R.color.accent));
             value.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.tick : 0, 0);
             row.setActivated(on);
-            row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);
+            if (choice.optBoolean("toggle")) row.setContentDescription(getContext().getString(on ? R.string.switched_on : R.string.switched_off, words));
+            else row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);
+            View up = row.findViewById(R.id.up);
+            up.setVisibility(choice.optBoolean("up") ? View.VISIBLE : ordered ? View.INVISIBLE : View.GONE);
+            up.setContentDescription(getContext().getString(R.string.raise, words));
+            up.setOnClickListener(v -> Brain.it.tell("raise", key));
             row.setOnClickListener(v -> {
                 if (settings) phone.run();
                 else Brain.it.tell("choose", key);
@@ -65,6 +78,14 @@ final class Choices extends ScrollView {
         keys = now.toString();
         seek = true;
         requestLayout();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        LayoutParams room = (LayoutParams) rows.getLayoutParams();
+        int widest = Math.round(WIDEST * getResources().getDisplayMetrics().density);
+        room.width = Math.min(widest, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
+        room.gravity = Gravity.CENTER_HORIZONTAL;
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

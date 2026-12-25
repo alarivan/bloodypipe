@@ -663,6 +663,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             below(chapter, middle, foot + px(16), right - left - px(196), px(36));
             put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
+            // On a wide upright screen only the picture takes all of it.
+            int over = Math.max(0, (w - edge.left - edge.right - px(640)) / 2);
+            int from = edge.left + over, to = w - edge.right - over;
+            left += over;
+            right -= over;
             // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
             int high = Math.min(Math.round((w - edge.left - edge.right) / shape), !choosing && h > px(560) ? h / 2 : h / 3), y = edge.top + high;
             picture(edge.left, edge.top, w - edge.right, y);
@@ -671,15 +676,15 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             int foot = h - edge.bottom - px(56), times = foot - px(70);
             boolean headed = choosing || listing();
             // The words end where the line can be touched.
-            put(wordRow, edge.left, times - px(88), w - edge.right, times - px(40));
+            put(wordRow, from, times - px(88), to, times - px(40));
             int end = times - px(wordy ? 84 : 28);
-            put(details, edge.left, y, w - edge.right, Math.max(y, end));
+            put(details, from, y, to, Math.max(y, end));
             int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
             int listed = under + titleHigh + (word.equals("queue") ? px(48) : 0);
             put(queueHead, left, under + titleHigh, right, under + titleHigh + px(48));
-            put(list, edge.left, listed, w - edge.right, Math.max(listed, end));
+            put(list, from, listed, to, Math.max(listed, end));
             // At the foot of the lines, where the words are.
-            put(newPlaylist, edge.left, times - px(88), w - edge.right, times - px(40));
+            put(newPlaylist, from, times - px(88), to, times - px(40));
             if (headed) put(name, left, under, right, under + titleHigh);
             else put(name, 0, 0, 0, 0);
             put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking ? 96 : 68)));

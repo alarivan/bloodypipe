@@ -81,5 +81,8 @@
     <string name="live">Live</string>
     <string name="choices">Playback choices</string>
     <string name="chosen">%s, chosen</string>
+    <string name="switched_on">%s, on</string>
+    <string name="switched_off">%s, off</string>
+    <string name="raise">Move %s up</string>
     <string name="failed">Couldn\'t reach YouTube.\nTap to try again.</string>
 </resources>

@@ -30,6 +30,12 @@ public final class Thumbnail extends ImageView {
         invalidate();
     }
 
+    /** Where no height is given, a video's own shape. */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        super.onMeasure(widthSpec, heightSpec);
+        if (MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredWidth() * 9 / 16f));
+    }
+
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
         shade.setShader(new LinearGradient(0, h - 28 * dp, 0, h, 0, 0x99000000, Shader.TileMode.CLAMP));
