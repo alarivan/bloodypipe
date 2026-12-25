@@ -147,7 +147,7 @@ final class Tool: Press {
 /// The arrow under the time line, which opens the menu and closes it. A finger that moves sideways from it goes on along
 /// the line, as if it had begun there; one that only slipped does nothing.
 final class Arrow: Press {
-    var onAlong: (UITouch) -> Void = { _ in }
+    var onAlong: (_ t: UITouch, _ begins: Bool) -> Void = { _, _ in }
     var onLet: () -> Void = {}
     /// Whether the line may have the finger, and has it.
     var free: () -> Bool = { false }
@@ -162,7 +162,7 @@ final class Arrow: Press {
     }
 
     override func continueTracking(_ t: UITouch, with e: UIEvent?) -> Bool {
-        let now = t.location(in: self).x
+        let now = t.location(in: self).x, was = along
         if !along, abs(now - x) > 10, free() {
             if slipped { along = true } else {
                 slipped = true
@@ -170,7 +170,7 @@ final class Arrow: Press {
                 x = now
             }
         }
-        if along { onAlong(t) }
+        if along { onAlong(t, !was) }
         return slipped ? true : super.continueTracking(t, with: e)
     }
 

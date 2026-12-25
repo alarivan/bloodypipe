@@ -41,6 +41,8 @@ import VideoToolbox
     /// What Blood last heard of this video.
     private var told: Found?
     private var looping = false
+    /// Whether it goes from its end to its start by itself, for which iOS stops it for a moment.
+    private(set) var rounding = false
     private(set) var ended = false
     /// Whether a screen is there to see the picture, or the popup.
     private var seen = true
@@ -333,6 +335,7 @@ import VideoToolbox
         wished = nil
         master = nil
         rewound = now?.rewound ?? 0
+        rounding = false
         ended = false
         interrupted = false
         player.pause()
@@ -511,6 +514,7 @@ import VideoToolbox
 
     private func finished() {
         if looping {
+            rounding = true
             stayAwake()
             seek(0)
             player.play()
@@ -543,6 +547,8 @@ import VideoToolbox
     private func lightUp() { UIApplication.shared.isIdleTimerDisabled = on && now?.small == false }
 
     private func news() {
+        // It says that it plays and only then stops: what tells is that it moved on.
+        if position > 0.3 { rounding = false }
         lightUp()
         tell()
         Session.it.refresh()

@@ -87,7 +87,10 @@ import UIKit
         ground.colors = [look.waterTop.cgColor, look.waterBottom.cgColor]
         layer.addSublayer(ground)
         build()
-        NotificationCenter.default.addObserver(self, selector: #selector(changed), name: Playback.changed, object: nil)
+        // The app back in front may have a turn to make up for.
+        for n in [Playback.changed, UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
+        }
         for n in [UIAccessibility.voiceOverStatusDidChangeNotification, UIAccessibility.switchControlStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(aided), name: n, object: nil)
         }
@@ -158,7 +161,7 @@ import UIKit
         arrow.accessibilityLabel = "Menu"
         arrow.onTap { [weak self] in if let self, arrow.tapped { unfold(!unfolded) } }
         arrow.free = { [weak self] in self?.line.isEnabled == true }
-        arrow.onAlong = { [weak self] in self?.line.lead($0) }
+        arrow.onAlong = { [weak self] in self?.line.lead($0, begins: $1) }
         arrow.onLet = { [weak self] in self?.line.leave() }
         pause = PlayPause(small: false, look) { [weak self] in
             Brain.it.tell("let_go")
@@ -523,7 +526,7 @@ import UIKit
         let p = Playback.it
         // Stopped, over or broken off, it is begun anew; one that waits for what is to come only catches up.
         if !p.on || p.broken { starting = true } else if played && p.playing { starting = false }
-        guard p.playing != played else { time(); return }
+        guard p.playing != played, !(p.rounding && p.on) else { time(); return }
         played = p.playing
         // Where it stops, the controls come.
         reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil)
@@ -605,7 +608,8 @@ import UIKit
         guard by != 0, Playback.it.length != nil || Playback.it.live else { return }
         Playback.it.jump(Double(by))
         jump.show(by)
-        time()
+        // A file is there at once: nothing else would call the controls to stay.
+        if isFull && revealed { reveal(true) } else { time() }
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -627,9 +631,10 @@ import UIKit
         sinking = !isFull
         menuing = false
         if sinking {
-            // The menu is taken up at the arrow, or as far beside it as a thumb may miss it by; and down there, at the line and on itself.
+            // The menu is taken up at the arrow, or as far beside it as a thumb may miss it by; and down there, at the line and
+            // on itself. Up once more it stays, and is no tap.
             let near = !arrow.isHidden && arrow.frame.insetBy(dx: -20, dy: -20).contains(start)
-            menuing = unfolded ? by.y > 0 && (near || line.frame.contains(start) || drawer.frame.contains(start)) : by.y < 0 && near
+            menuing = near && (unfolded || by.y < 0) || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
             if menuing {
                 // The line had the finger first, and goes back to where it was.
                 line.letGo()

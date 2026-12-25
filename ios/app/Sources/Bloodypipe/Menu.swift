@@ -626,7 +626,10 @@ private final class DialView: UIView {
     override var isEnabled: Bool { didSet { setNeedsLayout() } }
 
     /// A finger that came down beside it goes on along it, and leaves it.
-    func lead(_ t: UITouch) { led = true; take(t) }
+    func lead(_ t: UITouch, begins: Bool) {
+        if begins { led = true }
+        if led { take(t) }
+    }
     func leave() { if led { onLet(now) } }
 
     private func take(_ t: UITouch) {
