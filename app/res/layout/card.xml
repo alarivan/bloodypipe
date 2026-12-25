@@ -13,7 +13,7 @@
                 android:layout_marginTop="4dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft"
                 android:textFontWeight="350" android:textSize="13sp" />
         </LinearLayout>
-        <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="-12dp"
+        <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginRight="-12dp"
             android:background="@null" android:src="@drawable/forget" android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

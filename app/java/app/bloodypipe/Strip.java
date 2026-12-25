@@ -55,6 +55,20 @@ public final class Strip extends LinearLayout implements Player.Listener {
         });
     }
 
+    /** Its buttons stand on the hand's side; the picture stays before the words. */
+    void handed() {
+        float dp = getResources().getDisplayMetrics().density;
+        View close = findViewById(R.id.strip_close);
+        LinearLayout row = (LinearLayout) close.getParent();
+        row.removeView(pause);
+        row.removeView(close);
+        row.addView(pause, Hand.left ? 0 : -1);
+        row.addView(close, Hand.left ? 0 : -1);
+        int near = Math.round(8 * dp), far = Math.round(20 * dp);
+        row.setPadding(Hand.left ? near : far, 0, Hand.left ? far : near, 0);
+        ((LayoutParams) box().getLayoutParams()).leftMargin = Hand.left ? Math.round(6 * dp) : 0;
+    }
+
     boolean isOpen() {
         return id != 0;
     }

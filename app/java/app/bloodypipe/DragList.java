@@ -69,7 +69,8 @@ public final class DragList extends ListView {
         if (i == INVALID_POSITION) return false;
         View row = getChildAt(i - getFirstVisiblePosition());
         View handle = row.findViewById(R.id.handle);
-        if (handle == null || handle.getVisibility() != VISIBLE || x < row.getLeft() + handle.getLeft()) return false;
+        if (handle == null || handle.getVisibility() != VISIBLE || 
+                (Hand.left ? x > row.getLeft() + handle.getRight() : x < row.getLeft() + handle.getLeft())) return false;
         // One still flying stops.
         smoothScrollBy(0, 0);
         from = to = i;

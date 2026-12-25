@@ -4,6 +4,6 @@
     <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
         android:ellipsize="end" android:gravity="center" android:maxLines="1" android:paddingHorizontal="64dp"
         android:textColor="@color/accent" android:textFontWeight="300" android:textSize="18sp" />
-    <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="end|center_vertical"
-        android:layout_marginEnd="12dp" android:background="@null" android:src="@drawable/forget" />
+    <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_vertical"
+        android:layout_marginHorizontal="12dp" android:background="@null" android:src="@drawable/forget" />
 </FrameLayout>

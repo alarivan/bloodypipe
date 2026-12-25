@@ -818,7 +818,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (isFull) {
             picture(0, 0, w, h);
             for (View v : new View[] {jump, shade, findViewById(R.id.gauge)}) put(v, 0, 0, w, h);
-            put(dim, Math.max(0, w - edge.right - px(480)), 0, w, h);
+            put(dim, Hand.left ? 0 : Math.max(0, w - edge.right - px(480)), 0, Hand.left ? Math.min(w, edge.left + px(480)) : w, h);
+            dim.setScaleX(Hand.left ? -1 : 1);
             // Under the line there is room for the chapter's name.
             int top = edge.top + px(36), foot = h - edge.bottom - px(52);
             middle(back, left + px(8), top);
@@ -830,17 +831,21 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             middle(pause, w / 2, h / 2);
             middle(previous, w / 2 - px(88), h / 2);
             middle(next, w / 2 + px(88), h / 2);
-            middle(full, right - px(8), foot);
-            middle(choose, right - px(60), foot);
+            // The time line runs beside the two at the hand's side.
+            middle(full, Hand.left ? left + px(8) : right - px(8), foot);
+            middle(choose, Hand.left ? left + px(60) : right - px(60), foot);
+            int from = left + (Hand.left ? px(100) : 0), to = right - (Hand.left ? 0 : px(100));
             int a = px(64), atHigh = height(at, a);
-            put(at, left, foot - atHigh / 2, left + a, foot + atHigh / 2);
+            put(at, from, foot - atHigh / 2, from + a, foot + atHigh / 2);
             height(length, a);
-            put(length, right - px(100) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(100), foot + atHigh / 2);
-            put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
-            int middle = (left + px(44) + right - px(152)) / 2;
+            put(length, to - length.getMeasuredWidth(), foot - atHigh / 2, to, foot + atHigh / 2);
+            put(line, from + px(44), foot - px(24), to - px(52), foot + px(24));
+            int middle = (from + px(44) + to - px(52)) / 2;
             below(chapter, middle, foot + px(16), right - left - px(196), px(36));
             // Only while chosen, here and below: on their way out they stay where they stood.
-            if (choosing) put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
+            // On the left they begin under the way back.
+            if (choosing && Hand.left) put(choices, left, top + px(24), left + px(270), foot - px(28));
+            else if (choosing) put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
             // On a wide upright screen only the picture takes all of it.
             int over = Math.max(0, (w - edge.left - edge.right - px(640)) / 2);
@@ -876,17 +881,18 @@ final class VideoPage extends ViewGroup implements Player.Listener {
                 // Six in a row, 48dp each; pause in the middle where there is room.
                 int end6 = right - px(4), after = Math.min(w / 2 + px(50), end6 - px(96)), middle = Math.min(w / 2, after - px(48));
                 int before = 2 * middle - after;
-                narrow(back, Math.min(left + px(16), before - px(48)), foot);
-                narrow(previous, before, foot);
-                narrow(pause, middle, foot);
-                narrow(next, after, foot);
-                narrow(choose, (after + end6) / 2, foot);
-                narrow(full, end6, foot);
+                narrow(back, turned(Math.min(left + px(16), before - px(48)), w), foot);
+                // Previous stays before next.
+                narrow(previous, Hand.left ? w - after : before, foot);
+                narrow(pause, turned(middle, w), foot);
+                narrow(next, Hand.left ? w - before : after, foot);
+                narrow(choose, turned((after + end6) / 2, w), foot);
+                narrow(full, turned(end6, w), foot);
             } else {
-                middle(back, left + px(36), foot);
+                middle(back, turned(left + px(36), w), foot);
                 middle(pause, w / 2, foot);
-                middle(choose, right - px(96), foot);
-                middle(full, right - px(36), foot);
+                middle(choose, turned(right - px(96), w), foot);
+                middle(full, turned(right - px(36), w), foot);
             }
             // The line runs edge to edge; its padding is room for the dot.
             put(line, left - line.getPaddingLeft(), times - px(42), right + line.getPaddingRight(), times + px(6));
@@ -901,11 +907,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             height(chapter, Math.max(0, w / 2 - px(36) - beside));
             put(chapter, beside, times, beside + chapter.getMeasuredWidth(), times + px(32));
         }
-        int low = picture.getBottom(), far = picture.getRight();
+        int low = picture.getBottom(), near = picture.getLeft(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));
-        if (isFull && choosing) far = Math.min(far, choices.getLeft());
+        if (isFull && choosing && Hand.left) near = Math.max(near, choices.getRight());
+        else if (isFull && choosing) far = Math.min(far, choices.getLeft());
         captions.fit(picture.getWidth(), picture.getHeight());
-        put(captions, picture.getLeft(), picture.getTop(), Math.max(picture.getLeft(), far), low - px(8));
+        put(captions, near, picture.getTop(), Math.max(near, far), low - px(8));
         // A tall picture would leave it little room in fullscreen. There the buttons stand in the middle, and it below them.
         int rim = Math.max(edge.left, edge.right), from = isFull ? rim : picture.getLeft(), to = isFull ? w - rim : picture.getRight();
         int high = height(why, to - from);
@@ -939,6 +946,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         boolean whole = name.getLineCount() > 1, more = whole || name.getLayout().getEllipsisCount(0) > 0;
         name.setClickable(more);
         name.setStateDescription(more ? getContext().getString(whole ? R.string.expanded : R.string.collapsed) : null);
+    }
+
+    /** Where what stands at {@code x} for the right hand stands for this one. */
+    private static int turned(int x, int w) {
+        return Hand.left ? w - x : x;
     }
 
     private void middle(View v, int x, int y) {

@@ -81,7 +81,7 @@ final class Brain {
         if (app == null) {
             app = context.getApplicationContext();
             folder = app.getFilesDir();
-            tell("start", read("saved.json"));
+            step("{\"t\":\"start\",\"text\":" + JSONObject.quote(read("saved.json")) + ",\"ok\":" + Hand.isNew(app) + "}", NOTHING);
             tell("history", read("history.json"));
             tell("playlists", read("playlists.json"));
             Pictures.keptIn(new File(folder, "pictures"));

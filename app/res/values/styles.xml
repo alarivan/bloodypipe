@@ -54,6 +54,9 @@
         <item name="android:textFontWeight">350</item>
         <item name="android:textSize">12sp</item>
     </style>
+    <string name="primary_hand">Choose your primary hand</string>
+    <string name="left">left</string>
+    <string name="right">right</string>
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
     <string name="keep">Keep</string>

@@ -18,6 +18,10 @@ final class Water extends View {
     private final Runnable redraw = this::invalidate;
     private boolean moving = true;
     private float horizon;
+    /** Where words stand in it, and how much calmer it is there. */
+    private float from, to, calm;
+    /** A wave under way: where it began, how far it is, and how it pushes, to the left when negative. */
+    private float waveX, waveY, reach, push;
 
     public Water(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -31,6 +35,19 @@ final class Water extends View {
         this.moving = moving;
         this.horizon = horizon;
         invalidate();
+    }
+
+    void asked(float from, float to, float calm) {
+        this.from = from;
+        this.to = to;
+        this.calm = calm;
+    }
+
+    void wave(float x, float y, float reach, float push) {
+        waveX = x;
+        waveY = y;
+        this.reach = reach;
+        this.push = push;
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
@@ -48,7 +65,15 @@ final class Water extends View {
             float length = (14 + noise(i) * 70 * (.4f + d)) * dp;
             float span = getWidth() + 120 * dp;
             float x = (noise(i + 40) * span + ((float) Math.sin(t * .11f + i) * 18 + t * (1.5f + d * 3)) * dp) % span - 60 * dp;
-            ripple.setAlpha(Math.round(255 * (.05f + .13f * Math.max(0, (float) Math.sin(t * .35f + noise(i + 7) * 6.3f)))));
+            float seen = .05f + .13f * Math.max(0, (float) Math.sin(t * .35f + noise(i + 7) * 6.3f));
+            if (y > from && y < to) seen *= 1 - .75f * calm;
+            if (push != 0) {
+                double off = Math.hypot(x + length / 2 - waveX, (y - waveY) * 2.2) - reach;
+                float near = (float) Math.max(0, 1 - Math.abs(off) / (70 * dp));
+                seen += near * .5f * Math.abs(push);
+                x += near * 16 * dp * Math.signum(push);
+            }
+            ripple.setAlpha(Math.round(255 * seen));
             canvas.drawLine(x, y, x + length, y, ripple);
         }
         again(this, redraw);

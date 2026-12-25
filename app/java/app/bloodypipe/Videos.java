@@ -322,12 +322,14 @@ final class Videos extends BaseAdapter {
             stack.setBackgroundResource(playlist ? R.drawable.stack : 0);
             stack.setPadding(0, playlist ? Math.round(4 * row.getResources().getDisplayMetrics().density) : 0, 0, 0);
         }
+        if (view instanceof Row) Hand.side(view.findViewById(R.id.handle));
         if (view.findViewById(R.id.forget) != null) button(view, kind, video.optString("id"), video.optString("title"), video.optInt("seen"));
     }
 
-    /** At the row's right: forgetting one watched, pausing one coming or going on with it. */
+    /** At the row's end by the hand: forgetting one watched, pausing one coming or going on with it. */
     private static void button(View row, String kind, String id, String title, int done) {
         ImageButton button = row.findViewById(R.id.forget);
+        Hand.side(button);
         Context context = row.getContext();
         boolean coming = kind.equals("coming"), halted = kind.equals("halted");
         button.setVisibility(coming || halted || kind.equals("watched") ? View.VISIBLE : View.GONE);

@@ -21,8 +21,8 @@
             android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
     </LinearLayout>
     <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_vertical"
-        android:layout_marginEnd="-12dp" android:background="@null" android:src="@drawable/forget" android:visibility="gone" />
+        android:layout_marginRight="-12dp" android:background="@null" android:src="@drawable/forget" android:visibility="gone" />
     <ImageView android:id="@+id/handle" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_vertical"
-        android:layout_marginEnd="-12dp" android:scaleType="center" android:src="@drawable/handle" android:importantForAccessibility="no"
+        android:layout_marginRight="-12dp" android:scaleType="center" android:src="@drawable/handle" android:importantForAccessibility="no"
         android:visibility="gone" />
 </app.bloodypipe.Row>

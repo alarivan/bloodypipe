@@ -2,6 +2,7 @@ package app.bloodypipe;
 
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -54,6 +55,7 @@ final class Words extends BaseAdapter {
         }
         ((TextView) row.findViewById(R.id.text)).setText(words);
         View forget = row.findViewById(R.id.forget);
+        Hand.stand(forget, true, Gravity.CENTER_VERTICAL);
         forget.setVisibility(word(i).optBoolean("mine") ? View.VISIBLE : View.GONE);
         forget.setContentDescription(list.getContext().getString(R.string.forget, text));
         forget.setOnClickListener(v -> Brain.it.tell("forget", text));

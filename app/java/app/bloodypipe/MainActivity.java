@@ -48,6 +48,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private View root, clear, leave, foot, settings;
     private Water water;
     private Surface surface;
+    private Question question;
+    /** Whether a new installation was not told the hand yet: until then its still page is only that question. */
+    private boolean unchosen;
     private TabRow tabs;
     private Head head;
     private DragList results;
@@ -106,6 +109,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         root = findViewById(R.id.root);
         water = findViewById(R.id.water);
         surface = findViewById(R.id.surface);
+        question = findViewById(R.id.question);
+        // Before the first frame says so, too.
+        unchosen = Brain.it.isNew() && Hand.isNew(this);
         results = findViewById(R.id.results);
         wordList = findViewById(R.id.words);
         field = findViewById(R.id.field);
@@ -124,6 +130,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         foot = findViewById(R.id.foot);
         settings = findViewById(R.id.settings);
         settings.setOnClickListener(v -> Brain.it.tell("settings"));
+        question.set(water, surface, field, findViewById(R.id.settings), left -> Brain.it.tell("hand", left ? "left" : "right"), () -> arrange(false));
+        handed();
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
             if (held && !unhurried.tap()) return;
@@ -179,7 +187,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         });
         // On the empty page all the water is the search field.
         water.setOnClickListener(v -> {
-            if (!over && (query == null || query.isEmpty())) type();
+            if (!asks() && !over && (query == null || query.isEmpty())) type();
         });
         water.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         message.setOnClickListener(v -> Brain.it.tell("retry"));
@@ -227,7 +235,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             if (moved) results.post(() -> {
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
             });
-            clear.setTranslationX(-bars.right);
+            clear.setTranslationX(Hand.left ? bars.left : -bars.right);
             left = bars.left;
             right = bars.right;
             place();
@@ -349,6 +357,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         String look = frame.getString("look");
         // Drawn anew, in the look's colours.
         if (!look.equals(Look.now(this))) Look.change(this, look);
+        String hand = frame.getString("hand");
+        unchosen = hand.equals("ask");
+        if (hand.equals("left") != Hand.left) {
+            Hand.left = !Hand.left;
+            handed();
+        }
         String now = frame.getString("query"), filter = frame.isNull("find") ? null : frame.getString("find");
         state = frame.getString("state");
         over = frame.getBoolean("over");
@@ -404,6 +418,22 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             if (last != null) page.lastFrame(last);
             sink.rise();
         }
+    }
+
+    /** What is tapped most goes to the hand's side. */
+    private void handed() {
+        Hand.stand(settings, true, 0);
+        Hand.stand(clear, true, 0);
+        Hand.stand(leave, false, 0);
+        clear.setTranslationX(Hand.left ? left : -right);
+        strip.handed();
+        videos.notifyDataSetChanged();
+        words.notifyDataSetChanged();
+    }
+
+    /** Whether the still page is only the question, or still on its way from there. */
+    private boolean asks() {
+        return (unchosen || question.isGoing()) && !over && (query == null || query.isEmpty()) && !field.hasFocus();
     }
 
     /** How many videos stand side by side in the width there is. */
@@ -558,7 +588,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
         // A held video's actions, "new playlist" or lines on a veil stand in its place.
-        field.setVisibility(held || adding || setting || picker.isOpen() || over && find == null ? View.INVISIBLE : View.VISIBLE);
+        field.setVisibility(asks() || held || adding || setting || picker.isOpen() || over && find == null ? View.INVISIBLE : View.VISIBLE);
         message.setText(failed ? R.string.failed : find != null && find.isBlank() ? R.string.unwatched : R.string.nothing);
         // A playlist with nothing in it yet says so itself.
         message.setVisibility(!typing && (failed || nothing && !adding && !head.isList()) ? View.VISIBLE : View.GONE);
@@ -614,20 +644,22 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         clear.setAlpha(down);
         clear.setVisibility(!held && !adding && !picker.isOpen() && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
         // On the still page only, and at once: not when the search has risen back to its place.
-        boolean still = sinksTo == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
+        boolean asks = asks(), still = !asks && sinksTo == 0 && !over && query != null && query.isEmpty() && !field.hasFocus() && !held;
         settings.setTranslationY(low - settings.getHeight() / 2f);
         settings.setVisibility(still ? View.VISIBLE : View.INVISIBLE);
         // The sliders end where the settings' lines do. The words stand beside them; on a wide screen, in the middle.
-        settings.setTranslationX(-right - Math.max(0, (root.getWidth() - left - right - Math.round((Choices.WIDEST + 48) * dp)) / 2));
-        leave.setTranslationX(left);
+        int in = Math.max(0, (root.getWidth() - left - right - Math.round((Choices.WIDEST + 48) * dp)) / 2);
+        settings.setTranslationX(Hand.left ? left + in : -right - in);
+        leave.setTranslationX(Hand.left ? -right : left);
         leave.setTranslationY(low - leave.getHeight() / 2f);
         leave.setVisibility(over && !field.hasFocus() && !hadKeyboard && !picker.isOpen() ? View.VISIBLE : View.INVISIBLE);
         int beside = Math.round(60 * dp);
         // Beside the way back the words stand in the middle too, while there is room.
         int free = root.getWidth() - left - right - beside - tabs.getWidth();
-        foot.setPadding(left + (over || still && spare > 0 ? beside : 0), 0, right + (still ? beside : over ? Math.max(0, Math.min(beside, free)) : 0), 0);
+        int back = over || still && spare > 0 ? beside : 0, sign = still ? beside : over ? Math.max(0, Math.min(beside, free)) : 0;
+        foot.setPadding(left + (Hand.left ? sign : back), 0, right + (Hand.left ? back : sign), 0);
         foot.setTranslationY(low - foot.getHeight() / 2f);
-        foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting || picker.isOpen() ? View.INVISIBLE : View.VISIBLE);
+        foot.setVisibility(asks || field.hasFocus() || hadKeyboard || adding || setting || picker.isOpen() ? View.INVISIBLE : View.VISIBLE);
         picker.place(low, height, top);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(low - 30 * dp);
@@ -636,6 +668,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }
+        surface.setVisibility(asks && !question.isGoing() ? View.INVISIBLE : View.VISIBLE);
+        question.show(asks && (!page.isOpen() || sink.under()), under);
         surface.set(field, down, top, held || over && find == null);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
     }
