@@ -3,12 +3,10 @@
 <resources>
     <color name="water_top">#E4EAEC</color>
     <color name="water_bottom">#D3DDE0</color>
-    <color name="ink">#314A54</color>
     <color name="text">#3E5660</color>
     <color name="soft">#4A6069</color>
-    <color name="firm">#1D333D</color>
-    <!-- What is open or under way. -->
-    <color name="accent">@color/firm</color>
+    <!-- Whatever can be tapped, is open or under way: words, signs, "search", what a setting is set to. Each look has its own. -->
+    <color name="accent">#00627D</color>
     <!-- How far a video was watched, on its picture. -->
     <color name="seen">#FFFFFF</color>
     <!-- Where a picture is still to come. -->
@@ -19,10 +17,8 @@
     <!-- The lake at night: the dark look, and the video page in the light one too. -->
     <color name="night_top">#0C1317</color>
     <color name="night_bottom">#121D23</color>
-    <color name="night_ink">#A8C0CA</color>
     <color name="night_text">#A9BEC7</color>
     <color name="night_soft">#8299A3</color>
-    <color name="night_firm">#D3E5EC</color>
     <color name="icon_water">#0A0A0A</color>
     <bool name="light">true</bool>
 </resources>

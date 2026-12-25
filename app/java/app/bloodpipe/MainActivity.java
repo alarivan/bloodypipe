@@ -109,6 +109,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         message = findViewById(R.id.message);
         page = findViewById(R.id.page);
         page.set(this);
+        // They outlive a change of look.
+        writeBars();
         strip = findViewById(R.id.strip);
         picker = new Picker(root);
         foot = findViewById(R.id.foot);
@@ -405,11 +407,16 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     /** The video page came or went: under it the search rests, out of a screen reader's way too. */
     private void opened() {
         root.setVisibility(page.isOpen() ? View.INVISIBLE : View.VISIBLE);
+        writeBars();
+        if (page.isOpen()) turned(getResources().getConfiguration());
+        else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    /** Android's own signs, dark on light water and light on all else. */
+    private void writeBars() {
         boolean light = !page.isOpen() && getResources().getBoolean(R.bool.light);
         int both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(light ? both : 0, both);
-        if (page.isOpen()) turned(getResources().getConfiguration());
-        else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
     @Override public void full(boolean on, boolean wide) {

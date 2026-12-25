@@ -21,7 +21,7 @@ final class Jump extends View {
 
     public Jump(Context context, AttributeSet attributes) {
         super(context, attributes);
-        paint.setColor(context.getColor(R.color.night_firm));
+        paint.setColor(context.getColor(R.color.accent));
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, 200, false));
         paint.setTextSize(40 * dp);

@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Blood look, after blood-lang.org: grey and white on near black, and red for what is open or under way. See Look.java. -->
+<!-- The Blood look, after blood-lang.org: grey on near black, and red for whatever can be tapped, is open or under way. See Look.java. -->
 <resources>
     <color name="night_top">#0A0A0A</color>
     <color name="night_bottom">#0A0A0A</color>
-    <color name="night_ink">#E4E4E4</color>
     <color name="night_text">#D8D8D8</color>
     <color name="night_soft">#A2A2A2</color>
-    <color name="night_firm">#F2F2F2</color>
     <color name="accent">#E8324C</color>
     <color name="seen">@color/accent</color>
     <color name="blank">#1CF2F2F2</color>

@@ -49,9 +49,9 @@ final class Choices extends ScrollView {
             View row = rows.getChildAt(i);
             TextView name = row.findViewById(R.id.name), value = row.findViewById(R.id.value);
             name.setText(words);
-            name.setTextColor(getContext().getColor(on ? R.color.firm : R.color.soft));
+            name.setTextColor(getContext().getColor(on ? R.color.accent : R.color.soft));
             value.setText(set);
-            value.setTextColor(getContext().getColor(off ? R.color.soft : R.color.firm));
+            value.setTextColor(getContext().getColor(off ? R.color.soft : R.color.accent));
             value.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.tick : 0, 0);
             row.setActivated(on);
             row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);

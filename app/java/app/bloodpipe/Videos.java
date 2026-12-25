@@ -138,7 +138,7 @@ final class Videos extends BaseAdapter {
         if (type == 3) {
             TextView about = row.findViewById(R.id.about);
             about.setText(video.optString("about"));
-            int color = list.getContext().getColor(i == here ? R.color.night_firm : R.color.night_soft);
+            int color = list.getContext().getColor(i == here ? R.color.accent : R.color.night_soft);
             ((TextView) row.findViewById(R.id.title)).setTextColor(color);
             about.setTextColor(color);
             row.setStateDescription(i == here ? list.getContext().getString(R.string.playing) : null);

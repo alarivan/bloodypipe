@@ -24,7 +24,7 @@
             </LinearLayout>
             <TextView android:id="@+id/subscribe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill"
                 android:gravity="center" android:minHeight="48dp" android:paddingHorizontal="16dp" android:focusable="true"
-                android:textColor="@color/text" android:textFontWeight="350" android:textSize="15sp" />
+                android:textColor="@color/accent" android:textFontWeight="350" android:textSize="15sp" />
         </LinearLayout>
         <HorizontalScrollView android:id="@+id/grouping" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:fadingEdgeLength="24dp"
