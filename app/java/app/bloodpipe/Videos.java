@@ -28,7 +28,7 @@ import java.util.function.Predicate;
  */
 final class Videos extends BaseAdapter {
     /** The type of a line of videos side by side. */
-    private static final int BESIDE = 6;
+    static final int BESIDE = 6;
 
     private JSONArray all = new JSONArray();
     /** `rows`, `grid`, `cards` or `own`, as Blood says. */

@@ -34,9 +34,10 @@ fn markers(root: std.json.Value, name: str) -> Vec<Chapter> {
         for j in 0..all.len() {
             let .Some(c) = child(all, j) else { continue }
             let .Some(m) = c.get_view("macroMarkersListItemRenderer") else { continue }
-            // As a number: the time written beside it differs by the language.
+            // As a number, as the time written beside it differs by the language; YouTube's own have fractions.
             let .Some(second) = dig(m, "onTap.watchEndpoint.startTimeSeconds") else { continue }
-            let .Some(at) = second.as_u64() else { continue }
+            let .Some(seconds) = second.as_f64() else { continue }
+            let at = seconds.to_u64()
             if out.is_empty() || at > out[out.len() - 1].at { out.push(Chapter { at, title: words(m, "title") }) }
         }
     }

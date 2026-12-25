@@ -93,7 +93,9 @@ fn collect(n: std.json.Value, mut found: Found) {
 fn length_of(text: str) -> str {
     if text.contains(":") { return text.clone() }
     let t = text.replace(".", ":")
-    if in_seconds(t).is_some() { t } else { "" }
+    if in_seconds(t).is_some() { return t }
+    // Thousands of hours have a dot of their own, "20.772.51.34": kept as written.
+    if text.skip_bytes(0, { c => std.text.is_ascii_digit(c) || c == '.' }) == text.len() { text.clone() } else { "" }
 }
 
 /// The smallest thumbnail, 360 wide: as large as a row shows it.

@@ -72,6 +72,12 @@ test "the app opens with the page chosen, and back leads to the still page" {
     set_do(mut b, "back", "")
     assert !b.frame().over && still(mut b) == "subscriptions, history, playlists, "
 
+    // Android ended the app: with no search to come back to, it begins there too.
+    let d = with_all_words(std.json.encode(a.saved))
+    set_do(mut d, "restore", "")
+    set_do(mut d, "opens", "")
+    assert d.frame().over
+
     // With nothing behind it the still page stays.
     let c = App {}
     set_do(mut c, "start", std.json.encode(a.saved))
@@ -106,6 +112,9 @@ test "back goes up one level of the settings at a time" {
     set_do(mut a, "settings", "")
     set_do(mut a, "choose", "region")
     set_do(mut a, "choose", "country")
+    // The host says the language again for every screen it draws anew.
+    set_do(mut a, "locale", "de-AT")
+    assert set_lines(mut a).starts_with("* AR ")
     set_do(mut a, "let_go", "")
     assert set_lines(mut a) == "language=As the phone country=As the phone "
     set_do(mut a, "let_go", "")
@@ -158,6 +167,8 @@ test "lengths, live and upcoming are read in any language" {
         ("{\"text\":\"2.25\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT\"}", "[{\"text\":{\"content\":\"145.779 visninger\"}}]", "2:25 · 145.779 visninger")
         ("{\"text\":\"Anstehend\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT\"}", "[{\"text\":{\"content\":\"Geplant für: 28.12.26, 03:00\"}}]", "Upcoming")
         ("{\"text\":\"ライブ\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"}", "[{\"text\":{\"content\":\"5813 人が視聴中\"}}]", "Live · 5813 人が視聴中")
+        // Thousands of hours, in Indonesian.
+        ("{\"text\":\"20.772.51.34\"}", "[{\"text\":{\"content\":\"129 jt x ditonton\"}}]", "20.772.51.34 · 129 jt x ditonton")
         // Beside a playing video, a bare count.
         ("{\"text\":\"16:43\"}", "[{\"text\":{\"content\":\"20 Mio.\"},\"accessibilityLabel\":\"20 Millionen Aufrufe\"},{\"text\":{\"content\":\"vor 5 Jahren\"},\"accessibilityLabel\":\"vor 5 Jahren\"}]", "16:43 · 20 Mio. views · vor 5 Jahren")
     ] {

@@ -219,7 +219,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
             });
             clear.setTranslationX(-bars.right);
-            settings.setTranslationX(-bars.right);
             left = bars.left;
             right = bars.right;
             place();
@@ -234,12 +233,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         foot.addOnLayoutChangeListener(resized);
         findViewById(R.id.new_playlist).addOnLayoutChangeListener(resized);
         strip.addOnLayoutChangeListener(resized);
+        boolean fresh = Brain.it.isNew();
+        String searched = saved == null ? "" : saved.getString("query", "");
         // Android ended the app while it was away: search again.
-        if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
-        if (saved != null) return;
-        // Started by its icon, not by a link: the app begins where it was asked to.
-        if (Brain.it.isNew() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
-        receive(getIntent());
+        if (saved != null && fresh) Brain.it.tell("restore", searched);
+        // Started by its icon, with no search to come back to: the app begins where it was asked to.
+        if (fresh && searched.isEmpty() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
+        if (saved == null) receive(getIntent());
     }
 
     /** A video opened or shared from another app. */
@@ -353,13 +353,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
         boolean other = frame.getLong("page") != shown;
-        list(frame.getLong("page"), frame.getString("lists"), frame.optJSONObject("head"), frame.getJSONArray("videos"));
+        JSONObject playing = frame.optJSONObject("playing");
+        boolean small = playing != null && playing.optBoolean("small");
+        list(frame.getLong("page"), frame.getString("lists"), playing != null && !small, frame.optJSONObject("head"), frame.getJSONArray("videos"));
         tabs.show(frame.getJSONArray("tabs"));
         if (other) tabs.post(tabs::seeOpen);
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
         boolean open = page.isOpen();
-        JSONObject playing = frame.optJSONObject("playing");
-        boolean small = playing != null && playing.optBoolean("small");
         // The new place takes the picture before the old one lets it go.
         if (small) strip.show(playing);
         page.show(small ? null : playing, lines, name);
@@ -398,18 +398,26 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setSelectionFromTop(videos.line(row) + 1, y);
     }
 
-    /** Fills the list. One left comes back where it was, and rows stay under the finger when others come above. */
-    private void list(long next, String layout, JSONObject channel, JSONArray rows) {
-        int at = results.getFirstVisiblePosition();
+    /**
+     * Fills the list. One left comes back where it was, and rows stay under the finger when others come above.
+     *
+     * @param covered whether the video page lies over it: then the lines stay as wide as they were, however the phone is
+     *     turned, so that what was in sight is there on the way back
+     */
+    private void list(long next, String layout, boolean covered, JSONObject channel, JSONArray rows) {
+        int at = results.getFirstVisiblePosition(), across = covered ? videos.across() : across(layout);
         boolean turned = next != shown, fresh = videos.getCount() == 0;
         // The rows in sight, and where each stands.
         String[] ids = new String[turned ? 0 : results.getChildCount()];
+        int[] was = new int[ids.length];
         int[] ys = new int[Math.max(1, results.getChildCount())];
         for (int i = 0; i < results.getChildCount(); i++) {
             ys[i] = results.getChildAt(i).getTop() - results.getPaddingTop();
             // The header is the first position; the lines follow it.
             // Those not laid out anew since the last frame may stand past its end.
-            if (!turned && at + i > 0 && at + i <= videos.getCount()) ids[i] = videos.getItem(at + i - 1).optString("id");
+            if (turned || at + i == 0 || at + i > videos.getCount()) continue;
+            was[i] = videos.first(at + i - 1);
+            ids[i] = videos.getItem(at + i - 1).optString("id");
         }
         if (turned) {
             // By its row: lines may hold others by the time it is shown again.
@@ -419,7 +427,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             results.callOff();
         }
         head.show(channel);
-        videos.shape(layout, across(layout));
+        videos.shape(layout, across);
         videos.set(rows);
         if (turned) {
             int[] place = places.getOrDefault(next, new int[] {-1, 0});
@@ -428,10 +436,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             results.setSelectionFromTop(0, 0);
         } else if (at > 0) {
             for (int i = 0; i < ids.length; i++) {
-                int now = videos.line(videos.find(ids[i])) + 1;
+                int row = videos.find(ids[i]);
                 // Gone, or moved up as one just watched does: the row after it is held on to.
-                if (now < at + i) continue;
-                if (now > at + i) results.setSelectionFromTop(now, ys[i]);
+                if (row < 0 || row < was[i]) continue;
+                int now = videos.line(row) + 1;
+                if (now != at + i) results.setSelectionFromTop(now, ys[i]);
                 break;
             }
         }
@@ -478,8 +487,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     @Override public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
-        reshape();
         if (page.isOpen()) turned(now);
+        else reshape();
     }
 
     /** What the field says while it is not typed in. */
@@ -555,7 +564,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean still = down == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
         settings.setTranslationY(low - settings.getHeight() / 2f);
         settings.setVisibility(still ? View.VISIBLE : View.INVISIBLE);
-        foot.setPadding(left, 0, right + (still ? Math.round(60 * dp) : 0), 0);
+        // The sliders end where the settings' lines do. The words stand beside them; on a wide screen, in the middle.
+        settings.setTranslationX(-right - Math.max(0, (root.getWidth() - left - right - Math.round((Choices.WIDEST + 48) * dp)) / 2));
+        int beside = still ? Math.round(60 * dp) : 0;
+        foot.setPadding(left + (spare > 0 ? beside : 0), 0, right + beside, 0);
         foot.setTranslationY(low - foot.getHeight() / 2f);
         foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting ? View.INVISIBLE : View.VISIBLE);
         picker.place(low, height, top);

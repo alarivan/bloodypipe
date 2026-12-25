@@ -16,7 +16,7 @@ const BESIDE_ANSWER: str = """
     {"lockupViewModel":{"contentId":"HuP9HDzVJi8","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"LIVE","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Harbour"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Port"}}]},{"metadataParts":[{"text":{"content":"80 watching"}}]}]}}}}}},
     {"continuationItemRenderer":{}}]}}}},
     "engagementPanels":[
-    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-auto-chapters","content":{"macroMarkersListRenderer":{"contents":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Found by YouTube"},"onTap":{"watchEndpoint":{"startTimeSeconds":9}}}}]}}}},
+    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-auto-chapters","content":{"macroMarkersListRenderer":{"contents":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Found by YouTube"},"onTap":{"watchEndpoint":{"startTimeSeconds":9.132}}}}]}}}},
     {},
     {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-description-chapters","content":{"macroMarkersListRenderer":{"contents":[
     {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}},
@@ -154,7 +154,7 @@ test "the channel's chapters come once each and in order, YouTube's only without
     assert a.frame().playing is .Some(p) && p.chapters.len() == 3 && p.chapters[1].at == 15 && p.rows.is_empty()
     let auto = on_page(mut a, LIVE_ID, PLAYER)
     answers(mut a, auto, BESIDE_ANSWER.replace("description-chapters", "other"))
-    assert a.frame().playing is .Some(p) && p.chapters.len() == 1 && p.chapters[0].title == "Found by YouTube"
+    assert a.frame().playing is .Some(p) && p.chapters.len() == 1 && p.chapters[0].title == "Found by YouTube" && p.chapters[0].at == 9
 }
 
 test "the chapter's name opens the chapters, over the choices too" {

@@ -1,6 +1,7 @@
 package app.bloodpipe;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
@@ -8,6 +9,7 @@ import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ListView;
 
 /**
@@ -31,7 +33,22 @@ public final class DragList extends ListView {
 
     public DragList(Context context, AttributeSet attributes) {
         super(context, attributes);
-        beside = Beside.taps(context, e -> pointToPosition(Math.round(e.getX()), Math.round(e.getY())) == INVALID_POSITION);
+        beside = Beside.taps(context, e -> nothing(Math.round(e.getX()), Math.round(e.getY())));
+    }
+
+    /** Whether no row is there, and in a line of videos side by side no video. */
+    private boolean nothing(int x, int y) {
+        int i = pointToPosition(x, y);
+        if (i == INVALID_POSITION) return true;
+        if (i < getHeaderViewsCount() || rows.getItemViewType(i - getHeaderViewsCount()) != Videos.BESIDE) return false;
+        ViewGroup line = (ViewGroup) getChildAt(i - getFirstVisiblePosition());
+        Rect cell = new Rect();
+        for (int k = 0; k < line.getChildCount(); k++) {
+            View video = line.getChildAt(k);
+            video.getHitRect(cell);
+            if (video.getVisibility() == VISIBLE && cell.contains(x - line.getLeft(), y - line.getTop())) return false;
+        }
+        return true;
     }
 
     /** The rows that may be dragged, those after the header. */

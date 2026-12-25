@@ -20,7 +20,7 @@ import org.json.JSONObject;
  */
 final class Choices extends ScrollView {
     /** Lines no wider than this: a name and what it is set to stay one thing. */
-    private static final int WIDEST = 480;
+    static final int WIDEST = 480;
     private final LinearLayout rows;
     /** Only a touch that no line took comes to this view itself. */
     private final GestureDetector beside;

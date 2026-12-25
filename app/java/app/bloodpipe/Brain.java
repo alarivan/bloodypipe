@@ -72,15 +72,17 @@ final class Brain {
         return last == null;
     }
 
-    /** Hands Blood what it last asked to have saved. Only the first call counts. */
+    /** Hands Blood, on the first call, what it last asked to have saved; and on every call the phone's language. */
     void start(Context context) {
-        if (app != null) return;
-        app = context.getApplicationContext();
-        folder = app.getFilesDir();
+        if (app == null) {
+            app = context.getApplicationContext();
+            folder = app.getFilesDir();
+            tell("start", read("saved.json"));
+            tell("history", read("history.json"));
+            tell("playlists", read("playlists.json"));
+        }
+        // After what is kept, so the first frame has the look chosen. A screen drawn anew may be for another language.
         tell("locale", Locale.getDefault().toLanguageTag());
-        tell("start", read("saved.json"));
-        tell("history", read("history.json"));
-        tell("playlists", read("playlists.json"));
     }
 
     private String read(String name) {
