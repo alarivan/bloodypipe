@@ -36,8 +36,6 @@ pub struct Playing {
     pub wish: Wish = Wish {}
     /// The words on its page and the rows of the open one, made for each frame too.
     pub tabs: Vec<Tab> = []
-    /// Whether there is more than one of them, folded away or not.
-    pub several: bool = false
     /// Whether the menu behind the arrow stands: these words, and what can be done with the video.
     pub unfolded: bool = false
     pub rows: Vec<Video> = []

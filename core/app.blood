@@ -15,7 +15,7 @@ namespace bloodypipe.core
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
-/// - `unfold`: the menu on the video's page: `open`, `shut`, or without a text the other of the two.
+/// - `unfold`: the menu on the video's page: `open` or `shut`.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id. `read_on`: that list's end is near.
 ///   `chapters`: the chapter's name was tapped. `replies`: opens or closes a comment's,
 ///   by its id. `more_replies`: of the comment with that id, the next part or the one that failed.
@@ -349,7 +349,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { read(mut a, i) } }
         "take" => take(mut a, e.text)
-        "unfold" => a.unfolded = if e.text == "open" { true } else if e.text == "shut" { false } else { !a.unfolded }
+        "unfold" => a.unfolded = e.text == "open"
         "read_on" => go_on(mut a, "ready")
         "chapters" => read_chapters(mut a)
         "replies" => toggle_replies(mut a, e.text)

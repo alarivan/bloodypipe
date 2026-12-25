@@ -156,16 +156,16 @@ test "a video opens with nothing below it; what the arrow offers goes once somet
     // Nor are comments asked for that nobody looks at.
     assert look_at_comments(mut a) == 0
     assert menu_line(mut a) == "closed 0 "
-    page_does(mut a, "unfold", "")
+    page_does(mut a, "unfold", "open")
     assert menu_line(mut a) == "open 4 "
     page_does(mut a, "read", "1")
     assert menu_line(mut a) == "closed 0 related" && page_list(mut a).len() == 2
     // The open word once more closes it.
-    page_does(mut a, "unfold", "")
+    page_does(mut a, "unfold", "open")
     page_does(mut a, "read", "1")
     assert menu_line(mut a) == "closed 0 "
     for other in ["choices", "add", "small"] {
-        page_does(mut a, "unfold", "")
+        page_does(mut a, "unfold", "open")
         page_does(mut a, other, "")
         assert menu_line(mut a) == "closed 0 "
         page_does(mut a, "choices_back", "")
@@ -173,10 +173,10 @@ test "a video opens with nothing below it; what the arrow offers goes once somet
     }
     // A held video's actions take the words' place, and the arrow only lets go of it.
     open_page_word(mut a, "related")
-    page_does(mut a, "unfold", "")
+    page_does(mut a, "unfold", "open")
     page_does(mut a, "hold", "XTRGahRzIns")
     assert menu_line(mut a) == "closed 3 related"
-    page_does(mut a, "unfold", "")
+    page_does(mut a, "unfold", "open")
     assert menu_line(mut a) == "closed 0 related"
 }
 
@@ -469,7 +469,7 @@ test "whatever takes the menu's place closes it, and a link that is none closes 
 test "the menu is opened or shut as said, however it stands" {
     let a = searched()
     page_does(mut a, "play", FILM_ID)
-    for (text, open) in [("shut", false), ("open", true), ("open", true), ("shut", false), ("", true), ("", false)] {
+    for (text, open) in [("shut", false), ("open", true), ("open", true), ("shut", false)] {
         page_does(mut a, "unfold", text)
         assert a.unfolded == open
     }
