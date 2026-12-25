@@ -52,6 +52,8 @@ import UIKit
     private var played = false, starting = false
     private var hiding: Timer?, tick: Timer?
     private var shape: CGFloat = 16 / 9
+    /// Whether the shape is still to be told: until then it is taken to be wide.
+    private var unshaped = false
     /// How far the keyboard comes up.
     var keyboard: CGFloat = 0 { didSet { if keyboard != oldValue { setNeedsLayout() } } }
     /// What a finger sliding up or down has: the menu, the page itself, or else brightness and volume; and where it was last.
@@ -319,6 +321,7 @@ import UIKit
         askedAt = 0
         details.contentOffset = .zero
         shape = Playback.it.shape ?? 16 / 9
+        unshaped = true
         line.now = 0
         line.letGo()
         dragging = false
@@ -509,6 +512,12 @@ import UIKit
         if let s = Playback.it.shape, abs(s - shape) > 0.01 {
             shape = s
             setNeedsLayout()
+        }
+        // After a tall video in the queue the screen is turned for a wide one; it stays so for a tall one after that. Away
+        // from the app iOS turns nothing: then on the way back.
+        if unshaped, let s = Playback.it.shape, UIApplication.shared.applicationState == .active {
+            unshaped = false
+            if isFull, s > 1, bounds.height > bounds.width, !picture.isPopup { host?.full(true, wide: true) }
         }
         able()
         let p = Playback.it
