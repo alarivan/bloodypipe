@@ -740,6 +740,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (size.width == 0 || size.height == 0) return;
         shape = size.width * size.pixelWidthHeightRatio / size.height;
         requestLayout();
+        // After a tall video in the queue the screen is turned for a wide one; it stays so for a tall one after that.
+        if (isFull && !isPopup && shape > 1 && getHeight() > getWidth()) host.full(true, true);
     }
 
     @Override public void onCues(CueGroup cues) {
