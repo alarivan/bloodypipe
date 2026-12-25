@@ -10,6 +10,7 @@ namespace bloodpipe.core
 /// - `at`: how far the video is and how long, in seconds: "31 213", a live one "31 0", with " stopped" after it when it no
 ///   longer plays. `id` is its `Playing.id`, which may just have been closed. `broken`: its stream stopped working. `close`: the video.
 /// - `small`: back from the video's page; it goes on in a strip, one that failed is closed. `large`: the strip was tapped.
+/// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.
@@ -166,6 +167,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => a.playing = .None
         "small" => shrink(mut a)
+        "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         "large" => if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
         "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         // Under a small video it is the list that failed.

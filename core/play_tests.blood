@@ -180,3 +180,19 @@ test "a live stream offers no automatic subtitles" {
     answered(mut a, made(PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")))
     assert a.frame().playing is .Some(p) && p.automatic.is_empty()
 }
+
+test "a small video that broke stays while a channel is opened, and gets a new address when it is set going again" {
+    let a = searched()
+    hear(mut a, "play", "peSv5IT5Ve4")
+    hear(mut a, "small", "")
+    answered(mut a, "")
+    visit(mut a, Video { kind: "channel", id: "UCx", title: "X" })
+    assert shown(mut a).ends_with(" small failed")
+    hear(mut a, "again", "")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.small && p.state == "loading" && f.asks.len() == 1
+    // One that plays is left alone.
+    let id = opening(a)
+    hear(mut a, "again", "")
+    assert a.frame().asks.is_empty() && opening(a) == id
+}

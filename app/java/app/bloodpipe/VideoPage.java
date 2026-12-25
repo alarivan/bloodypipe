@@ -352,7 +352,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (!isOpen()) return;
         Player p = Playback.player();
         boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
-        int now = (int) (p.getCurrentPosition() / 1000), end = known ? (int) (p.getDuration() / 1000) : 0;
+        int now = (int) (p.getCurrentPosition() / 1000), end = known ? Math.round(p.getDuration() / 1000f) : 0;
         if (!dragging) {
             line.setMax(Math.max(1, end));
             line.setProgress(known ? now : 0);

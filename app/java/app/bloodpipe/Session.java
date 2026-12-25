@@ -34,10 +34,7 @@ public final class Session extends MediaSessionService {
         super.onCreate();
         Player player = Playback.player();
         // Closed before this came to be.
-        if (player == null) {
-            stopSelf();
-            return;
-        }
+        if (player == null) return;
         // Back into the app as it was left.
         PendingIntent back = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
         session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(List.of(
@@ -57,6 +54,7 @@ public final class Session extends MediaSessionService {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         super.onStartCommand(intent, flags, startId);
+        if (session == null) stopSelf();
         // A process started anew has no video to go on with.
         return START_NOT_STICKY;
     }

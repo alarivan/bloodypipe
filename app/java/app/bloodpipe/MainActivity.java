@@ -256,7 +256,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onStop() {
-        Brain.it.leave(this);
         stopped = true;
         // The sound goes on; a new theme or language leaves the picture too only for a moment.
         if (!isChangingConfigurations()) {
@@ -268,6 +267,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onDestroy() {
+        // Not before: a page unaware that its video was closed would ask a player that is gone.
+        Brain.it.leave(this);
         page.detach();
         strip.detach();
         super.onDestroy();

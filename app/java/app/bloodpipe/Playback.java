@@ -21,6 +21,7 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
+import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -55,6 +56,8 @@ final class Playback {
     /** Which opening of a video is played; 0 for none. */
     private static long opened;
     private static String playing = "";
+    /** Whether Blood gave the video up. */
+    private static boolean failed;
     /** What Blood last heard of this video. */
     private static String told = "";
     /** What Blood last wished; null before it did. */
@@ -75,6 +78,16 @@ final class Playback {
             else tellPlace(true);
             // Android may have ended the service while the video rested.
             if (on && seen) Session.follow(app, player);
+        }
+
+        // A button outside the app set one going that Blood gave up: it gets a new address.
+        @Override public void onPlaybackStateChanged(int now) {
+            if (failed && now == Player.STATE_BUFFERING) Brain.it.tell("again");
+        }
+
+        // Moved while it rests: nothing else would tell.
+        @Override public void onPositionDiscontinuity(Player.PositionInfo from, Player.PositionInfo to, int why) {
+            if (why == Player.DISCONTINUITY_REASON_SEEK && !player.isPlaying()) tellPlace(true);
         }
 
         @Override public void onPlayerError(PlaybackException error) {
@@ -100,11 +113,9 @@ final class Playback {
         return p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
     }
 
-    /** The pause button, or at the end of a video, once more. */
+    /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
-        boolean ended = player.getPlaybackState() == Player.STATE_ENDED;
-        if (ended) player.seekTo(0);
-        player.setPlayWhenReady(ended || !player.getPlayWhenReady());
+        Util.handlePlayPauseButtonAction(player);
     }
 
     /** Whether a screen is there to see the picture. */
@@ -121,6 +132,7 @@ final class Playback {
         if (id == 0) return;
         // Before it plays, so it starts as wished.
         wish(now.optJSONObject("wish"));
+        failed = now.optString("state").equals("failed");
         if (now.optString("state").equals("ready")) play(now);
     }
 
@@ -224,7 +236,7 @@ final class Playback {
         // Not begun.
         if (player.getCurrentTracks().isEmpty()) return;
         boolean known = !player.isCurrentMediaItemLive() && player.getDuration() != C.TIME_UNSET;
-        Brain.it.tell("at", player.getCurrentPosition() / 1000 + " " + (known ? player.getDuration() / 1000 : 0) + (stopped ? " stopped" : ""), opened);
+        Brain.it.tell("at", player.getCurrentPosition() / 1000 + " " + (known ? Math.round(player.getDuration() / 1000f) : 0) + (stopped ? " stopped" : ""), opened);
     }
 
     /** What is in the video, when that changed. */
