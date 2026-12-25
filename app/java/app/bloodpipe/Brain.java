@@ -19,6 +19,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,8 +40,8 @@ final class Brain {
     private final ExecutorService net = Executors.newCachedThreadPool();
     // Blood's thread only.
     private long state;
-    /** What Blood keeps between runs. */
-    private AtomicFile saved;
+    /** Where the files Blood keeps between runs are; set before the first event. */
+    private File folder;
     // Main thread only.
     private Context app;
     private Screen screen;
@@ -73,25 +74,30 @@ final class Brain {
     void start(Context context) {
         if (app != null) return;
         app = context.getApplicationContext();
-        saved = new AtomicFile(new File(app.getFilesDir(), "saved.json"));
-        String text = "";
-        try {
-            text = new String(saved.readFully(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            // Nothing yet.
-        }
-        tell("start", text);
+        folder = app.getFilesDir();
+        tell("start", read("saved.json"));
+        tell("history", read("history.json"));
     }
 
-    private void save(String text) {
+    private String read(String name) {
+        try {
+            return new String(new AtomicFile(new File(folder, name)).readFully(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // Nothing yet.
+            return "";
+        }
+    }
+
+    private void save(String name, String text) {
+        AtomicFile file = new AtomicFile(new File(folder, name));
         FileOutputStream out = null;
         try {
-            out = saved.startWrite();
+            out = file.startWrite();
             out.write(text.getBytes(StandardCharsets.UTF_8));
-            saved.finishWrite(out);
+            file.finishWrite(out);
         } catch (IOException e) {
             Log.w("Bloodpipe", "not saved", e);
-            saved.failWrite(out);
+            file.failWrite(out);
         }
     }
 
@@ -108,8 +114,11 @@ final class Brain {
     }
 
     private void step(String event, byte[] body) {
+        long utc = System.currentTimeMillis();
+        // Blood counts days as the phone does.
+        String timed = "{\"now\":" + (utc + TimeZone.getDefault().getOffset(utc)) / 1000 + "," + event.substring(1);
         blood.post(() -> {
-            byte[] out = Core.step(state, event.getBytes(StandardCharsets.UTF_8), body);
+            byte[] out = Core.step(state, timed.getBytes(StandardCharsets.UTF_8), body);
             try {
                 JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
                 JSONArray asks = frame.getJSONArray("asks");
@@ -122,7 +131,11 @@ final class Brain {
                     Playback.follow(app, frame.optJSONObject("playing"));
                     show(frame);
                 });
-                if (!frame.getString("save").isEmpty()) save(frame.getString("save"));
+                JSONArray files = frame.getJSONArray("save");
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject file = files.getJSONObject(i);
+                    save(file.getString("name"), file.getString("text"));
+                }
             } catch (JSONException e) {
                 throw new AssertionError(e);
             }

@@ -320,9 +320,9 @@ test "subscribing is kept, switches at once, and is there after a restart" {
     tell(mut a, "subscribe", "")
     let f = a.frame()
     assert f.head is .Some(h) && h.followed
-    assert f.save.contains("\"followed\":[{\"id\":\"UCch\",\"name\":\"Ch\",\"image\":\"\",\"groups\":[]}]")
+    assert file(f, "saved.json").contains("\"followed\":[{\"id\":\"UCch\",\"name\":\"Ch\",\"image\":\"\",\"groups\":[]}]")
     answered(mut a, videos_page("Ch", ""))
-    let saved = a.frame().save.clone()
+    let saved = file(a.frame(), "saved.json")
     assert saved.contains("\"image\":\"https://yt3/Ch=s160\"")
     let b = App {}
     tell(mut b, "start", saved)
@@ -332,7 +332,7 @@ test "subscribing is kept, switches at once, and is there after a restart" {
     tell(mut b, "subscribe", "")
     let f = b.frame()
     assert f.head is .Some(h) && !h.followed
-    assert f.save.contains("\"followed\":[]")
+    assert file(f, "saved.json").contains("\"followed\":[]")
 }
 
 test "what was saved before there were subscriptions still loads" {
@@ -364,14 +364,14 @@ test "groups are made, joined and left, without regard to case, and end with the
     assert grouped(a.frame()) == ""
     // Not followed yet: nothing to group.
     tell(mut a, "join", "Science")
-    assert a.frame().save == ""
+    assert a.frame().save.is_empty()
     tell(mut a, "subscribe", "")
     tell(mut a, "join", " Science ")
     assert grouped(a.frame()) == "*Science "
     tell(mut a, "join", "art")
     tell(mut a, "join", "science")
     let f = a.frame()
-    assert grouped(f) == "*art *Science " && f.save.contains("\"groups\":[\"Science\",\"art\"]")
+    assert grouped(f) == "*art *Science " && file(f, "saved.json").contains("\"groups\":[\"Science\",\"art\"]")
     tell(mut a, "join", "  ")
     tell(mut a, "group", "SCIENCE")
     assert grouped(a.frame()) == "*art "

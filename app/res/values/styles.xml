@@ -37,6 +37,11 @@
     <string name="subscribed">Subscribed</string>
     <string name="new_group">New group</string>
     <string name="search">search</string>
+    <string name="search_history">search history</string>
+    <string name="unwatched">Nothing watched yet</string>
+    <string name="watched">Watched</string>
+    <string name="watched_part">%d%% watched</string>
+    <string name="start_over">start over</string>
     <string name="clear">Clear search</string>
     <string name="forget">Forget %s</string>
     <string name="nothing">Nothing found</string>

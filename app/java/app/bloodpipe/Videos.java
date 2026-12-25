@@ -9,7 +9,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** A list of videos, channels and playlists. */
+/** A list of videos, channels and playlists; the history's has its days' headings between them. */
 final class Videos extends BaseAdapter {
     private JSONArray all = new JSONArray();
 
@@ -25,11 +25,21 @@ final class Videos extends BaseAdapter {
     }
 
     @Override public int getViewTypeCount() {
-        return 2;
+        return 3;
     }
 
     @Override public int getItemViewType(int i) {
-        return getItem(i).optString("kind").equals("channel") ? 1 : 0;
+        String kind = getItem(i).optString("kind");
+        return kind.equals("channel") ? 1 : kind.equals("day") ? 2 : 0;
+    }
+
+    @Override public boolean areAllItemsEnabled() {
+        return false;
+    }
+
+    /** A heading is not tapped. */
+    @Override public boolean isEnabled(int i) {
+        return getItemViewType(i) != 2;
     }
 
     @Override public int getCount() {
@@ -45,13 +55,29 @@ final class Videos extends BaseAdapter {
     }
 
     @Override public View getView(int i, View row, ViewGroup list) {
-        int layout = getItemViewType(i) == 1 ? R.layout.channel : R.layout.video;
+        int type = getItemViewType(i);
+        int layout = type == 2 ? R.layout.day : type == 1 ? R.layout.channel : R.layout.video;
         if (row == null) row = LayoutInflater.from(list.getContext()).inflate(layout, list, false);
         JSONObject video = getItem(i);
-        ((TextView) row.findViewById(R.id.title)).setText(video.optString("title"));
+        String title = video.optString("title");
+        ((TextView) row.findViewById(R.id.title)).setText(title);
+        if (type == 2) {
+            TextView all = row.findViewById(R.id.all);
+            write(all, video.optString("about"));
+            all.setOnClickListener(v -> Brain.it.tell("forget_all"));
+            return row;
+        }
         write(row.findViewById(R.id.channel), video.optString("channel"));
         write(row.findViewById(R.id.about), video.optString("about"));
         Pictures.show(row.findViewById(R.id.image), video.optString("image"));
+        if (type == 0) {
+            ((Thumbnail) row.findViewById(R.id.image)).seen(video.optInt("seen"));
+            View forget = row.findViewById(R.id.forget);
+            forget.setVisibility(video.optString("kind").equals("watched") ? View.VISIBLE : View.GONE);
+            forget.setContentDescription(list.getContext().getString(R.string.forget, title));
+            String id = video.optString("id");
+            forget.setOnClickListener(v -> Brain.it.tell("unwatch", id));
+        }
         return row;
     }
 

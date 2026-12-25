@@ -37,8 +37,10 @@ struct Section {
 struct Page {
     /// Another for every page and tab, see `Frame.page`.
     key: u64 = 0
-    /// `feed`, `channel` or `playlist`; of the last two, the id.
+    /// `feed`, `history`, `channel` or `playlist`; of the last two, the id.
     kind: str = ""
+    /// What the history page is filtered by.
+    find: str = ""
     id: str = ""
     name: str = ""
     image: str = ""
@@ -82,7 +84,7 @@ fn new_key(mut a: App) -> u64 {
 
 /// Opens a channel, as its row has it, over whatever is shown; a video is closed for it.
 fn visit(mut a: App, move c: Video) {
-    a.playing = .None
+    leave(mut a)
     let n = a.pages.len()
     if n > 0 && a.pages[n - 1].id == c.id { return }
     let key = new_key(mut a)
@@ -94,6 +96,9 @@ fn visit(mut a: App, move c: Video) {
 fn tapped(mut a: App, move v: Video) {
     match v.kind {
         "channel" => visit(mut a, move v)
+        "day" => {}
+        // Its row says how far it was, which the video is not about.
+        "watched" => play(mut a, Video { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone() }, 0)
         "playlist" => {
             let key = new_key(mut a)
             a.pages.push(Page { key, kind: "playlist", id: v.id.clone(), name: v.title.clone() })
@@ -108,14 +113,26 @@ fn tapped(mut a: App, move v: Video) {
 }
 
 fn back(mut a: App) {
+    // A filter goes first, then the page.
+    if !filter(a).is_empty() { sift(mut a, ""); return }
     if (try a.pages.pop()).ok() is .Some(p) && p.kind == "feed" { stop_renewing(mut a) }
 }
 
-/// A word at the foot: a channel's tab, one of the feed's, or on the empty page the way to the feed.
+/// The words on the empty page.
+fn still_words(a: App) -> Vec<Tab> {
+    let out: Vec<Tab> = []
+    if !a.query.is_empty() { return out }
+    if !a.saved.followed.is_empty() { out.push(Tab { text: "subscriptions" }) }
+    if !a.history.all.is_empty() { out.push(Tab { text: "history" }) }
+    out
+}
+
+/// A word at the foot: a channel's tab, one of the feed's, or on the empty page the way to the feed or the history.
 fn choose(mut a: App, i: u64) {
     let n = a.pages.len()
     if n == 0 {
-        if i == 0 && a.query.is_empty() && !a.saved.followed.is_empty() { open_feed(mut a) }
+        let words = still_words(a)
+        if i < words.len() { if words[i].text == "history" { open_history(mut a) } else { open_feed(mut a) } }
         return
     }
     if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }

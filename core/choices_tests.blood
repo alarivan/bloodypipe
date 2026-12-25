@@ -99,7 +99,7 @@ test "a height a video lacks falls back to the one below, or else to its lowest"
     assert menu(mut a) == "1080p*; 720p; 144p; Auto, now 720p; "
     // Tapping what stands in for the remembered height forgets nothing.
     hear(mut a, "choose", "1080")
-    assert a.frame().save == ""
+    assert a.frame().save.is_empty()
     hear(mut a, "network", "metered")
     assert wished(mut a) == "144/0 | 100 0"
 }
@@ -124,7 +124,7 @@ test "the subtitles' language is remembered for videos that have it" {
     watching(mut a, FILM)
     tap(mut a, "subtitles")
     hear(mut a, "choose", "")
-    assert a.frame().save.contains("\"subtitles\":\"\"")
+    assert file(a.frame(), "saved.json").contains("\"subtitles\":\"\"")
     watching(mut a, FILM)
     assert wished(mut a) == "0/0 | 100 0"
     // A live stream names them by code, and may list one twice.
@@ -216,11 +216,11 @@ test "the choices kept are saved, and loaded at the next start" {
     watching(mut a, FILM)
     tap(mut a, "quality")
     hear(mut a, "choose", "720")
-    let first = a.frame().save
+    let first = file(a.frame(), "saved.json")
     assert first.contains("\"quality_wifi\":720")
     tap(mut a, "subtitles")
     hear(mut a, "choose", "日本語")
-    let kept = a.frame().save
+    let kept = file(a.frame(), "saved.json")
     let b = searched()
     b.event(Event { t: "start", text: kept.clone() }, "")
     watching(mut b, FILM)

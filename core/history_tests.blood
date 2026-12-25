@@ -1,0 +1,306 @@
+namespace bloodpipe.core
+
+/// 2026-12-24 as the phone's local time tells it: its midnight, and noon.
+const MIDNIGHT: u64 = 1_798_070_400
+const NOON: u64 = 1_798_113_600
+
+/// A video of `searched`'s results, and its live one.
+const FILM_ID: str = "peSv5IT5Ve4"
+const LIVE_ID: str = "HuP9HDzVJi8"
+
+fn entry(id: str, length: u64, at: u64, when: u64) -> Watched {
+    Watched { id: id.clone(), title: "Title $id", channel: "Channel $id", length, at, when }
+}
+
+/// What history.json holds for these, the latest watched last.
+fn history_file(entries: Vec<Watched>) -> str {
+    let all: Map<str, Watched> = Map.new()
+    for w in entries { all.insert(w.id.clone(), w.clone()) }
+    std.json.encode(all)
+}
+
+fn told(mut a: App, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone(), now: NOON }, "") }
+
+fn playing_id(a: App) -> u64 { if a.playing is .Some(p) { p.id } else { 0 } }
+
+/// Opens a row of the list; says which opening it is.
+fn tap_row(mut a: App, video: str) -> u64 {
+    told(mut a, "play", video)
+    playing_id(a)
+}
+
+/// The player's `at` of that opening, `later` seconds after noon.
+fn reach(mut a: App, opening: u64, text: str, later: u64) { a.event(Event { t: "at", text: text.clone(), id: opening, now: NOON + later }, "") }
+
+/// Goes to the still page and taps its word "history".
+fn to_history(mut a: App) -> Frame {
+    told(mut a, "search", "")
+    let tabs = a.frame().tabs.clone()
+    for i in 0..tabs.len() { if tabs[i].text == "history" { told(mut a, "tab", "$i") } }
+    a.frame()
+}
+
+/// The history's rows: headings in brackets, videos as `id(about)`.
+fn rows_of(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push(if v.kind == "day" { "[${v.title}] " } else { "${v.id}(${v.about}) " }) }
+    out
+}
+
+/// Each row's progress as `id=percent`.
+fn progress(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push("${v.id}=${v.seen} ") }
+    out
+}
+
+fn asked_now(f: Frame) -> str { if f.videos.is_empty() { "" } else { f.videos[0].about.clone() } }
+
+test "a video enters the history at five seconds, not before" {
+    let a = searched()
+    let film = tap_row(mut a, FILM_ID)
+    reach(mut a, film, "4 507 stopped", 0)
+    assert a.frame().save.is_empty()
+    told(mut a, "close", "")
+    told(mut a, "search", "")
+    assert a.frame().tabs.is_empty()
+    told(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    let again = tap_row(mut a, FILM_ID)
+    reach(mut a, again, "5 507", 1)
+    told(mut a, "close", "")
+    let f = to_history(mut a)
+    assert rows_of(f) == "[Today] $FILM_ID(0:05 of 8:27) "
+    assert f.videos[1].title == "Blender basics" && f.videos[1].channel == "RoBuilder" && f.videos[1].image == "https://i.ytimg.com/small.jpg"
+}
+
+test "the latest watched is first, and a video watched again moves up, never twice" {
+    let a = with_saved([entry("one", 100, 50, NOON - 30), entry("two", 100, 50, NOON - 20)])
+    assert rows_of(to_history(mut a)) == "[Today] two(0:50 of 1:40) one(0:50 of 1:40) "
+    let one = tap_row(mut a, "one")
+    reach(mut a, one, "60 100", 0)
+    assert rows_of(a.frame()) == "[Today] one(1:00 of 1:40) two(0:50 of 1:40) "
+}
+
+/// An app started with this in history.json.
+fn with_saved(entries: Vec<Watched>) -> App {
+    let a = App {}
+    told(mut a, "history", history_file(entries))
+    a
+}
+
+test "no more than a thousand videos are kept, the oldest going first" {
+    let entries: Vec<Watched> = []
+    for i in 0..1000 { entries.push(entry("v$i", 100, 50, NOON - 2000 + i)) }
+    let a = with_saved(entries)
+    let _ = to_history(mut a)
+    told(mut a, "link", "https://youtu.be/$FILM_ID")
+    reach(mut a, playing_id(a), "7 100", 0)
+    let f = a.frame()
+    let kept: Map<str, Watched> = std.json.decode<Map<str, Watched>>(file(f, "history.json"))?
+    assert kept.len() == 1000 && kept.contains(FILM_ID) && !kept.contains("v0") && kept.contains("v1")
+}
+
+test "where a video was left is heard after it was closed or another was opened" {
+    let a = searched()
+    let film = tap_row(mut a, FILM_ID)
+    reach(mut a, film, "10 507", 0)
+    told(mut a, "close", "")
+    reach(mut a, film, "30 507 stopped", 1)
+    assert rows_of(to_history(mut a)) == "[Today] $FILM_ID(0:30 of 8:27) "
+    told(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    let first = tap_row(mut a, FILM_ID)
+    told(mut a, "link", "https://youtu.be/anotherOne0")
+    let second = playing_id(a)
+    reach(mut a, first, "40 507 stopped", 2)
+    reach(mut a, second, "6 100", 3)
+    assert rows_of(to_history(mut a)) == "[Today] anotherOne0(0:06 of 1:40) $FILM_ID(0:40 of 8:27) "
+    // Going to the video's channel closes it too.
+    told(mut a, "link", "https://youtu.be/anotherOne0")
+    let third = playing_id(a)
+    a.playing = .Some(Playing { id: third, channel_id: "UCch", video: Video { id: "anotherOne0" } })
+    told(mut a, "channel", "")
+    reach(mut a, third, "20 100 stopped", 4)
+    told(mut a, "back", "")
+    assert rows_of(a.frame()).starts_with("[Today] anotherOne0(0:20 of 1:40) ")
+}
+
+test "headings follow the phone's days, with the year when it is another" {
+    let a = with_saved([
+        entry("year", 100, 50, NOON - 365 * 86_400), entry("old", 100, 50, NOON - 4 * 86_400)
+        entry("late", 100, 50, MIDNIGHT - 1), entry("early", 100, 50, MIDNIGHT)
+    ])
+    let about = "(0:50 of 1:40) "
+    assert rows_of(to_history(mut a)) == "[Today] early$about[Yesterday] late$about[December 20] old$about[December 24, 2025] year$about"
+    a.event(Event { t: "scrolled", now: NOON + 86_400 }, "")
+    assert rows_of(a.frame()) == "[Yesterday] early$about[December 23] late$about[December 20] old$about[December 24, 2025] year$about"
+}
+
+test "a row says how far a video was, that it was watched to the end, or that it was live" {
+    let a = with_saved([entry("long", 7200, 3723, NOON), entry("live", 0, 300, NOON), entry("done", 145, 140, NOON)])
+    assert rows_of(to_history(mut a)) == "[Today] done(Watched · 2:25) live(Live) long(1:02:03 of 2:00:00) "
+}
+
+test "a video left before its end goes on there; one at its end or live starts over" {
+    let a = with_saved([
+        entry("film", 1684, 1590, NOON), entry("over", 1684, 1600, NOON), entry("near", 100, 89, NOON)
+        entry("last", 100, 90, NOON), entry("live", 0, 300, NOON), entry(FILM_ID, 1684, 522, NOON)
+    ])
+    let _ = to_history(mut a)
+    let starts = ""
+    for id in ["film", "over", "near", "last", "live", FILM_ID] {
+        told(mut a, "play", id)
+        if a.playing is .Some(p) { starts.push("${p.start}${if p.resumed { "r" } else { "" }} ") }
+    }
+    assert starts == "1590r 0 89r 0 0 522r "
+    // Its row's words are not the video's.
+    assert a.playing is .Some(p) && p.video.about.is_empty() && p.video.title == "Title $FILM_ID"
+    // A link's own time wins.
+    told(mut a, "link", "https://youtu.be/$FILM_ID?t=90")
+    assert a.playing is .Some(p) && p.start == 90 && !p.resumed
+    told(mut a, "link", "https://youtu.be/$FILM_ID")
+    assert a.playing is .Some(p) && p.start == 522 && p.resumed
+    // Started over and closed at once: from the start next time.
+    let opening = playing_id(a)
+    reach(mut a, opening, "0 1684 stopped", 0)
+    told(mut a, "link", "https://youtu.be/$FILM_ID")
+    assert a.playing is .Some(p) && p.start == 0 && !p.resumed
+}
+
+test "listed videos say how much of them was watched" {
+    let a = searched()
+    assert progress(a.frame()) == "$FILM_ID=0 $LIVE_ID=0 PhI1EBqEcmc=0 "
+    told(mut a, "history", history_file([entry(FILM_ID, 500, 150, NOON), entry(LIVE_ID, 0, 300, NOON)]))
+    assert progress(a.frame()) == "$FILM_ID=30 $LIVE_ID=0 PhI1EBqEcmc=0 "
+    told(mut a, "history", history_file([entry(FILM_ID, 500, 499, NOON)]))
+    assert progress(a.frame()).starts_with("$FILM_ID=100 ")
+    let b = following(["Ch"])
+    told(mut b, "history", history_file([entry("seen", 60, 30, NOON)]))
+    told(mut b, "tab", "0")
+    let asks = b.frame().asks.clone()
+    answer(mut b, asks[0], feed_answer(lockup_json("seen", "1:00", "1 hour ago")))
+    assert progress(b.frame()) == "seen=50 "
+}
+
+test "typing on the history page filters it at once, and back clears that before it leaves" {
+    let waves = Watched { id: "waves", title: "Are Rogue Waves Real?", channel: "Veritasium", length: 100, at: 50, when: NOON }
+    let moon = Watched { id: "moon", title: "Operations at the Moon Base", channel: "NASA", length: 100, at: 50, when: NOON }
+    let a = with_saved([move waves, move moon])
+    let f = to_history(mut a)
+    assert f.find is .Some(find) && find.is_empty()
+    let whole = f.page
+    told(mut a, "typing", "VERI  waves")
+    let f = a.frame()
+    assert f.videos.len() == 2 && f.videos[1].id == "waves" && f.asks.is_empty() && f.page != whole
+    assert f.find is .Some(find) && find == "VERI  waves"
+    told(mut a, "typing", "moon nasa")
+    assert a.frame().videos[1].id == "moon"
+    told(mut a, "typing", "moon veritasium")
+    let f = a.frame()
+    assert f.videos.is_empty() && f.over
+    told(mut a, "back", "")
+    let f = a.frame()
+    assert f.videos.len() == 3 && f.over && (f.find is .Some(find) && find.is_empty())
+    told(mut a, "back", "")
+    let f = a.frame()
+    assert !f.over && f.find.is_none()
+    // Elsewhere the field searches as before.
+    told(mut a, "typing", "moon")
+    assert a.frame().asks.len() == 1
+}
+
+test "one video is forgotten at once, and all of them when asked twice" {
+    let a = with_saved([entry("one", 100, 50, NOON), entry("two", 100, 50, NOON), entry("three", 100, 50, NOON)])
+    assert asked_now(to_history(mut a)) == "forget all"
+    told(mut a, "unwatch", "two")
+    let f = a.frame()
+    assert rows_of(f) == "[Today] three(0:50 of 1:40) one(0:50 of 1:40) "
+    assert !file(f, "history.json").contains("two") && file(f, "history.json").contains("three")
+    told(mut a, "forget_all", "")
+    let f = a.frame()
+    assert asked_now(f) == "forget all 2?" && f.asking && f.save.is_empty()
+    // What comes by itself leaves the question; anything done takes it back.
+    a.event(Event { t: "network", text: "metered", now: NOON }, "")
+    assert asked_now(a.frame()) == "forget all 2?"
+    told(mut a, "scrolled", "")
+    let f = a.frame()
+    assert asked_now(f) == "forget all" && !f.asking
+    told(mut a, "forget_all", "")
+    told(mut a, "forget_all", "")
+    let f = a.frame()
+    assert f.videos.is_empty() && f.over && file(f, "history.json") == "{}"
+    told(mut a, "back", "")
+    assert a.frame().tabs.is_empty()
+}
+
+test "a video forgotten while it plays stays forgotten until it is opened again" {
+    let a = searched()
+    let film = tap_row(mut a, FILM_ID)
+    reach(mut a, film, "10 507", 0)
+    told(mut a, "unwatch", FILM_ID)
+    let _ = a.frame()
+    reach(mut a, film, "20 507", 100)
+    told(mut a, "close", "")
+    reach(mut a, film, "30 507 stopped", 101)
+    assert a.frame().save.is_empty()
+    let again = tap_row(mut a, FILM_ID)
+    reach(mut a, again, "8 507", 102)
+    assert file(a.frame(), "history.json").contains(FILM_ID)
+    told(mut a, "forget_all", "")
+    told(mut a, "forget_all", "")
+    let _ = a.frame()
+    reach(mut a, again, "90 507 stopped", 300)
+    assert a.frame().save.is_empty()
+}
+
+test "history.json is written when a video stops and about once a minute while it plays, and read at the next start" {
+    let a = searched()
+    let film = tap_row(mut a, FILM_ID)
+    let _ = a.frame()
+    let written = ""
+    for (text, later) in [("10 507", 10u64), ("20 507", 20), ("69 507", 69), ("70 507", 70), ("75 507 stopped", 75), ("80 507", 80)] {
+        reach(mut a, film, text, later)
+        let f = a.frame()
+        written.push(if f.save.is_empty() { "-" } else { "+" })
+        if later == 75 {
+            let b = App {}
+            told(mut b, "history", file(f, "history.json"))
+            assert rows_of(to_history(mut b)) == "[Today] $FILM_ID(1:15 of 8:27) "
+        }
+    }
+    assert written == "+--++-"
+}
+
+test "without a history file, or with a broken one, the history starts empty" {
+    for text in ["", "{\"a\":", "[1]"] {
+        let a = App {}
+        // As saved before there was a history.
+        told(mut a, "start", "{\"searches\":[\"dogs\"]}")
+        told(mut a, "history", text.clone())
+        let f = a.frame()
+        assert f.tabs.is_empty() && f.words.len() == 1
+        told(mut a, "link", "https://youtu.be/$FILM_ID")
+        reach(mut a, playing_id(a), "9 100", 0)
+        assert file(a.frame(), "history.json").contains(FILM_ID)
+    }
+}
+
+test "the still page's words are for what there is, and each opens its own page" {
+    let none = App {}
+    assert foot(none.frame()) == ""
+    let followed = following(["Ch"])
+    assert foot(followed.frame()) == "subscriptions "
+    let watched = with_saved([entry("one", 100, 50, NOON)])
+    assert foot(watched.frame()) == "history "
+    told(mut watched, "tab", "0")
+    assert watched.frame().find.is_some()
+    told(mut followed, "history", history_file([entry("one", 100, 50, NOON)]))
+    assert foot(followed.frame()) == "subscriptions history "
+    told(mut followed, "tab", "1")
+    let f = followed.frame()
+    assert f.find.is_some() && f.tabs.is_empty()
+    told(mut followed, "back", "")
+    told(mut followed, "tab", "0")
+    assert foot(followed.frame()) == "*All Channels "
+}

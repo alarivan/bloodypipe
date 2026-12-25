@@ -2,8 +2,9 @@
 namespace bloodpipe.core
 
 /// What `t` may be, with what is in `text`:
-/// - `start`: what was last to be saved.
-/// - `typing`: the search field now. `forget`: a search made before.
+/// - `start`: what was last to be saved in saved.json. `history`: in history.json.
+/// - `typing`: the search field now, which on the history page filters it. `forget`: a search made before.
+/// - `unwatch`: a video, by its id, out of the history. `forget_all`: all of it, asked first. `scrolled`: the list was.
 /// - `search`: what for; empty goes back to the empty page. `restore`: the same, not made by hand.
 /// - `more`: the list's end is near. `retry`: once more what failed last.
 /// - `play`: a listed row's id; a video plays, a channel or playlist opens. `link`: an address from another app.
@@ -19,6 +20,8 @@ pub struct Event {
     pub text: str = ""
     pub id: u64 = 0
     pub ok: bool = false
+    /// The phone's local time, in seconds.
+    pub now: u64 = 0
 }
 
 /// A request for the host to send at once: a POST when it has a body.
@@ -49,8 +52,19 @@ pub struct Frame {
     pub tabs: Vec<Tab> = []
     pub playing: Option<Playing> = .None
     pub asks: Vec<Ask> = []
-    /// To be kept on the phone and handed back at the next start; empty when nothing changed.
-    pub save: str = ""
+    /// On the history page, what it is filtered by.
+    pub find: Option<str> = .None
+    /// "forget all" was tapped once: anything else takes the question back.
+    pub asking: bool = false
+    /// To be kept on the phone, each file under its name; none when nothing changed.
+    pub save: Vec<Kept> = []
+}
+
+/// A file the host keeps and hands back at the next start.
+@derive(std.Json)
+pub struct Kept {
+    pub name: str = ""
+    pub text: str = ""
 }
 
 /// What is kept on the phone.
@@ -93,6 +107,9 @@ pub struct App {
     /// The pages over the search, the last on top, and the feed, kept when left.
     pages: Vec<Page> = []
     feed: Feed = Feed {}
+    history: History = History {}
+    /// The time of the last event.
+    now: u64 = 0
     /// The last page key given out, and the search's.
     keys: u64 = 0
     search_key: u64 = 0
@@ -110,9 +127,18 @@ fn find(mut a: App) {
 }
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
+    a.now = e.now
+    match e.t {
+        // What comes by itself leaves a question standing.
+        "at" | "answer" | "tracks" | "network" | "more" | "forget_all" => {}
+        _ => a.history.asking = false
+    }
     match e.t {
         "start" => a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
-        "typing" => {
+        "history" => load_history(mut a, e.text)
+        "unwatch" => forget_watched(mut a, e.text)
+        "forget_all" => forget_all(mut a)
+        "typing" => if on_history(a) { sift(mut a, e.text) } else {
             a.typed = e.text.clone()
             a.suggesting = 0
             let t = e.text.trim()
@@ -156,13 +182,17 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "link" => if read_link(e.text) is .Some(l) {
             play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start)
         } else {
+            leave(mut a)
             a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a link to a YouTube video." })
         }
-        // It works; should it break later, that is another matter.
-        "at" => if a.playing is .Some(p) && p.id == e.id { a.renewed = false }
+        "at" => {
+            // It works; should it break later, that is another matter.
+            if a.playing is .Some(p) && p.id == e.id { a.renewed = false }
+            watched(mut a, e.id, e.text)
+        }
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
-        "close" => a.playing = .None
+        "close" => leave(mut a)
         "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         "retry" => if a.playing is .Some(p) {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
@@ -200,18 +230,22 @@ fn shown_rows(a: App) -> Vec<Video> {
     let n = a.pages.len()
     if n == 0 { a.videos.clone() }
     else if a.pages[n - 1].kind == "feed" { feed_rows(a) }
+    else if a.pages[n - 1].kind == "history" { history_rows(a, a.pages[n - 1].find) }
     else { a.pages[n - 1].videos.clone() }
 }
 
 pub fn App.frame(mut a: App) -> Frame {
-    let save = if std.mem.take(mut a.save) { std.json.encode(a.saved) } else { "" }
+    let save: Vec<Kept> = []
+    if std.mem.take(mut a.save) { save.push(Kept { name: "saved.json", text: std.json.encode(a.saved) }) }
+    if std.mem.take(mut a.history.write) { save.push(Kept { name: "history.json", text: std.json.encode(a.history.all) }) }
     let f = Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
         playing: with_choices(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
+    for v in mut f.videos { if v.kind.is_empty() { v.seen = seen(a, v.id) } }
     let n = a.pages.len()
     if n == 0 {
-        if a.query.is_empty() && !a.saved.followed.is_empty() { f.tabs.push(Tab { text: "subscriptions" }) }
+        f.tabs = still_words(a)
         return f
     }
     f.over = true
@@ -220,6 +254,9 @@ pub fn App.frame(mut a: App) -> Frame {
     if a.pages[n - 1].kind == "feed" {
         f.tabs = shown_words(a)
         f.state = if a.feed.shown is .Channels { "ready" } else if !a.feed.out.is_empty() { "loading" } else if a.feed.failed { "failed" } else { "ready" }
+    } else if a.pages[n - 1].kind == "history" {
+        f.find = .Some(a.pages[n - 1].find.clone())
+        f.asking = a.history.asking
     } else if a.pages[n - 1].kind == "playlist" {
         f.tabs.push(Tab { text: a.pages[n - 1].name.clone(), on: true })
     } else {

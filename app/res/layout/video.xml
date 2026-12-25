@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The one way a video is shown in a list. -->
+<!-- The one way a video is shown in a list; in the history, with a button that forgets it. The button takes no focus:
+     a list ignores taps on rows holding something that does. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:paddingVertical="4dp">
-    <ImageView android:id="@+id/image" android:layout_width="128dp" android:layout_height="72dp" android:background="@drawable/round"
+    android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:paddingVertical="4dp"
+    android:descendantFocusability="blocksDescendants">
+    <app.bloodpipe.Thumbnail android:id="@+id/image" android:layout_width="128dp" android:layout_height="72dp" android:background="@drawable/round"
         android:clipToOutline="true" android:scaleType="centerCrop" android:importantForAccessibility="no" />
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:layout_marginStart="14dp" android:orientation="vertical">
@@ -14,4 +16,6 @@
         <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
     </LinearLayout>
+    <ImageButton android:id="@+id/forget" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_vertical"
+        android:layout_marginEnd="-12dp" android:background="@null" android:src="@drawable/forget" android:visibility="gone" />
 </LinearLayout>

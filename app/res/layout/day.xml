@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A day's heading in the history; beside the first, forgetting all of it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:gravity="bottom" android:paddingHorizontal="20dp">
+    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:paddingTop="16dp" android:paddingBottom="4dp" android:accessibilityHeading="true" android:textColor="@color/soft"
+        android:textFontWeight="350" android:textSize="13sp" />
+    <TextView android:id="@+id/all" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="-12dp"
+        android:minHeight="48dp" android:paddingHorizontal="12dp" android:paddingBottom="4dp" android:gravity="bottom|center_horizontal"
+        android:background="@drawable/pressed" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+</LinearLayout>

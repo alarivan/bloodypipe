@@ -29,10 +29,12 @@ import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * The search page: one word on still water, which sinks to the thumb when there are results to read. Channels, lists
- * and the feed are shown in the same list, with their words at the foot. A video tapped opens {@link VideoPage} over it.
+ * The search page: one word on still water, which sinks to the thumb when there are results to read. Channels, lists,
+ * the feed and the history are shown in the same list, with their words at the foot, or in the history's place the same
+ * field, to filter it. A video tapped opens {@link VideoPage} over it.
  */
 public final class MainActivity extends Activity implements Brain.Screen, VideoPage.Host {
     private final Videos videos = new Videos();
@@ -60,6 +62,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     };
     /** Whether a page lies over the search. */
     private boolean over;
+    /** What the history is filtered by; null on every other page. */
+    private String find;
+    /** Whether "forget all" waits to be tapped again. */
+    private boolean asking;
     /** The list shown, as Blood counts them, and where each one left was scrolled to, on a screen drawn anew too. */
     private long shown;
     private static final Map<Long, int[]> places = new HashMap<>();
@@ -106,6 +112,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             @Override public void onScrollStateChanged(AbsListView list, int now) {
                 if (now == SCROLL_STATE_IDLE) return;
                 stopTyping.run();
+                if (asking) Brain.it.tell("scrolled");
                 // The rest of the list did not come: a new scroll asks again.
                 if (state.equals("failed")) Brain.it.tell("retry");
             }
@@ -138,6 +145,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         message.setOnClickListener(v -> Brain.it.tell("retry"));
         clear.setOnClickListener(v -> {
             if (field.hasFocus()) field.setText("");
+            else if (find != null) Brain.it.tell("typing");
             else search("");
         });
         field.addTextChangedListener(new TextWatcher() {
@@ -151,11 +159,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.setOnFocusChangeListener((v, typing) -> {
             if (typing) Brain.it.tell("typing", field.getText().toString());
             // Left without searching, it says again what is shown.
-            else field.setText(query);
+            else field.setText(said());
             arrange(true);
         });
         field.setOnEditorActionListener((v, action, key) -> {
-            search(field.getText().toString().trim());
+            // The history is filtered already.
+            if (find != null) putKeyboardAway();
+            else search(field.getText().toString().trim());
             return true;
         });
         ((View) root.getParent()).setOnApplyWindowInsetsListener((v, insets) -> {
@@ -240,19 +250,22 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override public void show(JSONObject frame) throws JSONException {
-        String now = frame.getString("query");
+        String now = frame.getString("query"), filter = frame.isNull("find") ? null : frame.getString("find");
         state = frame.getString("state");
         over = frame.getBoolean("over");
+        asking = frame.getBoolean("asking");
         int count = frame.getJSONArray("videos").length();
         boolean started = true;
-        if (!now.equals(query)) {
+        if (!now.equals(query) || !Objects.equals(filter, find)) {
+            started = query != null;
+            query = now;
+            find = filter;
+            field.setHint(find == null ? R.string.search : R.string.search_history);
             if (!field.hasFocus()) {
-                field.setText(now);
+                field.setText(said());
                 // One too long to fit shows its start.
                 field.setSelection(0);
             }
-            started = query != null;
-            query = now;
         }
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
@@ -329,16 +342,21 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (page.isOpen()) turned(now);
     }
 
-    /** Shows what belongs now: what to search for while typing, else what was found. */
+    /** What the field says while it is not typed in. */
+    private String said() {
+        return find != null ? find : query;
+    }
+
+    /** Shows what belongs now: what to search for while typing, else what was found; the history stays while typed. */
     private void arrange(boolean slowly) {
-        boolean typing = field.hasFocus(), searched = query != null && !query.isEmpty();
+        boolean typing = field.hasFocus() && find == null, searched = query != null && !query.isEmpty();
         int count = videos.getCount();
         boolean failed = count == 0 && state.equals("failed"), nothing = count == 0 && (searched || over) && state.equals("ready");
         // Invisible, not gone: a list never measured starts without its space at the top.
         results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
-        field.setVisibility(over ? View.INVISIBLE : View.VISIBLE);
-        message.setText(failed ? R.string.failed : R.string.nothing);
+        field.setVisibility(over && find == null ? View.INVISIBLE : View.VISIBLE);
+        message.setText(failed ? R.string.failed : find != null && find.isBlank() ? R.string.unwatched : R.string.nothing);
         message.setVisibility(!typing && (failed || nothing) ? View.VISIBLE : View.GONE);
         message.setClickable(failed);
         sink(typing || searched || over ? 1 : 0, slowly && !over);
@@ -377,7 +395,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
-        clear.setVisibility(!over && field.length() > 0 ? View.VISIBLE : View.GONE);
+        clear.setVisibility((!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
         foot.setTranslationY(low - foot.getHeight() / 2f);
         foot.setVisibility(field.hasFocus() || hadKeyboard ? View.INVISIBLE : View.VISIBLE);
         // The words end where the search begins, which grows with larger text.
@@ -387,7 +405,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }
-        surface.set(field, down, top, over);
+        surface.set(field, down, top, over && find == null);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);
     }
 

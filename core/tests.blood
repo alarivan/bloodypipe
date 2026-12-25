@@ -300,18 +300,24 @@ fn lines(mut a: App) -> str {
 
 const WORDS: str = "[\"ble\",[[\"blender\",0,[512]],[\"blend\",0],[\"bleach\",0]],{\"k\":1}]"
 
+/// What a file was asked to hold; empty when nothing was.
+fn file(f: Frame, name: str) -> str {
+    for k in f.save { if k.name == name { return k.text.clone() } }
+    ""
+}
+
 test "past searches come newest first, once each, and survive a restart" {
     let a = App {}
     a.event(Event { t: "start", text: "{\"searches\":[\"old one\"]}" }, "")
     for q in ["Blender", "nasa live", "blender"] { a.event(Event { t: "search", text: q.clone() }, "") }
     let f = a.frame()
-    assert f.save.starts_with("{\"searches\":[\"blender\",\"nasa live\",\"old one\"]")
-    assert a.frame().save == ""
+    assert file(f, "saved.json").starts_with("{\"searches\":[\"blender\",\"nasa live\",\"old one\"]")
+    assert a.frame().save.is_empty()
     let b = App {}
-    b.event(Event { t: "start", text: f.save.clone() }, "")
+    b.event(Event { t: "start", text: file(f, "saved.json") }, "")
     assert lines(mut b) == "*blender, *nasa live, *old one, "
     b.event(Event { t: "forget", text: "nasa live" }, "")
-    assert b.frame().save.starts_with("{\"searches\":[\"blender\",\"old one\"]")
+    assert file(b.frame(), "saved.json").starts_with("{\"searches\":[\"blender\",\"old one\"]")
     let c = App {}
     c.event(Event { t: "start", text: "not what was saved" }, "")
     assert lines(mut c) == ""
@@ -349,7 +355,7 @@ test "suggestions for what is no longer typed are ignored" {
 test "a hundred searches are kept, and room is left for suggestions" {
     let a = App {}
     for i in 0..105 { a.event(Event { t: "search", text: "blend $i" }, "") }
-    let kept = std.json.decode<Saved>(a.frame().save)?.searches
+    let kept = std.json.decode<Saved>(file(a.frame(), "saved.json"))?.searches
     assert kept.len() == 100 && kept[0] == "blend 104" && kept[99] == "blend 5"
     a.event(Event { t: "typing", text: "" }, "")
     assert a.frame().words.len() == 12
@@ -366,7 +372,7 @@ test "a search restored after the app was ended is not one made again" {
     a.event(Event { t: "start", text: "{\"searches\":[\"dogs\"]}" }, "")
     a.event(Event { t: "restore", text: "cats" }, "")
     let f = a.frame()
-    assert f.query == "cats" && f.state == "loading" && f.save == ""
+    assert f.query == "cats" && f.state == "loading" && f.save.is_empty()
     a.event(Event { t: "typing", text: "" }, "")
     assert lines(mut a) == "*dogs, "
 }

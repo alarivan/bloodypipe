@@ -1,0 +1,178 @@
+/// What was watched: kept per video in a file of its own, listed by day, and where a video goes on from.
+namespace bloodpipe.core
+
+/// Videos kept at most.
+const KEPT: u64 = 1000
+/// The second from which a video counts as watched.
+const FROM: u64 = 5
+
+@derive(std.Json)
+pub struct Watched {
+    pub id: str = ""
+    pub title: str = ""
+    pub channel: str = ""
+    pub image: str = ""
+    /// Seconds; 0 for a live stream.
+    pub length: u64 = 0
+    /// The second it was left at.
+    pub at: u64 = 0
+    /// The phone's local time, in seconds.
+    pub when: u64 = 0
+}
+
+struct History {
+    /// By video id, the latest watched last.
+    all: Map<str, Watched> = Map.new()
+    /// The openings of videos that count as watched.
+    counted: Set<u64> = Set.new()
+    /// Videos forgotten since they were last opened: playing on does not bring them back.
+    forgotten: Set<str> = Set.new()
+    /// The video closed or replaced last: where it was may still be on the way.
+    left: Option<Playing> = .None
+    /// "forget all" was tapped once.
+    asking: bool = false
+    /// Whether it is to be written now, and when that last was.
+    write: bool = false
+    written: u64 = 0
+}
+
+fn load_history(mut a: App, text: str) {
+    a.history.all = std.json.decode<Map<str, Watched>>(text) catch { std.json.Bad { .. } => Map.new() }
+}
+
+fn keep_history(mut a: App) {
+    a.history.write = true
+    a.history.written = a.now
+}
+
+/// Closes the video, or makes way for another.
+fn leave(mut a: App) {
+    if std.mem.take(mut a.playing) is .Some(p) { a.history.left = .Some(move p) }
+}
+
+fn opening(a: App, id: u64) -> Option<view Playing> from { a } {
+    if a.playing is .Some(p) && p.id == id { return .Some(p) }
+    if a.history.left is .Some(p) && p.id == id { return .Some(p) }
+    .None
+}
+
+/// The `at` event of the opening `id`: "31 213", how far and how long, " stopped" after it when it no longer plays.
+fn watched(mut a: App, id: u64, text: str) {
+    let parts = std.text.split_whitespace(text)
+    if parts.len() < 2 { return }
+    let at = std.num.parse_u64(parts[0]) ?? 0
+    let length = std.num.parse_u64(parts[1]) ?? 0
+    let .Some(p) = opening(a, id) else { return }
+    // One that went on from before counts at once, so starting over is kept too.
+    if at < FROM && !p.resumed && !a.history.counted.contains(id) { return }
+    let w = Watched {
+        id: p.video.id.clone(), title: p.video.title.clone(), channel: p.video.channel.clone(), image: p.video.image.clone(), length, at, when: a.now
+    }
+    if a.history.forgotten.contains(w.id) { return }
+    a.history.counted.insert(id)
+    // To the end, as the latest.
+    let _ = a.history.all.shift_remove(w.id)
+    a.history.all.insert(w.id.clone(), move w)
+    if a.history.all.len() > KEPT {
+        let oldest = a.history.all.keys_view()[0].clone()
+        let _ = a.history.all.shift_remove(oldest)
+    }
+    // Not every ten seconds: it is large.
+    if parts.len() > 2 || a.now >= a.history.written + 60 || a.now < a.history.written { keep_history(mut a) }
+}
+
+fn done(w: Watched) -> bool { w.length > 0 && (w.at + 10 >= w.length || w.at * 20 >= w.length * 19) }
+
+/// Where to go on with a video; 0 for its start.
+fn resume_at(a: App, video: str) -> u64 {
+    let .Some(w) = a.history.all.get_view(video) else { return 0 }
+    if w.length == 0 || w.at < FROM || done(w) { 0 } else { w.at }
+}
+
+/// How much was watched, in percent: 100 once to the end, 0 for a live stream.
+fn percent(w: Watched) -> u64 { if w.length == 0 { 0 } else if done(w) { 100 } else { std.num.clamp(w.at * 100 / w.length, 1, 99) } }
+
+/// The same for a listed video, 0 when it was not watched.
+fn seen(a: App, video: str) -> u64 { if a.history.all.get_view(video) is .Some(w) { percent(w) } else { 0 } }
+
+fn forget_watched(mut a: App, id: str) {
+    if a.history.all.shift_remove(id).is_none() { return }
+    a.history.forgotten.insert(id.clone())
+    keep_history(mut a)
+}
+
+/// The first tap asks, the second empties it.
+fn forget_all(mut a: App) {
+    if !a.history.asking { a.history.asking = true; return }
+    a.history.asking = false
+    for id in a.history.all.keys_view() { a.history.forgotten.insert(id.clone()) }
+    a.history.all = Map.new()
+    sift(mut a, "")
+    keep_history(mut a)
+}
+
+fn open_history(mut a: App) {
+    let key = new_key(mut a)
+    a.pages.push(Page { key, kind: "history" })
+}
+
+/// What the history is filtered by; empty on other pages too.
+fn filter(a: App) -> str {
+    let n = a.pages.len()
+    if n > 0 && a.pages[n - 1].kind == "history" { a.pages[n - 1].find.clone() } else { "" }
+}
+
+fn on_history(a: App) -> bool {
+    let n = a.pages.len()
+    n > 0 && a.pages[n - 1].kind == "history"
+}
+
+/// Filters the history page on top.
+fn sift(mut a: App, find: str) {
+    let n = a.pages.len()
+    if !on_history(a) || a.pages[n - 1].find == find { return }
+    a.pages[n - 1].find = find.clone()
+    // Another list: shown from its top.
+    a.pages[n - 1].key = new_key(mut a)
+}
+
+/// The history's rows, the latest first, a heading above each day's; `find`'s words are each in the title or channel.
+fn history_rows(a: App, find: str) -> Vec<Video> {
+    let out: Vec<Video> = []
+    let sought = std.text.split_whitespace(find.lower())
+    let today = a.now / 86_400
+    let day: u64 = 0
+    let all = a.history.all.values_view()
+    for i in 0..all.len() {
+        let w: view Watched = all[all.len() - 1 - i]
+        if !sought.is_empty() {
+            let text = "${w.title} ${w.channel}".lower()
+            if !sought.all({ s => text.contains(s) }) { continue }
+        }
+        if out.is_empty() || w.when / 86_400 != day {
+            let ask = if !out.is_empty() { "" } else if a.history.asking { "forget all ${a.history.all.len()}?" } else { "forget all" }
+            day = w.when / 86_400
+            out.push(Video { kind: "day", id: "day $day", title: day_name(day, today), about: ask })
+        }
+        let about = if w.length == 0 { "Live" } else if done(w) { "Watched · ${clock(w.length)}" } else { "${clock(w.at)} of ${clock(w.length)}" }
+        out.push(Video { kind: "watched", id: w.id.clone(), title: w.title.clone(), channel: w.channel.clone(), about, image: w.image.clone(), seen: percent(w) })
+    }
+    out
+}
+
+/// "Today", "Yesterday", "December 20", with the year when it is not this one. Days count from 1970.
+fn day_name(day: u64, today: u64) -> str {
+    if day == today { return "Today" }
+    if day + 1 == today { return "Yesterday" }
+    let d = std.time.civil_from_days(day.to_i64())
+    let name = "${std.time.month_long(d.month)} ${d.day.to_u64()}"
+    if d.year != std.time.civil_from_days(today.to_i64()).year { name.push(", ${d.year}") }
+    name
+}
+
+/// "8:42", "1:02:03"
+fn clock(s: u64) -> str {
+    if s >= 3600 { "${s / 3600}:${two(s / 60 % 60)}:${two(s % 60)}" } else { "${s / 60}:${two(s % 60)}" }
+}
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }

@@ -20,8 +20,10 @@ pub struct Playing {
     pub agent: str = ""
     /// The language the video was made in, such as `en-US`; empty with only one sound.
     pub language: str = ""
-    /// Where to start, in seconds, when a link said so.
+    /// Where to start, in seconds, when a link said so or it was left before its end.
     pub start: u64 = 0
+    /// It goes on where it was left.
+    pub resumed: bool = false
     /// What the channel wrote about it.
     pub text: str = ""
     /// Its address, to share.
@@ -31,10 +33,13 @@ pub struct Playing {
     pub wish: Wish = Wish {}
 }
 
-/// Starts on `video`, at `start` seconds.
+/// Starts on `video`, at `start` seconds; for 0, where it was left.
 fn play(mut a: App, move video: Video, start: u64) {
     let link = "https://youtu.be/${video.id}"
-    a.playing = .Some(Playing { id: new_id(mut a), video: move video, start, link })
+    leave(mut a)
+    a.history.forgotten.remove(video.id)
+    let from = if start > 0 { 0 } else { resume_at(a, video.id) }
+    a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link })
     a.choosing = Choosing {}
     a.renewed = false
     open(mut a)
