@@ -45,6 +45,12 @@ public final class TabRow extends LinearLayout {
         }
     }
 
+    /** The open word; empty when there is none. */
+    String open() {
+        for (int i = 0; i < getChildCount(); i++) if (getChildAt(i).isSelected()) return ((TextView) getChildAt(i)).getText().toString();
+        return "";
+    }
+
     /** Scrolls the open word into sight. */
     void seeOpen() {
         for (int i = 0; i < getChildCount(); i++) {

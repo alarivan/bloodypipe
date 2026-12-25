@@ -38,6 +38,13 @@
                 android:textFontWeight="350" android:textSize="14sp" />
         </LinearLayout>
     </ScrollView>
+    <ListView android:id="@+id/page_list" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipToPadding="false"
+        android:divider="@null" android:drawSelectorOnTop="false" android:fadingEdgeLength="28dp" android:listSelector="@drawable/pressed"
+        android:overScrollMode="never" android:paddingVertical="8dp" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="invisible" />
+    <HorizontalScrollView android:id="@+id/page_words" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="32dp"
+        android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none" android:visibility="invisible">
+        <app.bloodpipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
+    </HorizontalScrollView>
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
         android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_firm" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />

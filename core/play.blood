@@ -31,6 +31,9 @@ pub struct Playing {
     /// The playback choices shown, none while closed, and what the player is to do; both made for each frame.
     pub choices: Vec<Choice> = []
     pub wish: Wish = Wish {}
+    /// The words on its page and the rows of the open one, made for each frame too.
+    pub tabs: Vec<Tab> = []
+    pub rows: Vec<Video> = []
     /// In the strip under the lists, not on its page.
     pub small: bool = false
     pub automatic: Vec<Caption> = []
@@ -68,6 +71,7 @@ fn play(mut a: App, move video: Video, start: u64) {
     let from = if start > 0 { 0 } else { resume_at(a, video.id) }
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link })
     a.choosing = Choosing {}
+    a.reading = "about"
     a.renewed = false
     open(mut a)
 }

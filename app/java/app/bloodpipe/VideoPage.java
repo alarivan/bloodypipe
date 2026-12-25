@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.LinearGradient;
@@ -13,6 +14,7 @@ import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.Settings;
 import android.util.AttributeSet;
+import android.view.ContextThemeWrapper;
 import android.view.GestureDetector;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -22,6 +24,7 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -62,6 +65,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final TextView name, why, at, length, again;
     /** Title, channel and what it is about, scrolling between the picture and the controls. */
     private final ScrollView details;
+    /** The words above the time line, and what the open one lists where the details are. */
+    private final View wordRow;
+    private final TabRow words;
+    private final ListView list;
+    private final Videos rows = new Videos();
+    private String word = "";
     private final SeekBar line;
     private final ImageButton back, pause, choose, full, popup;
     private final boolean popups;
@@ -84,14 +93,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private float shape = 16 / 9f;
 
     public VideoPage(Context context, AttributeSet attributes) {
-        super(context, attributes);
+        super(night(context), attributes);
         setWillNotDraw(false);
         // For a screen reader or a keyboard; a finger's taps go to `taps`.
         setOnClickListener(v -> {
             if (isFull) reveal(!revealed);
         });
         setContentDescription(context.getString(R.string.video));
-        LayoutInflater.from(context).inflate(R.layout.page, this);
+        LayoutInflater.from(getContext()).inflate(R.layout.page, this);
         picture = findViewById(R.id.picture);
         still = findViewById(R.id.still);
         jump = findViewById(R.id.jump);
@@ -117,6 +126,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             picture.getGlobalVisibleRect(from);
             host.popup(shape, from);
         });
+
+        wordRow = findViewById(R.id.page_words);
+        words = findViewById(R.id.page_tabs);
+        words.set(R.style.Word_Small, (i, text, open) -> Brain.it.tell("read", Integer.toString(i)));
+        list = findViewById(R.id.page_list);
+        list.setAdapter(rows);
+        list.setOnItemClickListener((l, row, i, id) -> Brain.it.tell("take", rows.getItem(i).optString("id")));
 
         back.setOnClickListener(v -> back());
         choose.setOnClickListener(v -> Brain.it.tell("choices"));
@@ -184,6 +200,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         });
     }
 
+    /** The page is always dark, and so are the rows of the lists when they stand on it. */
+    private static Context night(Context context) {
+        Configuration dark = new Configuration();
+        dark.uiMode = context.getResources().getConfiguration().uiMode & ~Configuration.UI_MODE_NIGHT_MASK | Configuration.UI_MODE_NIGHT_YES;
+        // 0 leaves the phone's.
+        dark.fontScale = 0;
+        ContextThemeWrapper wrapped = new ContextThemeWrapper(context, R.style.App);
+        wrapped.applyOverrideConfiguration(dark);
+        return wrapped;
+    }
+
     void set(Host host) {
         this.host = host;
     }
@@ -225,10 +252,15 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         pause.setEnabled(!failed);
         choose.setEnabled(!failed);
         choose.setImageAlpha(failed ? 80 : 255);
-        JSONArray rows = playing.optJSONArray("choices");
-        choices.show(rows);
-        if (choosing != rows.length() > 0) {
-            choosing = !choosing;
+        rows.set(playing.optJSONArray("rows"));
+        words.show(playing.optJSONArray("tabs"));
+        JSONArray options = playing.optJSONArray("choices");
+        choices.show(options);
+        String open = words.open();
+        if (choosing != options.length() > 0 || !open.equals(word)) {
+            choosing = options.length() > 0;
+            if (!open.equals(word)) list.setSelection(0);
+            word = open;
             arrange();
         }
         time();
@@ -305,13 +337,22 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** What stands where follows from fullscreen and whether the choices are open. */
     private void arrange() {
-        details.setVisibility(isFull || choosing || isPopup ? INVISIBLE : VISIBLE);
+        boolean reading = !isFull && !choosing && !isPopup;
+        details.setVisibility(reading && !listing() ? VISIBLE : INVISIBLE);
+        list.setVisibility(reading && listing() ? VISIBLE : INVISIBLE);
+        // One word alone chooses nothing.
+        wordRow.setVisibility(reading && words.getChildCount() > 1 ? VISIBLE : INVISIBLE);
         choices.setVisibility(choosing && !isPopup ? VISIBLE : INVISIBLE);
         dim.setVisibility(isFull && choosing && !isPopup ? VISIBLE : INVISIBLE);
         // Over the picture it is brighter than as the choices' heading.
         name.setTextColor(getContext().getColor(isFull ? R.color.night_firm : R.color.night_text));
         reveal(true);
         requestLayout();
+    }
+
+    /** Whether the open word lists something in the place of the details. */
+    private boolean listing() {
+        return !word.isEmpty() && !word.equals("about");
     }
 
     void setEdge(Insets edge) {
@@ -345,8 +386,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             boolean seen = revealed;
             if (v == shade) seen &= isFull;
             else if (v == again) seen &= offered;
-            // On the page it heads the choices; in fullscreen they take its room, and the middle.
-            else if (v == name) seen &= isFull != choosing;
+            // On the page it heads the choices or a list; in fullscreen the choices take its room, and the middle.
+            else if (v == name) seen &= isFull ? !choosing : choosing || listing();
             else if (v == pause) seen &= !(isFull && choosing);
             seen &= !isPopup;
             float to = seen ? 1 : 0;
@@ -478,9 +519,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(jump, 0, edge.top, w, y);
             put(shade, 0, edge.top, w, y);
             int foot = h - edge.bottom - px(56), times = foot - px(70);
-            put(details, edge.left, y, w - edge.right, Math.max(y, times - px(28)));
-            int under = y + px(16), titleHigh = choosing ? height(name, right - left) : 0;
-            if (choosing) put(name, left, under, right, under + titleHigh);
+            boolean wordy = words.getChildCount() > 1, headed = choosing || listing();
+            // The words end where the line can be touched.
+            put(wordRow, edge.left, times - px(88), w - edge.right, times - px(40));
+            int end = times - px(wordy ? 84 : 28);
+            put(details, edge.left, y, w - edge.right, Math.max(y, end));
+            int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
+            put(list, edge.left, under + titleHigh, w - edge.right, Math.max(under + titleHigh, end));
+            if (headed) put(name, left, under, right, under + titleHigh);
             else put(name, 0, 0, 0, 0);
             put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(68)));
             middle(back, left + px(36), foot);

@@ -1,0 +1,24 @@
+/// The words on a video's page, and the rows of the open one: they stand where what the channel wrote does.
+namespace bloodpipe.core
+
+/// What there is to read, `about` always first.
+fn page_words(_a: App) -> Vec<str> { ["about"] }
+
+/// The open word; `about` too when the one chosen is gone.
+fn page_open(a: App) -> str { if page_words(a).contains(a.reading) { a.reading.clone() } else { "about" } }
+
+/// The rows of the open word; none for `about`.
+fn page_rows(_a: App) -> Vec<Video> { [] }
+
+/// A tap on a word, by its place.
+fn read(mut a: App, i: u64) {
+    let all = page_words(a)
+    if i < all.len() { a.reading = all[i].clone() }
+}
+
+/// A tap on a row of the open word.
+fn take(mut a: App, id: str) {
+    for v in page_rows(a) {
+        if v.id == id { play(mut a, v.clone(), 0); return }
+    }
+}

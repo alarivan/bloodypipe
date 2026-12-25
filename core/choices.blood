@@ -73,12 +73,15 @@ pub struct Wish {
     pub pitch: i64 = 0
 }
 
-/// The video playing, with its choices and what they ask of the player.
-fn with_choices(a: App) -> Option<Playing> {
+/// The video playing, as its page shows it now, with its choices and what they ask of the player.
+fn shown_playing(a: App) -> Option<Playing> {
     let .Some(p) = a.playing.clone() else { return .None }
     let level = a.choosing.level.clone()
     let choices: Vec<Choice> = if level.is_empty() || p.state == "failed" { [] } else if level == "rows" { rows(a) } else { options(a) }
-    .Some(Playing { choices: move choices, wish: wish(a), ..p })
+    let open = page_open(a)
+    let tabs: Vec<Tab> = []
+    for w in page_words(a) { tabs.push(Tab { text: w.clone(), on: w == open }) }
+    .Some(Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: page_rows(a), ..p })
 }
 
 /// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:

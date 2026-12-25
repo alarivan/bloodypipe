@@ -14,6 +14,7 @@ namespace bloodpipe.core
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
+/// - `read`: which word on the video's page. `take`: a row listed there, by its id.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.
 /// - Those of the playback choices are at `choosing`.
 @derive(std.Json)
@@ -94,6 +95,8 @@ pub struct App {
     state: str = "ready"
     playing: Option<Playing> = .None
     choosing: Choosing = Choosing {}
+    /// The word chosen on the video's page.
+    reading: str = "about"
     /// Whether the phone's network is one where data costs.
     metered: bool = false
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
@@ -196,6 +199,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => leave(mut a)
+        "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { read(mut a, i) }
+        "take" => take(mut a, e.text)
         "small" => shrink(mut a)
         "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         "large" => if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
@@ -247,7 +252,7 @@ pub fn App.frame(mut a: App) -> Frame {
     if std.mem.take(mut a.history.write) { save.push(Kept { name: "history.json", text: std.json.encode(a.history.all) }) }
     let f = Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
-        playing: with_choices(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
+        playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
     for v in mut f.videos { if v.kind.is_empty() { v.seen = seen(a, v.id) } }
     let n = a.pages.len()
