@@ -116,4 +116,4 @@ blood test
 
 ---
 
-Not affiliated with YouTube or Google.
+[MIT licence](LICENSE). Not affiliated with YouTube or Google.
