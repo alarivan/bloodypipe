@@ -25,7 +25,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.media3.common.C;
-import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.Timeline;
 import androidx.media3.common.VideoSize;
@@ -206,12 +205,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             choosing = !choosing;
             arrange();
         }
-        // Before it plays, so it starts as wished.
-        Playback.wish(getContext(), playing.optJSONObject("wish"));
-        if (state.equals("ready")) {
-            Playback.play(getContext(), playing.optString("url"), playing.optString("agent"), playing.optString("language"),
-                    playing.optLong("start") * 1000);
-        }
         time();
     }
 
@@ -221,7 +214,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     private void open(long id, String image) {
-        if (isOpen()) Playback.stop();
         this.id = id;
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
@@ -237,7 +229,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         id = 0;
         removeCallbacks(tick);
         removeCallbacks(sink);
-        Playback.stop();
         if (isFull) host.full(false, true);
         setVisibility(GONE);
     }
@@ -380,16 +371,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     @Override public void onRenderedFirstFrame() {
         still.setVisibility(GONE);
-        Brain.it.tell("works");
-    }
-
-    @Override public void onPlayerError(PlaybackException error) {
-        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            // Paused for longer than a live stream looks back: on from now.
-            Player p = Playback.get(getContext());
-            p.seekToDefaultPosition();
-            p.prepare();
-        } else if (isOpen()) Brain.it.tell("broken");
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

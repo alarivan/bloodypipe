@@ -74,7 +74,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(R.layout.main);
         dp = getResources().getDisplayMetrics().density;
-        Brain.it.start(getFilesDir());
+        Brain.it.start(this);
         root = findViewById(R.id.root);
         water = findViewById(R.id.water);
         surface = findViewById(R.id.surface);

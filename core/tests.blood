@@ -159,7 +159,7 @@ test "a stream that worked may break again and again" {
     answered(mut a, VISITOR)
     for _ in 0..3 {
         answered(mut a, PLAYER)
-        a.event(Event { t: "works" }, "")
+        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 } }, "")
         let _ = a.frame()
         a.event(Event { t: "broken" }, "")
         assert playing(mut a) == "loading  asks visitor"
@@ -263,7 +263,7 @@ test "a live stream says so, without a date, however often it breaks" {
         answered(mut a, live)
         assert a.frame().asks.is_empty()
         assert about(mut a) == "Live"
-        a.event(Event { t: "works" }, "")
+        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 } }, "")
         a.event(Event { t: "broken" }, "")
         answered(mut a, VISITOR)
     }

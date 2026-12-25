@@ -11,6 +11,7 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
@@ -38,7 +39,13 @@ final class Playback {
     /** What YouTube names its qualities by. */
     private static final int[] HEIGHTS = {144, 240, 360, 480, 720, 1080, 1440, 2160, 4320};
 
+    /** How often Blood hears how far it is. */
+    private static final int TELL_MS = 10_000;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Runnable telling = () -> tellPlace(false);
     private static ExoPlayer player;
+    /** Which opening of a video is played; 0 for none. */
+    private static long opened;
     private static String playing = "";
     /** What Blood last heard of this video. */
     private static String told = "";
@@ -59,10 +66,38 @@ final class Playback {
                     tell();
                     apply();
                 }
+
+                // Every ten seconds, and where it stops.
+                @Override public void onIsPlayingChanged(boolean on) {
+                    main.removeCallbacks(telling);
+                    if (on) main.postDelayed(telling, TELL_MS);
+                    else tellPlace(true);
+                }
+
+                @Override public void onPlayerError(PlaybackException error) {
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        // Paused for longer than a live stream looks back: on from now.
+                        player.seekToDefaultPosition();
+                        player.prepare();
+                    } else Brain.it.tell("broken");
+                }
             });
             watch(context.getApplicationContext());
         }
         return player;
+    }
+
+    /** Plays what Blood says is playing, whether a screen shows it or not; null for nothing. */
+    static void follow(Context context, JSONObject playing) {
+        long now = playing == null ? 0 : playing.optLong("id");
+        if (now != opened) stop();
+        opened = now;
+        if (now == 0) return;
+        // Before it plays, so it starts as wished.
+        wish(context, playing.optJSONObject("wish"));
+        if (playing.optString("state").equals("ready")) {
+            play(context, playing.optString("url"), playing.optString("agent"), playing.optString("language"), playing.optLong("start") * 1000);
+        }
     }
 
     /**
@@ -71,7 +106,7 @@ final class Playback {
      * @param language the one its sound was made in: without it, the player takes the phone's or any
      * @param start where to start (ms) when it never began; 0 for its own start
      */
-    static void play(Context context, String url, String agent, String language, long start) {
+    private static void play(Context context, String url, String agent, String language, long start) {
         if (url.equals(playing)) return;
         playing = url;
         told = "";
@@ -87,8 +122,12 @@ final class Playback {
         if (!again) p.play();
     }
 
-    static void stop() {
-        if (player != null) player.release();
+    private static void stop() {
+        if (player != null) {
+            tellPlace(true);
+            main.removeCallbacks(telling);
+            player.release();
+        }
         player = null;
         playing = "";
         told = "";
@@ -96,7 +135,7 @@ final class Playback {
     }
 
     /** Does as {@code wish} says, from now on. */
-    static void wish(Context context, JSONObject wish) {
+    private static void wish(Context context, JSONObject wish) {
         get(context);
         if (wished != null && wish.toString().equals(wished.toString())) return;
         wished = wish;
@@ -117,6 +156,15 @@ final class Playback {
                 Brain.it.tell("network", metered ? "metered" : "");
             }
         }, new Handler(Looper.getMainLooper()));
+    }
+
+    /** How far the video is and how long, in seconds; a live one has no length. */
+    private static void tellPlace(boolean stopped) {
+        if (!stopped) main.postDelayed(telling, TELL_MS);
+        // Not begun.
+        if (player.getCurrentTracks().isEmpty()) return;
+        boolean known = !player.isCurrentMediaItemLive() && player.getDuration() != C.TIME_UNSET;
+        Brain.it.tell("at", player.getCurrentPosition() / 1000 + " " + (known ? player.getDuration() / 1000 : 0) + (stopped ? " stopped" : ""), opened);
     }
 
     /** What is in the video, when that changed. */

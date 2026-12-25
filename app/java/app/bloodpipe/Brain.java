@@ -1,5 +1,6 @@
 package app.bloodpipe;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -37,10 +38,11 @@ final class Brain {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newCachedThreadPool();
     // Blood's thread only.
-    private long app;
+    private long state;
     /** What Blood keeps between runs. */
     private AtomicFile saved;
     // Main thread only.
+    private Context app;
     private Screen screen;
     private JSONObject last;
 
@@ -48,7 +50,7 @@ final class Brain {
         HandlerThread thread = new HandlerThread("blood");
         thread.start();
         blood = new Handler(thread.getLooper());
-        blood.post(() -> app = Core.open());
+        blood.post(() -> state = Core.open());
     }
 
     /** Shows the frames on {@code screen} from now on. */
@@ -68,9 +70,10 @@ final class Brain {
     }
 
     /** Hands Blood what it last asked to have saved. Only the first call counts. */
-    void start(File folder) {
-        if (saved != null) return;
-        saved = new AtomicFile(new File(folder, "saved.json"));
+    void start(Context context) {
+        if (app != null) return;
+        app = context.getApplicationContext();
+        saved = new AtomicFile(new File(app.getFilesDir(), "saved.json"));
         String text = "";
         try {
             text = new String(saved.readFully(), StandardCharsets.UTF_8);
@@ -97,12 +100,16 @@ final class Brain {
     }
 
     void tell(String type, String text) {
-        step("{\"t\":\"" + type + "\",\"text\":" + JSONObject.quote(text) + "}", NOTHING);
+        tell(type, text, 0);
+    }
+
+    void tell(String type, String text, long id) {
+        step("{\"t\":\"" + type + "\",\"text\":" + JSONObject.quote(text) + ",\"id\":" + id + "}", NOTHING);
     }
 
     private void step(String event, byte[] body) {
         blood.post(() -> {
-            byte[] out = Core.step(app, event.getBytes(StandardCharsets.UTF_8), body);
+            byte[] out = Core.step(state, event.getBytes(StandardCharsets.UTF_8), body);
             try {
                 JSONObject frame = new JSONObject(new String(out, StandardCharsets.UTF_8));
                 JSONArray asks = frame.getJSONArray("asks");
@@ -112,6 +119,7 @@ final class Brain {
                 }
                 main.post(() -> {
                     last = frame;
+                    Playback.follow(app, frame.optJSONObject("playing"));
                     show(frame);
                 });
                 if (!frame.getString("save").isEmpty()) save(frame.getString("save"));
