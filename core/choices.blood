@@ -82,7 +82,7 @@ fn shown_playing(a: App) -> Option<Playing> {
     let choices: Vec<Choice> = if level.is_empty() || p.state == "failed" { [] } else if level == "rows" { rows(a) } else { options(a) }
     let open = page_open(a)
     let tabs: Vec<Tab> = []
-    for w in page_words(a) { tabs.push(Tab { text: w.clone(), on: w == open }) }
+    if a.unfolded { for w in page_words(a) { tabs.push(Tab { text: w.clone(), on: w == open }) } }
     // Under the lists nothing of the page is seen.
     let rows = if p.small { [] } else { page_rows(a) }
     let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, ..p }

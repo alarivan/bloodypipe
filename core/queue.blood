@@ -145,12 +145,14 @@ fn queue_opened(mut a: App, v: Video, file: u64) {
 fn go(mut a: App, i: u64, by_itself: bool) {
     a.queue.at = i
     let small = if a.playing is .Some(p) { p.small } else { true }
-    // The queue stays open; the rest was about the video before.
+    // What is unfolded stays so, and the queue open; the rest was about the video before.
+    let unfolded = a.unfolded
     let queue_open = a.reading == "queue"
     let v = row_of(a.queue.clips[i])
     let file = a.queue.clips[i].file
     start_video(mut a, move v, 0, file)
     if queue_open { a.reading = "queue" }
+    a.unfolded = unfolded
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.playing = .Some(Playing { small, passing: by_itself, ..p })
 }

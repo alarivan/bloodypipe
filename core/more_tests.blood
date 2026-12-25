@@ -66,6 +66,7 @@ fn request(f: Frame, part: str) -> u64 {
 /// A video from the list, playing; says which request asks what stands beside it.
 fn on_page(mut a: App, video: str, player: str) -> u64 {
     page_does(mut a, "play", video)
+    a.unfolded = true
     if a.visitor.is_empty() { answered(mut a, VISITOR) }
     answered(mut a, player)
     request(a.frame(), "/next?")
@@ -85,6 +86,7 @@ fn page_line(mut a: App) -> str {
 
 /// Opens a word by its name.
 fn open_page_word(mut a: App, name: str) {
+    a.unfolded = true
     let _ = a.frame()
     let all = page_words(a)
     for i in 0..all.len() { if all[i] == name { page_does(mut a, "read", "$i") } }
@@ -135,8 +137,31 @@ test "comments and related stand first from the start and go when there are none
     assert page_line(mut a) == "about* "
     // A video YouTube won't play has nothing asked beside it.
     page_does(mut a, "play", FILM_ID)
+    a.unfolded = true
     answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
     assert page_line(mut a) == "about* "
+}
+
+test "a video opens with the words folded away, and only the arrow brings them and the comments" {
+    let a = searched()
+    page_does(mut a, "play", FILM_ID)
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    let id = request(a.frame(), "/next?")
+    answers(mut a, id, BESIDE_ANSWER)
+    let f = a.frame()
+    assert request(f, "continuation") == 0
+    assert f.playing is .Some(p) && p.word.is_empty() && p.tabs.is_empty() && p.rows.is_empty()
+    page_does(mut a, "unfold", "")
+    assert look_at_comments(mut a) > 0 && page_line(mut a) == "comments* related about chapters "
+    open_page_word(mut a, "about")
+    page_does(mut a, "unfold", "")
+    assert page_line(mut a) == ""
+    page_does(mut a, "unfold", "")
+    assert page_line(mut a) == "comments related about* chapters "
+    // The next one opened by hand starts folded again.
+    page_does(mut a, "play", LIVE_ID)
+    assert page_line(mut a) == ""
 }
 
 test "a word chosen while the answer is out stays open" {
@@ -164,8 +189,10 @@ test "related videos are videos only, say their views, show what was watched and
     page_does(mut a, "take", "XTRGahRzIns")
     let f = a.frame()
     assert f.playing is .Some(p) && p.video.id == "XTRGahRzIns" && p.state == "loading" && p.start == 50
-    // A new video starts at its comments, and knows nothing of the last one.
-    assert f.playing is .Some(p) && p.word == "comments" && p.rows.len() == 1 && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 3
+    // A new video starts folded, at its comments, and knows nothing of the last one.
+    assert f.playing is .Some(p) && p.word.is_empty() && p.chapters.is_empty() && p.facts.is_empty()
+    page_does(mut a, "unfold", "")
+    assert page_line(mut a) == "comments* related about " && page_list(mut a).len() == 1
 }
 
 test "the channel's chapters come once each and in order, YouTube's only without them" {
@@ -315,11 +342,13 @@ test "what was asked for an earlier video is not the next one's" {
     let a = searched()
     let old = on_page(mut a, FILM_ID, PLAYER)
     page_does(mut a, "play", LIVE_ID)
+    a.unfolded = true
     answers(mut a, old, BESIDE_ANSWER)
     assert page_line(mut a) == "comments* related about "
     with_beside(mut a)
     let comments = look_at_comments(mut a)
     page_does(mut a, "play", LIVE_ID)
+    a.unfolded = true
     answers(mut a, comments, COMMENTS_ANSWER)
     assert page_line(mut a) == "comments* related about " && comments_line(mut a) == "[loading] "
     with_beside(mut a)
