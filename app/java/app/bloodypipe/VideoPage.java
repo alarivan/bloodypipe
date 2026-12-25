@@ -62,6 +62,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private static final int JUMP = 10;
     /** How long the controls stay in fullscreen. */
     private static final int SHOWN_MS = 3000;
+    /** The same once a video starts or goes on. */
+    private static final int STARTED_MS = 600;
     /** How far into a video that went on "start over" is offered. */
     private static final int AGAIN_MS = 8000;
     /** Past this, "previous" has the start to go back to; Blood counts the same five seconds. */
@@ -127,6 +129,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** Which opening of a video this shows; 0 while closed. */
     private long id;
     private boolean isFull, isPopup, dragging, choosing, revealed = true;
+    /** The next time it plays it was begun, and has not just caught up after a jump. */
+    private boolean starting;
     /** Whether "start over" is offered, and the place the video went on from (ms). */
     private boolean offered;
     private long from;
@@ -243,11 +247,21 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             reveal(true);
         });
         findViewById(R.id.by).setOnClickListener(v -> Brain.it.tell("channel"));
+        name.setOnClickListener(v -> {
+            boolean whole = name.getMaxLines() > 1;
+            // One that fits is no more than the picture behind it.
+            if (!whole && name.getLayout().getEllipsisCount(0) == 0) {
+                if (isFull) reveal(!revealed);
+                return;
+            }
+            name.setMaxLines(whole ? 1 : Integer.MAX_VALUE);
+            reveal(true);
+        });
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
             Brain.it.tell("let_go");
+            // The controls follow what comes of it.
             Playback.toggle();
-            reveal(true);
         });
         line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int seconds, boolean byHand) {
@@ -445,6 +459,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         this.id = id;
         askedAt = 0;
         scrolled = false;
+        starting = true;
+        name.setMaxLines(1);
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
         Pictures.show(still, image);
@@ -590,6 +606,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** In fullscreen the controls show for a moment; otherwise, and while choosing, they stay. */
     private void reveal(boolean show) {
+        reveal(show, SHOWN_MS);
+    }
+
+    private void reveal(boolean show, int moment) {
         removeCallbacks(sink);
         revealed = show || !isFull || choosing;
         for (View v : new View[] {shade, name, line, at, length, chapter, again, back, previous, pause, next, choose, full}) {
@@ -613,7 +633,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (!isFull || choosing || !revealed || !Playback.player().isPlaying()) return;
         // Longer for who asked the phone for more time.
         postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
-                .getRecommendedTimeoutMillis(SHOWN_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS));
+                .getRecommendedTimeoutMillis(moment, AccessibilityManager.FLAG_CONTENT_CONTROLS));
     }
 
     private void time() {
@@ -668,7 +688,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     @Override public void onIsPlayingChanged(boolean playing) {
-        reveal(revealed || !playing);
+        reveal(revealed || !playing, playing && starting ? STARTED_MS : SHOWN_MS);
+        if (playing) starting = false;
+    }
+
+    @Override public void onPlayWhenReadyChanged(boolean ready, int why) {
+        if (ready) starting = true;
     }
 
     @Override public void onVideoSizeChanged(VideoSize size) {
@@ -735,7 +760,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             int top = edge.top + px(36), foot = h - edge.bottom - px(52);
             middle(back, left + px(8), top);
             int high = height(name, right - left - px(44));
-            put(name, left + px(44), top - high / 2, right, top + high / 2);
+            // Its first line beside the arrow, however many there are.
+            int above = top - px(12) - name.getLayout().getLineBottom(0) / 2;
+            put(name, left + px(44), above, right, above + high);
             middle(pause, w / 2, h / 2);
             middle(previous, w / 2 - px(88), h / 2);
             middle(next, w / 2 + px(88), h / 2);
@@ -768,7 +795,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(wordRow, from, times - px(90), to, times - px(42));
             int end = times - px(wordy ? 86 : 28);
             put(details, from, y, to, Math.max(y, end));
-            int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
+            int under = y + px(16), titleHigh = headed ? height(name, right - left) - px(24) : 0;
             // As the details have them, the last button reaches 14dp into the side.
             int byHigh = byline.getParent() == this ? height(byline, right - left + px(14)) : 0;
             if (byHigh > 0) put(byline, left, under + titleHigh, right + px(14), under + titleHigh + byHigh);
@@ -777,7 +804,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(list, from, listed, to, Math.max(listed, end));
             // At the foot of the lines, where the words are.
             put(newPlaylist, from, times - px(90), to, times - px(42));
-            if (headed) put(name, left, under, right, under + titleHigh);
+            // Its padding is only there to be tapped.
+            if (headed) put(name, left, under - px(12), right, under + titleHigh + px(12));
             else put(name, 0, 0, 0, 0);
             if (choosing) put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 98 : 56)));
             if (queued) {
