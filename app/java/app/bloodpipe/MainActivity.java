@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
@@ -43,7 +44,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private final Videos videos = new Videos();
     private final Words words = new Words();
     private float dp;
-    private View root, clear, foot;
+    private View root, clear, foot, settings;
     private Water water;
     private Surface surface;
     private TabRow tabs;
@@ -53,6 +54,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private Picker picker;
     /** Whether a video is held, a field for a name is open, and "new playlist" stands at the foot. */
     private boolean held, naming, adding;
+    /** Whether the settings are open. */
+    private boolean setting;
     private EditText field;
     private VideoPage page;
     private Strip strip;
@@ -64,7 +67,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private String state = "";
     /** How long the list was when more was asked for: once for each length. */
     private int askedAt;
-    private int top, bottom;
+    private int left, top, right, bottom;
     private boolean hadKeyboard;
     private final Runnable stopTyping = () -> {
         putKeyboardAway();
@@ -85,6 +88,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private float down, sinksTo;
     private ValueAnimator sinking;
 
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        applyOverrideConfiguration(Look.of(base));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setDecorFitsSystemWindows(false);
@@ -104,6 +112,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         strip = findViewById(R.id.strip);
         picker = new Picker(root);
         foot = findViewById(R.id.foot);
+        settings = findViewById(R.id.settings);
+        settings.setOnClickListener(v -> Brain.it.tell("settings"));
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
             // The open one again: back to the top, where what is new will show.
@@ -206,7 +216,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
             });
             clear.setTranslationX(-bars.right);
-            foot.setPadding(bars.left, 0, bars.right, 0);
+            settings.setTranslationX(-bars.right);
+            left = bars.left;
+            right = bars.right;
             place();
             return WindowInsets.CONSUMED;
         });
@@ -306,12 +318,16 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override public void show(JSONObject frame) throws JSONException {
+        String look = frame.getString("look");
+        // Drawn anew, in the look's colours.
+        if (!look.equals(Look.now(this))) Look.change(this, look);
         String now = frame.getString("query"), filter = frame.isNull("find") ? null : frame.getString("find");
         state = frame.getString("state");
         over = frame.getBoolean("over");
         asking = frame.getBoolean("asking");
         held = frame.getBoolean("held");
         adding = frame.getBoolean("add");
+        setting = frame.getBoolean("setting");
         String name = frame.isNull("naming") ? null : frame.getString("naming");
         naming = name != null;
         JSONArray lines = frame.optJSONArray("lines");
@@ -436,8 +452,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Invisible, not gone: a list never measured starts without its space at the top.
         results.setVisibility(!typing && (count > 0 || head.isShown()) ? View.VISIBLE : View.INVISIBLE);
         wordList.setVisibility(typing ? View.VISIBLE : View.INVISIBLE);
-        // A held video's actions, or "new playlist", stand in its place.
-        field.setVisibility(held || adding || over && find == null ? View.INVISIBLE : View.VISIBLE);
+        // A held video's actions, "new playlist" or the settings stand in its place.
+        field.setVisibility(held || adding || setting || over && find == null ? View.INVISIBLE : View.VISIBLE);
         message.setText(failed ? R.string.failed : find != null && find.isBlank() ? R.string.unwatched : R.string.nothing);
         // A playlist with nothing in it yet says so itself.
         message.setVisibility(!typing && (failed || nothing && !adding && !head.isList()) ? View.VISIBLE : View.GONE);
@@ -488,8 +504,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
         clear.setVisibility(!held && !adding && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
+        // On the still page only.
+        boolean still = down == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
+        settings.setTranslationY(low - settings.getHeight() / 2f);
+        settings.setVisibility(still ? View.VISIBLE : View.INVISIBLE);
+        foot.setPadding(left, 0, right + (still ? Math.round(60 * dp) : 0), 0);
         foot.setTranslationY(low - foot.getHeight() / 2f);
-        foot.setVisibility(field.hasFocus() || hadKeyboard || adding ? View.INVISIBLE : View.VISIBLE);
+        foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting ? View.INVISIBLE : View.VISIBLE);
         picker.place(low, height, top);
         // The words end where the search begins, which grows with larger text.
         int end = height - Math.round(low - 30 * dp);

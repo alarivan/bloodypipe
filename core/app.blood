@@ -18,6 +18,7 @@ namespace bloodpipe.core
 ///   `chapters`: the chapter's name was tapped. `replies`: of a comment, by its id. `read_back`: from them.
 /// - `hold`: a listed video's id. While one is held, `tab` and `read` tap what can be done with it. `let_go`: taps beside.
 /// - `add`: the playing video to a playlist. `choose`, while the playlists' lines are open: one of them.
+/// - `settings`: opens or closes them; `choose`, while they are open: one of their lines.
 /// - `new_playlist`, `new_group`: asks for a name; `named`: a playlist's was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
@@ -75,6 +76,10 @@ pub struct Frame {
     pub lines: Option<Vec<Choice>> = .None
     /// "new playlist" stands at the foot.
     pub add: bool = false
+    /// The lines are the settings.
+    pub setting: bool = false
+    /// What the app looks like: `blood`, `light`, `dark`, `black`, or `phone` for light or dark as the phone is.
+    pub look: str = ""
     /// The field for a name is open, with this in it.
     pub naming: Option<str> = .None
 }
@@ -97,6 +102,8 @@ pub struct Saved {
     pub quality_mobile: u64 = 0
     /// The language of the subtitles chosen; empty for none.
     pub subtitles: str = ""
+    /// Empty until one is chosen.
+    pub look: str = ""
 }
 
 pub struct App {
@@ -143,6 +150,8 @@ pub struct App {
     /// `new`, `rename`, `group` or empty.
     naming: str = ""
     deleting: bool = false
+    /// Empty while the settings are closed, `rows`, or the one whose options are shown.
+    setting: str = ""
     note: str = ""
     /// The time of the last event.
     now: u64 = 0
@@ -209,6 +218,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "hold" => hold(mut a, e.text)
         "add" => if playing_clip(a) is .Some(c) { choose_lines(mut a, c.clone()) }
         "choose" if a.pick is .Some(_) => put_in(mut a, e.text)
+        "choose" if !a.setting.is_empty() => settle(mut a, e.text)
+        "settings" => a.setting = if a.setting.is_empty() { "rows" } else { "" }
         "new_playlist" => a.naming = "new"
         "new_group" => a.naming = "group"
         "named" => named(mut a, e.text)

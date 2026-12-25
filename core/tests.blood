@@ -377,3 +377,26 @@ test "a search restored after the app was ended is not one made again" {
     a.event(Event { t: "typing", text: "" }, "")
     assert lines(mut a) == "*dogs, "
 }
+
+test "a look is chosen in the settings, kept, and Blood's own without one" {
+    let a = App {}
+    a.event(Event { t: "start", text: "{}" }, "")
+    assert a.frame().look == "blood" && a.frame().lines.is_none()
+    a.event(Event { t: "settings" }, "")
+    a.event(Event { t: "choose", text: "look" }, "")
+    let f = a.frame()
+    assert f.setting && (f.lines ?? []).len() == 5 && (f.lines ?? [])[0].on
+    a.event(Event { t: "choose", text: "purple" }, "")
+    a.event(Event { t: "choose", text: "light" }, "")
+    f = a.frame()
+    assert f.look == "light" && f.save.len() == 1 && (f.lines ?? [])[0].value == "Light"
+    // Back leaves the options first, then the settings.
+    a.event(Event { t: "choose", text: "look" }, "")
+    a.event(Event { t: "let_go" }, "")
+    assert (a.frame().lines ?? []).len() == 1
+    a.event(Event { t: "let_go" }, "")
+    assert a.frame().lines.is_none()
+    let b = App {}
+    b.event(Event { t: "start", text: f.save[0].text.clone() }, "")
+    assert b.frame().look == "light"
+}

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A play mark on the water, and its reflection. -->
+<!-- A play mark on the water, and its reflection, in the Blood look. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M47,33L64,44.5L47,56Z" android:strokeColor="#D3E5EC" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M36,61.5H72" android:strokeColor="#80A8C0CA" android:strokeWidth="1.4" android:strokeLineCap="round" />
-    <path android:pathData="M47.5,66H52M48,69.5H57M47.5,73H61M47.5,76.5H54" android:strokeColor="#59A8C0CA" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <path android:pathData="M47,33L64,44.5L47,56Z" android:strokeColor="#E8324C" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M36,61.5H72" android:strokeColor="#80E8324C" android:strokeWidth="1.4" android:strokeLineCap="round" />
+    <path android:pathData="M47.5,66H52M48,69.5H57M47.5,73H61M47.5,76.5H54" android:strokeColor="#59E8324C" android:strokeWidth="1.6" android:strokeLineCap="round" />
 </vector>

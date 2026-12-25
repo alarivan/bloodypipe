@@ -55,7 +55,7 @@ fn act(mut a: App, i: u64) {
     }
 }
 
-/// A deed by hand takes back a held video, a question, and an open choice of playlist or field for a name.
+/// A deed by hand takes back a held video, a question, and an open choice of playlist, settings or field for a name.
 /// True when that was all it was for.
 fn let_go(mut a: App, t: str) -> bool {
     // What comes by itself, or from the lock screen, leaves it all.
@@ -72,6 +72,11 @@ fn let_go(mut a: App, t: str) -> bool {
         if t == "choose" || t == "named" || t == "new_playlist" || t == "unname" { return false }
         a.pick = .None
         a.naming = ""
+        return only
+    }
+    if !a.setting.is_empty() {
+        if t == "choose" || t == "settings" { return false }
+        a.setting = if only && a.setting != "rows" { "rows" } else { "" }
         return only
     }
     if !a.naming.is_empty() {
@@ -99,7 +104,9 @@ fn finish(mut a: App, mut f: Frame) {
     if std.mem.take(mut a.reshelve) { f.save.push(Kept { name: "playlists.json", text: std.json.encode(a.shelf) }) }
     f.note = std.mem.take(mut a.note)
     f.held = a.held.is_some()
-    f.lines = picker_lines(a)
+    f.lines = if a.pick.is_some() { picker_lines(a) } else { settings_lines(a) }
+    f.setting = !a.setting.is_empty()
+    f.look = look(a)
     let n = a.pages.len()
     f.add = a.pick.is_some() || (n > 0 && a.pages[n - 1].kind == "playlists")
     if a.naming == "new" || a.naming == "group" { f.naming = .Some("") }

@@ -2,6 +2,7 @@ package app.bloodpipe;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.View;
@@ -61,8 +62,11 @@ public final class TabRow extends LinearLayout {
     }
 
     private static final class Word extends TextView {
+        private final Paint line = new Paint();
+
         Word(Context context, int style) {
             super(context, null, 0, style);
+            line.setColor(context.getColor(R.color.accent));
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -71,7 +75,7 @@ public final class TabRow extends LinearLayout {
             float dp = getResources().getDisplayMetrics().density;
             float width = Math.min(getLayout().getLineWidth(0), getWidth() - getPaddingLeft() - getPaddingRight());
             float x = (getWidth() - width) / 2, y = getBaseline() + 5 * dp;
-            canvas.drawRect(x, y, x + width, y + dp, getPaint());
+            canvas.drawRect(x, y, x + width, y + dp, line);
         }
     }
 }

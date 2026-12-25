@@ -1,0 +1,30 @@
+/// The settings: lines over the still page, each opening its options.
+namespace bloodpipe.core
+
+/// What the app can look like, by the names the host knows, the first unless chosen otherwise.
+const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone"), ("light", "Light"), ("dark", "Dark"), ("black", "Black")]
+
+fn look(a: App) -> str { if LOOKS.any({ l => l.0 == a.saved.look }) { a.saved.look.clone() } else { "blood" } }
+
+/// The lines to show: the settings, or the options of the one opened; none while they are closed.
+fn settings_lines(a: App) -> Option<Vec<Choice>> {
+    let out: Vec<Choice> = []
+    match a.setting {
+        "" => return .None
+        "look" => for l in LOOKS { out.push(choice(l.0, l.1, l.0 == look(a))) }
+        _ => for l in LOOKS { if l.0 == look(a) { out.push(setting("look", "Look", l.1)) } }
+    }
+    .Some(move out)
+}
+
+/// A line was tapped: a setting opens, an option is taken.
+fn settle(mut a: App, key: str) {
+    if !(settings_lines(a) ?? []).any({ l => l.key == key }) { return }
+    if a.setting == "rows" {
+        a.setting = key.clone()
+        return
+    }
+    if a.setting == "look" { a.saved.look = key.clone() }
+    a.save = true
+    a.setting = "rows"
+}

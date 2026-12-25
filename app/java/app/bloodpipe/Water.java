@@ -21,7 +21,7 @@ final class Water extends View {
 
     public Water(Context context, AttributeSet attributes) {
         super(context, attributes);
-        ripple.setColor(context.getColor(R.color.ink));
+        ripple.setColor(context.getColor(R.color.accent));
         ripple.setStrokeWidth(dp);
         ripple.setStrokeCap(Paint.Cap.ROUND);
     }

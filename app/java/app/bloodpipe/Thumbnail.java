@@ -44,7 +44,7 @@ public final class Thumbnail extends ImageView {
         float left = 8 * dp, right = w - 8 * dp, top = h - 9 * dp, foot = h - 7 * dp;
         line.setColor(0x55FFFFFF);
         canvas.drawRect(left, top, right, foot, line);
-        line.setColor(0xFFFFFFFF);
+        line.setColor(getContext().getColor(R.color.seen));
         canvas.drawRect(left, top, left + (right - left) * seen / 100, foot, line);
     }
 }
