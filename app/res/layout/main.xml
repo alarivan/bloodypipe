@@ -31,6 +31,10 @@
             android:fadingEdgeLength="32dp" android:scrollbars="none">
             <app.bloodpipe.TabRow android:id="@+id/tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" />
         </HorizontalScrollView>
+        <!-- Back from a page over the search, where the video's page has it too; over the words' row,
+             whose room beside the words would take the tap. -->
+        <ImageButton android:id="@+id/leave" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="12dp"
+            android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" android:visibility="invisible" />
         <app.bloodpipe.Strip android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_gravity="bottom" android:background="@color/water_bottom" android:visibility="invisible" />
         <!-- A video put into playlists, or the settings: a veil over everything, their lines on it, and "new playlist" at the foot, which

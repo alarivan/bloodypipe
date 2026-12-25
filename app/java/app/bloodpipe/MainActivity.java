@@ -44,7 +44,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private final Videos videos = new Videos();
     private final Words words = new Words();
     private float dp;
-    private View root, clear, foot, settings;
+    private View root, clear, leave, foot, settings;
     private Water water;
     private Surface surface;
     private TabRow tabs;
@@ -108,6 +108,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         wordList = findViewById(R.id.words);
         field = findViewById(R.id.field);
         clear = findViewById(R.id.clear);
+        leave = findViewById(R.id.leave);
+        leave.setOnClickListener(v -> onBackPressed());
         message = findViewById(R.id.message);
         page = findViewById(R.id.page);
         page.set(this);
@@ -581,8 +583,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         settings.setVisibility(still ? View.VISIBLE : View.INVISIBLE);
         // The sliders end where the settings' lines do. The words stand beside them; on a wide screen, in the middle.
         settings.setTranslationX(-right - Math.max(0, (root.getWidth() - left - right - Math.round((Choices.WIDEST + 48) * dp)) / 2));
-        int beside = still ? Math.round(60 * dp) : 0;
-        foot.setPadding(left + (spare > 0 ? beside : 0), 0, right + beside, 0);
+        leave.setTranslationX(left);
+        leave.setTranslationY(low - leave.getHeight() / 2f);
+        leave.setVisibility(over && !field.hasFocus() && !hadKeyboard && !picker.isOpen() ? View.VISIBLE : View.INVISIBLE);
+        int beside = Math.round(60 * dp);
+        // Beside the way back the words stand in the middle too, while there is room.
+        int free = root.getWidth() - left - right - beside - tabs.getWidth();
+        foot.setPadding(left + (over || still && spare > 0 ? beside : 0), 0, right + (still ? beside : over ? Math.max(0, Math.min(beside, free)) : 0), 0);
         foot.setTranslationY(low - foot.getHeight() / 2f);
         foot.setVisibility(field.hasFocus() || hadKeyboard || adding || setting || picker.isOpen() ? View.INVISIBLE : View.VISIBLE);
         picker.place(low, height, top);
