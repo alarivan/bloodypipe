@@ -576,3 +576,105 @@ test "an iPhone is offered no WebM, has its files elsewhere, and is told when on
     job_hears(mut a, formats(280_000_000))
     assert a.frame().fetch is .Some(f) && f.free && f.parts.len() == 2
 }
+
+const UNWANTED: str = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm you're not a bot\"}}"
+const PRIVATE: str = "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"This is a private video\"}}"
+
+/// Turns the one that asks away, also as another visitor.
+fn turned_away(mut a: App, body: str) {
+    job_hears(mut a, body)
+    job_hears(mut a, body)
+}
+
+/// Three downloads, the first refused with the connection.
+fn held_back() -> App {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    download(mut a, FILM_ID, "Sound only")
+    turned_away(mut a, UNWANTED)
+    a
+}
+
+/// The place of the one that asks or is fetched, or 9.
+fn going(a: App) -> u64 { if a.job is .Some(j) && download_at(a, j.id) is .Some(i) { i } else { 9 } }
+
+test "refused with the connection, the first says so and the others stay on hold without asking" {
+    let a = held_back()
+    let _ = a.frame()
+    assert states(a) == "failed:0 waiting:0 waiting:0 " && a.stock.list[0].why == UNWELCOME && going(a) == 9
+    assert download_line(a, a.stock.list[1]) == "On hold · 10 MB"
+    // Neither a search, another network nor a start of the app asks.
+    does_it(mut a, "network", "gone")
+    does_it(mut a, "network", "metered")
+    does_it(mut a, "network", "")
+    assert going(a) == 9 && a.asks.is_empty() && a.frame().fetch.is_none()
+    let b = online()
+    does_it(mut b, "downloads", std.json.encode(a.stock))
+    assert going(b) == 9 && b.frame().fetch.is_none() && states(b) == "failed:0 waiting:0 waiting:0 "
+}
+
+test "tried again and refused, the others stay on hold; answered, they go on by themselves" {
+    let a = held_back()
+    let id = id_of(a, 0)
+    to_downloads(mut a)
+    does_it(mut a, "play", "$id")
+    assert going(a) == 0 && download_line(a, a.stock.list[1]) == "On hold · 10 MB"
+    turned_away(mut a, UNWANTED)
+    assert states(a) == "failed:0 waiting:0 waiting:0 " && going(a) == 9
+    does_it(mut a, "play", "$id")
+    job_hears(mut a, formats(280_000_000))
+    assert wanted(mut a) == "299 140 " && download_line(a, a.stock.list[1]) == "Waiting · 10 MB"
+    fetched(mut a, "kept", id, "content://one")
+    assert going(a) == 1
+}
+
+test "a new download, one paused and taken up, or all resumed try it once" {
+    let a = held_back()
+    download(mut a, LIVE_ID, "1080p60")
+    assert going(a) == 3
+    turned_away(mut a, UNWANTED)
+    assert states(a) == "failed:0 waiting:0 waiting:0 failed:0 " && going(a) == 9
+    let id = id_of(a, 2)
+    does_it(mut a, "toggle", "$id")
+    assert going(a) == 9
+    does_it(mut a, "toggle", "$id")
+    assert going(a) == 2
+    turned_away(mut a, UNWANTED)
+    does_it(mut a, "pause_all", "")
+    does_it(mut a, "pause_all", "")
+    assert going(a) == 0
+    turned_away(mut a, UNWANTED)
+    assert states(a) == "failed:0 waiting:0 waiting:0 waiting:0 " && going(a) == 9
+}
+
+test "a private video fails alone, and as an answer it lets the others go on" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    turned_away(mut a, PRIVATE)
+    assert states(a) == "failed:0 waiting:0 " && going(a) == 1
+    let b = held_back()
+    let id = id_of(b, 0)
+    does_it(mut b, "toggle", "$id")
+    turned_away(mut b, PRIVATE)
+    assert going(b) == 1
+    // Not getting through says nothing of the refusal.
+    let c = held_back()
+    let id = id_of(c, 0)
+    does_it(mut c, "toggle", "$id")
+    for _ in 0..4 { answer_to(mut c, job_ask(c), "") }
+    assert states(c) == "failed:0 waiting:0 waiting:0 " && going(c) == 9
+}
+
+test "what is being fetched goes on when another is refused later, and a refused renewal holds back the rest" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(280_000_000))
+    opened_offers(mut a, LIVE_ID)
+    assert going(a) == 0 && wanted(mut a) == "299 140 "
+    fetched(mut a, "unfetched", id_of(a, 0), "expired")
+    turned_away(mut a, UNWANTED)
+    assert states(a) == "failed:0 waiting:0 " && going(a) == 9
+}
