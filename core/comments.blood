@@ -1,4 +1,4 @@
-/// A video's comments, asked for only once they are looked at, and the replies to one of them.
+/// A video's comments, asked for only once they are looked at, and the replies that open below one of them.
 namespace bloodpipe.core
 
 /// Only what a row shows: 24 KB where the whole answer is 266.
@@ -6,8 +6,8 @@ const SHOWN: str = "onResponseReceivedEndpoints(reloadContinuationItemsCommand.c
 
 struct Comment {
     row: Video
-    /// Asks for the replies; empty with none.
-    replies: str = ""
+    /// The replies under it, as far as they were asked for; with none, nothing is to be asked.
+    replies: Comments
 }
 
 /// Comments, or the replies under one of them, as far as they came.
@@ -23,12 +23,17 @@ struct Comments {
 /// Whether there is something to ask for, the list being as `state` says.
 fn due(c: Comments, state: str) -> bool { c.state == state && !c.next.is_empty() }
 
-/// Asks for the next part of what is shown, if it is as `state` says: not yet asked, `ready` for more, or `failed`.
+/// Asks for the next part of the comments, if they are as `state` says: not yet asked, `ready` for more, or `failed`.
 fn go_on(mut a: App, state: str) {
-    if !(if a.more.inside { due(a.more.replies, state) } else { due(a.more.comments, state) }) { return }
+    if !due(a.more.comments, state) { return }
     let id = new_id(mut a)
     let t = tongue(a)
-    if a.more.inside { fetch(mut a.more.replies, id, mut a.asks, t) } else { fetch(mut a.more.comments, id, mut a.asks, t) }
+    fetch(mut a.more.comments, id, mut a.asks, t)
+}
+
+/// Comments are asked for as soon as there is a way to them and they are looked at: their word open on a page shown.
+fn want_comments(mut a: App) {
+    if due(a.more.comments, "") && page_shown(a) && page_open(a) == "comments" { go_on(mut a, "") }
 }
 
 fn fetch(mut c: Comments, id: u64, mut asks: Vec<Ask>, t: Tongue) {
@@ -91,7 +96,8 @@ fn comment(payload: std.json.Value, key: str, move replies: str, length: u64) ->
     if !about.is_empty() && !answers.is_empty() { about.push(" · ") }
     let title = "${words(payload, "author.displayName")} · ${words(payload, "properties.publishedTime")}"
     let times = times(text, length)
-    Comment { row: Video { kind: "comment", id: key.clone(), title, text: move text, about, replies: answers, times }, replies }
+    let row = Video { kind: "comment", id: key.clone(), title, text: move text, about, replies: answers, times }
+    Comment { row, replies: Comments { next: replies } }
 }
 
 /// "1 like", "1.2K likes"; nothing for none.
@@ -99,33 +105,65 @@ fn counted(n: str, one: str, many: str) -> str {
     if n.is_empty() || n == "0" { "" } else if n == "1" { "1 $one" } else { "$n $many" }
 }
 
-/// Opens the replies to a comment in the comments' place, itself on top.
-fn open_replies(mut a: App, id: str) {
-    if page_open(a) != "comments" || a.more.inside { return }
-    for c in a.more.comments.all {
-        if c.row.id != id || c.replies.is_empty() { continue }
-        let top = c.row.clone()
-        // There its replies are not tapped.
-        top.about.push(top.replies)
-        top.replies = ""
-        a.more.replies = Comments { all: [Comment { row: move top }], next: c.replies.clone() }
-        a.more.inside = true
-        break
+/// A tap on a comment's "6 replies": opens them below it, or closes them. What came is kept.
+fn toggle_replies(mut a: App, id: str) {
+    let first = false
+    for c in mut a.more.comments.all {
+        if c.row.id != id || c.row.replies.is_empty() { continue }
+        c.row.open = !c.row.open
+        first = c.row.open && c.replies.state.is_empty()
     }
-    if a.more.inside { go_on(mut a, "") }
+    if first { more_replies(mut a, id) }
 }
 
-/// Shows all of a long comment.
+/// Asks for the next part of the replies under a comment: the first, more, or the one that failed.
+fn more_replies(mut a: App, id: str) {
+    let asked = new_id(mut a)
+    let t = tongue(a)
+    for c in mut a.more.comments.all {
+        if c.row.id == id && c.replies.state != "loading" && !c.replies.next.is_empty() { fetch(mut c.replies, asked, mut a.asks, t) }
+    }
+}
+
+/// Takes the answer if it is some comment's replies; false when it is not.
+fn replies_came(mut a: App, id: u64, ok: bool, body: [u8], length: u64) -> bool {
+    for c in mut a.more.comments.all {
+        if c.replies.asked == id {
+            came(mut c.replies, ok, body, length)
+            return true
+        }
+    }
+    false
+}
+
+/// Shows all of a long comment or reply.
 fn whole(mut c: Comments, id: str) {
-    for one in mut c.all { if one.row.id == id { one.row.whole = true } }
+    for one in mut c.all {
+        if one.row.id == id { one.row.whole = true }
+        whole(mut one.replies, id)
+    }
 }
 
-/// The rows of comments, of which `own` were there before any came, and after them what there is to say.
-fn comment_rows(c: Comments, own: u64) -> Vec<Video> {
+/// The comments' rows, under each opened one its replies, and at the end what there is to say.
+fn comment_rows(c: Comments) -> Vec<Video> {
     let out: Vec<Video> = []
-    for one in c.all { out.push(one.row.clone()) }
+    for one in c.all {
+        out.push(one.row.clone())
+        if !one.row.open { continue }
+        for reply in one.replies.all {
+            let row = reply.row.clone()
+            row.under = one.row.id.clone()
+            out.push(move row)
+        }
+        let said = if one.replies.state == "failed" { "failed" }
+            else if one.replies.state == "loading" { "loading" }
+            else if !one.replies.next.is_empty() { "more" }
+            else if one.replies.all.is_empty() { "none" }
+            else { "" }
+        if !said.is_empty() { out.push(Video { kind: "thread", id: said.clone(), under: one.row.id.clone() }) }
+    }
     let said = if c.state == "failed" { "failed" }
-        else if c.all.len() > own { "" }
+        else if !c.all.is_empty() { "" }
         else if c.state == "ready" && c.next.is_empty() { "none" }
         else { "loading" }
     if !said.is_empty() { out.push(Video { kind: "said", id: said.clone() }) }

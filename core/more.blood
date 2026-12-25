@@ -16,20 +16,20 @@ pub struct Fact {
 struct More {
     /// The request for what stands beside the video, made once for each opening; 0 before.
     asked: u64 = 0
+    /// What became of it: empty while it is out or still to be made, then `ready` or `failed`.
+    beside: str = ""
     related: Vec<Video> = []
     chapters: Vec<Chapter> = []
     category: str = ""
     tags: str = ""
     licence: str = ""
     comments: Comments = Comments {}
-    /// The replies to one of them, and whether they are shown in the comments' place.
-    replies: Comments = Comments {}
-    inside: bool = false
 }
 
 fn ask_beside(mut a: App, video: str) {
     if a.more.asked > 0 { return }
     a.more.asked = new_id(mut a)
+    a.more.beside = ""
     let body = "{${web(tongue(a))},\"videoId\":${std.json.encode(video)}}"
     a.asks.push(Ask { id: a.more.asked, url: "https://www.youtube.com/youtubei/v1/next?prettyPrint=false&$$fields=$BESIDE", body })
 }
@@ -38,15 +38,20 @@ fn ask_beside(mut a: App, video: str) {
 fn more_answered(mut a: App, id: u64, ok: bool, body: [u8]) -> bool {
     let length = if a.playing is .Some(p) { p.length } else { 0 }
     // One that failed is asked again when the stream is opened anew.
-    if id == a.more.asked { if ok { beside(mut a, body) } else { a.more.asked = 0 } }
-    else if id == a.more.comments.asked { came(mut a.more.comments, ok, body, length) }
-    else if id == a.more.replies.asked { came(mut a.more.replies, ok, body, length) }
-    else { return false }
+    if id == a.more.asked {
+        if ok { beside(mut a, body) } else {
+            a.more.asked = 0
+            a.more.beside = "failed"
+        }
+    } else if id == a.more.comments.asked { came(mut a.more.comments, ok, body, length) }
+    else { return replies_came(mut a, id, ok, body, length) }
     true
 }
 
 fn beside(mut a: App, body: [u8]) {
+    a.more.beside = "failed"
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    a.more.beside = "ready"
     a.more.related = related(root)
     a.more.chapters = chapters(root)
     let .Some(all) = dig(root, "contents.twoColumnWatchNextResults.results.results.contents") else { return }
@@ -95,20 +100,25 @@ fn facts(a: App) -> Vec<Fact> {
     out
 }
 
-/// What there is to read: the queue first while there is one, then `about`.
+/// What there is to read, the one a video opens with first.
 fn page_words(a: App) -> Vec<str> {
     let out: Vec<str> = []
-    if !a.queue.clips.is_empty() { out.push("queue") }
+    // Until what stands beside the video came, comments and related videos are taken to be there, so the words stay put.
+    let coming = a.more.beside.is_empty() && a.playing is .Some(p) && p.state != "failed"
+    // A way to them, or gone that way already.
+    if coming || !a.more.comments.next.is_empty() || !a.more.comments.state.is_empty() { out.push("comments") }
+    if coming || !a.more.related.is_empty() { out.push("related") }
     out.push("about")
     if !a.more.chapters.is_empty() { out.push("chapters") }
-    if !a.more.related.is_empty() { out.push("related") }
-    // A way to them, or gone that way already.
-    if !a.more.comments.next.is_empty() || !a.more.comments.state.is_empty() { out.push("comments") }
+    if !a.queue.clips.is_empty() { out.push("queue") }
     out
 }
 
-/// The open word; `about` too when the one chosen is gone.
-fn page_open(a: App) -> str { if page_words(a).contains(a.reading) { a.reading.clone() } else { "about" } }
+/// The open word: the one chosen, or the first when none was or it is gone.
+fn page_open(a: App) -> str {
+    let all = page_words(a)
+    if all.contains(a.reading) { a.reading.clone() } else { all[0].clone() }
+}
 
 /// The rows of the open word; none for `about`.
 fn page_rows(a: App) -> Vec<Video> {
@@ -117,6 +127,7 @@ fn page_rows(a: App) -> Vec<Video> {
         "related" => {
             let out = a.more.related.clone()
             for v in mut out { v.seen = seen(a, v.id) }
+            if a.more.beside.is_empty() { out.push(Video { kind: "said", id: "loading" }) }
             out
         }
         "chapters" => {
@@ -124,7 +135,7 @@ fn page_rows(a: App) -> Vec<Video> {
             for c in a.more.chapters { out.push(Video { kind: "chapter", id: "${c.at}", title: c.title.clone(), about: clock(c.at) }) }
             out
         }
-        "comments" => if a.more.inside { comment_rows(a.more.replies, 1) } else { comment_rows(a.more.comments, 0) }
+        "comments" => comment_rows(a.more.comments)
         _ => []
     }
 }
@@ -132,20 +143,13 @@ fn page_rows(a: App) -> Vec<Video> {
 /// A tap on a word, by its place.
 fn read(mut a: App, i: u64) {
     let all = page_words(a)
-    if i < all.len() { open_word(mut a, all[i]) }
-}
-
-fn open_word(mut a: App, word: str) {
-    a.reading = word.clone()
-    a.more.inside = false
-    // The first look at the comments asks for them.
-    if page_open(a) == "comments" { go_on(mut a, "") }
+    if i < all.len() { a.reading = all[i].clone() }
 }
 
 /// A tap on the chapter's name under the time line.
 fn read_chapters(mut a: App) {
     a.choosing.level = ""
-    open_word(mut a, "chapters")
+    a.reading = "chapters"
 }
 
 /// A tap on a row of the open word: a related video plays, a long comment shows the rest. A chapter is the player's.
@@ -155,9 +159,7 @@ fn take(mut a: App, id: str) {
         "related" => for v in a.more.related {
             if v.id == id { play(mut a, v.clone(), 0); return }
         }
-        "comments" => if id == "failed" { go_on(mut a, "failed") } else {
-            if a.more.inside { whole(mut a.more.replies, id) } else { whole(mut a.more.comments, id) }
-        }
+        "comments" => if id == "failed" { go_on(mut a, "failed") } else { whole(mut a.more.comments, id) }
         _ => {}
     }
 }

@@ -316,6 +316,10 @@ test "a finished one plays from its file, in the queue too, and not from YouTube
     assert !f.asks.any({ ask => ask.url.contains("youtubei.googleapis.com") })
     does_it(mut a, "choices", "")
     assert a.frame().playing is .Some(p) && p.choices[0].off
+    // A file is played at any speed too.
+    does_it(mut a, "choose", "pace")
+    does_it(mut a, "choose", "speed 150")
+    assert a.frame().playing is .Some(q) && q.wish.speed == 150
     does_it(mut a, "small", "")
     does_it(mut a, "small", "")
     does_it(mut a, "search", "blender")
