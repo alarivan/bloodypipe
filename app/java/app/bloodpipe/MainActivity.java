@@ -231,6 +231,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         root.addOnLayoutChangeListener(resized);
         field.addOnLayoutChangeListener(resized);
         foot.addOnLayoutChangeListener(resized);
+        // Not before it has its new width: on taking that, the list goes back to the line it was at.
+        results.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol && !page.isOpen()) results.post(this::reshape);
+        });
         findViewById(R.id.new_playlist).addOnLayoutChangeListener(resized);
         strip.addOnLayoutChangeListener(resized);
         boolean fresh = Brain.it.isNew();
@@ -488,7 +492,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
         if (page.isOpen()) turned(now);
-        else reshape();
     }
 
     /** What the field says while it is not typed in. */
