@@ -108,7 +108,9 @@ fn page_words(a: App) -> Vec<str> {
     // A way to them, or gone that way already.
     if coming || !a.more.comments.next.is_empty() || !a.more.comments.state.is_empty() { out.push("comments") }
     if coming || !a.more.related.is_empty() { out.push("related") }
-    out.push("about")
+    // A file may bring nothing of it.
+    let told = if a.playing is .Some(p) { !p.text.is_empty() } else { false }
+    if a.iphone || coming || told || !facts(a).is_empty() { out.push("about") }
     if !a.more.chapters.is_empty() { out.push("chapters") }
     if !a.queue.clips.is_empty() { out.push("queue") }
     out
@@ -123,6 +125,7 @@ fn page_open(a: App) -> str {
 }
 
 /// The menu behind the arrow goes: something of it was chosen, or something else takes its place.
+/// shortcut: the iPhone's words stay, until its page is built the same way.
 fn fold(mut a: App) { if !a.iphone { a.unfolded = false } }
 
 /// The rows of the open word; none for `about`.
@@ -146,6 +149,7 @@ fn page_rows(a: App) -> Vec<Video> {
 }
 
 /// A tap on a word, by its place: it opens, and the open one closes.
+/// shortcut: on the iPhone it stays open, until its page is built the same way.
 fn read(mut a: App, i: u64) {
     let all = page_words(a)
     if i >= all.len() { return }

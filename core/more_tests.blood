@@ -138,7 +138,7 @@ test "comments and related stand first from the start and go when there are none
     // A video YouTube won't play has nothing asked beside it.
     page_does(mut a, "play", FILM_ID)
     answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
-    assert page_line(mut a) == "about "
+    assert page_line(mut a) == ""
 }
 
 /// Whether the menu stands, how many words it has, and what is open below the video.
@@ -460,4 +460,28 @@ test "times in what the channel wrote are found too, and a live stream has video
     assert a.frame().playing is .Some(p) && p.times.len() == 1 && p.times[0].at == 15
     let b = searched()
     assert on_page(mut b, "HuP9HDzVJi8", PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")) > 0
+}
+
+test "whatever takes the menu's place closes it, and a link that is none closes what was open too" {
+    for (event, text) in [("next", ""), ("take", "XTRGahRzIns"), ("chapters", ""), ("channel", ""), ("link", "hello"), ("play", LIVE_ID), ("hold", "XTRGahRzIns")] {
+        let a = searched()
+        with_beside(mut a)
+        if event == "next" { for id in [FILM_ID, LIVE_ID] { a.queue.clips.push(Clip { id: id.clone(), title: "One" }) } }
+        if event == "channel" && std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { channel_id: "UCLA", ..p }) }
+        open_page_word(mut a, "related")
+        page_does(mut a, "unfold", "open")
+        assert a.unfolded
+        page_does(mut a, event, text)
+        assert !a.unfolded
+        if event == "link" { assert page_open(a) == "" }
+    }
+}
+
+test "the menu is opened or shut as said, however it stands" {
+    let a = searched()
+    page_does(mut a, "play", FILM_ID)
+    for (text, open) in [("shut", false), ("open", true), ("open", true), ("shut", false), ("", true), ("", false)] {
+        page_does(mut a, "unfold", text)
+        assert a.unfolded == open
+    }
 }

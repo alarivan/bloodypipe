@@ -3,8 +3,10 @@ package app.bloodypipe;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
@@ -18,7 +20,7 @@ public final class Drawer extends FrameLayout {
     /** Faster than this, in dp a second, a flick says which way. */
     private static final int FLICK = 300;
     /** Slower, it goes on the way it was taken from this far on, in dp: below the arrow there is no room for more. */
-    private static final int ENOUGH = 12;
+    private static final int ENOUGH = 6;
 
     private ValueAnimator way;
     private boolean open, holding;
@@ -34,6 +36,10 @@ public final class Drawer extends FrameLayout {
         this.open = open;
         if (!softly) holding = false;
         if (!holding) settle(softly);
+    }
+
+    boolean held() {
+        return holding;
     }
 
     void grab() {
@@ -55,8 +61,7 @@ public final class Drawer extends FrameLayout {
         return Math.abs(up) > ENOUGH * dp ? up > 0 : from > .5f;
     }
 
-    /** Goes on to where it belongs from where it was let go. */
-    void settle(boolean softly) {
+    private void settle(boolean softly) {
         halt();
         float to = open ? 1 : 0;
         if (!softly || there == to) {
@@ -83,6 +88,16 @@ public final class Drawer extends FrameLayout {
         this.there = there;
         setVisibility(there > 0 || open ? VISIBLE : INVISIBLE);
         place();
+    }
+
+    /** On its way down nothing in it is tapped any more, nor what lies under it. */
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+        return !open;
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // It only keeps the touch.
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        return !open;
     }
 
     private void place() {

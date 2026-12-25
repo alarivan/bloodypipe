@@ -43,7 +43,7 @@
          line, with room above that to touch it. -->
     <app.bloodypipe.Drawer android:id="@+id/drawer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="invisible">
         <LinearLayout android:id="@+id/sheet" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/ground"
-            android:orientation="vertical">
+            android:importantForAccessibility="no" android:orientation="vertical">
             <HorizontalScrollView android:id="@+id/page_words" android:layout_width="match_parent" android:layout_height="48dp" android:fadingEdgeLength="32dp"
                 android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none">
                 <app.bloodypipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
@@ -74,8 +74,8 @@
     <ImageButton android:id="@+id/next" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/next" android:contentDescription="@string/next" android:visibility="invisible" />
     <ImageButton android:id="@+id/choose" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/choices" android:contentDescription="@string/choices" />
     <ImageButton android:id="@+id/full" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/full" android:contentDescription="@string/full" />
-    <!-- The chapter now playing, between the times. The buttons lie under it where they meet, the time line over it, so
-         that is as easy to drag as without. -->
+    <!-- The chapter now playing, beside the time; in fullscreen under the line. The buttons lie under it where they meet,
+         the time line over it, so that is as easy to drag as without. -->
     <TextView android:id="@+id/chapter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="48dp"
         android:paddingHorizontal="8dp" android:gravity="center_horizontal" android:background="@drawable/pressed" android:ellipsize="end"
         android:maxLines="1" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />

@@ -179,7 +179,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         });
 
         fold = findViewById(R.id.fold);
-        fold.setOnClickListener(v -> Brain.it.tell("unfold"));
+        fold.setOnClickListener(v -> Brain.it.tell("unfold", unfolded ? "shut" : "open"));
         fold.setOnTouchListener(new Aside(line));
         Spot.behind(fold);
         faint = () -> fold.animate().alpha(FAINT).setDuration(600);
@@ -274,7 +274,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         });
         line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int seconds, boolean byHand) {
-                if (!byHand) return;
+                // A finger that held the line of the video before is no more than resting on it.
+                if (!byHand || !dragging && bar.isPressed()) return;
                 at.setText(clock(seconds));
                 mark(seconds);
                 // A screen reader or a keyboard moves it without dragging.
@@ -287,8 +288,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             }
 
             @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (dragging) Playback.player().seekTo(bar.getProgress() * 1000L);
                 dragging = false;
-                Playback.player().seekTo(bar.getProgress() * 1000L);
                 reveal(true);
             }
         });
@@ -380,7 +381,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         choose.setImageAlpha(failed ? 80 : 255);
         JSONArray tabs = playing.optJSONArray("tabs");
         // Those that go are seen out.
-        if (tabs.length() > 0) words.show(tabs);
+        if (tabs.length() > 0 || playing.optBoolean("unfolded")) {
+            words.show(tabs);
+            findViewById(R.id.page_words).setVisibility(tabs.length() > 0 ? VISIBLE : GONE);
+        }
+        // A file, a video still loading or one that failed does not say whose it is.
+        findViewById(R.id.visit).setVisibility(playing.optString("channel_id").isEmpty() ? GONE : VISIBLE);
         String open = playing.optString("word");
         boolean turned = another || !open.equals(word);
         if (turned) list.callOff();
@@ -486,6 +492,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         host.sink().reset();
         // Back again, the open word starts where it should.
         word = "";
+        wordy = unfolded = false;
+        drawer.stand(false, false);
         removeCallbacks(sink);
         if (isFull) host.full(false, true);
         menu.drop();
@@ -571,10 +579,15 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         list.setVisibility(reading && !word.isEmpty() && !word.equals("about") ? VISIBLE : INVISIBLE);
         queueHead.setVisibility(reading && word.equals("queue") ? VISIBLE : INVISIBLE);
         // What goes down stays as it is; a held video has words alone. Where other things take its place it is gone at once.
-        if (reading && wordy) tools.setVisibility(unfolded ? VISIBLE : GONE);
-        drawer.stand(reading && wordy, reading);
-        // A held video's words stand where it would.
-        boolean arrow = reading && (unfolded || !wordy);
+        boolean up = reading && (wordy || unfolded);
+        if (up) tools.setVisibility(unfolded ? VISIBLE : GONE);
+        drawer.stand(up, reading);
+        // What it covers is not to be found under it.
+        for (View v : new View[] {list, details, queueHead}) {
+            v.setImportantForAccessibility(unfolded ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+        // A held video's words stand where it would; and a link that was none has nothing to offer but the queue.
+        boolean arrow = reading && (unfolded || !wordy) && (queued || !link.isEmpty());
         fold.setVisibility(arrow ? VISIBLE : INVISIBLE);
         fold.setStateDescription(getContext().getString(unfolded ? R.string.expanded : R.string.collapsed));
         removeCallbacks(faint);
@@ -594,7 +607,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     void slideMenu() {
         drawer.grab();
         // What is in it comes from Blood.
-        if (!unfolded) Brain.it.tell("unfold");
+        Brain.it.tell("unfold", "open");
     }
 
     void slideMenu(float y) {
@@ -603,9 +616,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** @param speed downwards, px a second */
     void dropMenu(float speed) {
-        // Blood has it open, or is about to: then it goes on up by itself.
-        if (!drawer.drop(speed)) Brain.it.tell("unfold");
-        else if (unfolded) drawer.settle(true);
+        // Fullscreen, the popup or a closed page took it from the finger.
+        if (!drawer.held()) return;
+        boolean up = drawer.drop(speed);
+        drawer.stand(up, true);
+        Brain.it.tell("unfold", up ? "open" : "shut");
     }
 
     boolean unfolded() {
@@ -613,7 +628,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     private void closeMenu() {
-        if (unfolded) Brain.it.tell("unfold");
+        if (unfolded) Brain.it.tell("unfold", "shut");
     }
 
     void setEdge(Insets edge) {
@@ -699,7 +714,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         long here = p.getCurrentPosition();
         previous.setEnabled(behind || pause.isEnabled() && here >= BEGUN_MS);
         previous.setImageAlpha(previous.isEnabled() ? 255 : 80);
-        // "start over" has the place first.
         chapter.setVisibility(chapter.length() > 0 && revealed && !isPopup ? VISIBLE : INVISIBLE);
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
@@ -805,7 +819,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             picture(0, 0, w, h);
             for (View v : new View[] {jump, shade, findViewById(R.id.gauge)}) put(v, 0, 0, w, h);
             put(dim, Math.max(0, w - edge.right - px(480)), 0, w, h);
-            // Under the line there is room for "start over".
+            // Under the line there is room for the chapter's name.
             int top = edge.top + px(36), foot = h - edge.bottom - px(52);
             middle(back, left + px(8), top);
             int high = height(name, right - left - px(44));
