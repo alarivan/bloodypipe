@@ -11,6 +11,7 @@ import UIKit
     private let water: Water, surface: Surface, results: Rows, message: UILabel, field = UITextField()
     private let head: HeadView, wordList: WordList, tabs: TabRow, strip: Strip
     private var clear, leave, settings: Press!
+    private var question: Question!
     private let veil: Gradient, lines: Choices, naming: Naming
     private var menu: Motion!
     private var page: Page!
@@ -25,6 +26,8 @@ import UIKit
     private var find: String? { frame?.find }
     /// Whether the lines over the search stand.
     private var picking: Bool { frame?.lines != nil && page.id == 0 }
+    /// Whether a new installation was not told the hand yet: until then its still page is only that question.
+    private var asks: Bool { (frame?.hand == "ask" || question.isGoing) && !over && query.isEmpty && !field.isFirstResponder }
     private var unhurried = Unhurried()
     /// What a screen reader was last told of the search.
     private var heard: String?
@@ -93,12 +96,13 @@ import UIKit
         }
         leave = signButton(.back, look.accent, "Back") { [weak self] in self?.goBack() }
         settings = signButton(.choices, look.accent, "Settings") { Brain.it.tell("settings") }
+        question = Question(look, water, surface, field, settings, onAnswer: { Brain.it.tell("hand", $0 ? "left" : "right") }, after: { [weak self] in self?.arrange(false) })
         message.textAlignment = .center
         message.isUserInteractionEnabled = true
         message.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(retry)))
-        for v in [water, results, surface, wordList, message, field, clear, tabs, leave, strip, veil, lines, settings, naming] as [UIView] { root.addSubview(v) }
+        for v in [water, results, surface, question, wordList, message, field, clear, tabs, leave, strip, veil, lines, settings, naming] as [UIView] { root.addSubview(v) }
         // By name, for what heads a list is not found inside it.
-        root.accessibilityElements = [head, results, message, wordList, veil, lines, naming, leave, field, clear, tabs, settings, strip]
+        root.accessibilityElements = [question!, head, results, message, wordList, veil, lines, naming, leave, field, clear, tabs, settings, strip]
 
         field.textAlignment = .center
         field.textColor = look.accent
@@ -195,7 +199,7 @@ import UIKit
         super.viewDidLayoutSubviews()
         root.frame = view.bounds
         if page.transform.isIdentity { page.frame = view.bounds }
-        for v in [water, surface, veil] as [UIView] { v.frame = root.bounds }
+        for v in [water, surface, question, veil] as [UIView] { v.frame = root.bounds }
         guard view.bounds.width > 0 else { return }
         if size == .zero {
             size = view.bounds.size
@@ -374,7 +378,7 @@ import UIKit
         results.isHidden = typing || (empty && !head.isShown)
         wordList.isHidden = !typing
         // A held video's actions, "new playlist" or lines on a veil stand in its place.
-        field.isHidden = held || adding || frame?.setting == true || picking || (over && find == nil)
+        field.isHidden = asks || held || adding || frame?.setting == true || picking || (over && find == nil)
         message.text = failed ? "Couldn't reach YouTube.\nTap to try again." : find?.trimmingCharacters(in: .whitespaces).isEmpty == true ? "Nothing watched yet" : "Nothing found"
         // A playlist with nothing in it yet says so itself.
         let silent = typing || !(failed || nothing && !adding && !head.isList)
@@ -444,7 +448,7 @@ import UIKit
         clear.alpha = down
         clear.isHidden = held || adding || picking || (over && find == nil) || (field.text ?? "").isEmpty
         // On the still page only, and at once: not when the search has risen back to its place.
-        let still = sinksTo == 0 && !over && query.isEmpty && !typing && !held
+        let still = sinksTo == 0 && !over && query.isEmpty && !typing && !held && !asks
         // The sliders end where the settings' lines do; on a wide screen, in the middle.
         let wide = max(0, (w - safe.left - safe.right - Choices.widest - 48) / 2)
         settings.center = CGPoint(x: Hand.turned(w - safe.right - wide - 36, both), y: low)
@@ -456,7 +460,7 @@ import UIKit
         let first = over ? sides : still && spare > 0 ? sides + wide : 0, last = still ? sides + wide : over ? max(0, min(sides, free - sides - tabs.wide)) : 0
         let most = free - first - last, wides = min(most, tabs.wide)
         tabs.frame = CGRect(x: safe.left + (Hand.left ? last : first) + (most - wides) / 2, y: low - 24, width: wides, height: 48)
-        tabs.isHidden = typing || keys || adding || frame?.setting == true || picking
+        tabs.isHidden = asks || typing || keys || adding || frame?.setting == true || picking
         // On their way out the lines stay where they stood, though the small video comes back under them.
         if menu.open || !menu.there {
             naming.frame = CGRect(x: 0, y: low - 24, width: w, height: 48)
@@ -469,10 +473,14 @@ import UIKit
         message.frame = CGRect(x: 24, y: (height - under - box.height) / 2 - 24, width: w - 48, height: box.height + 48)
         // Where the field's letters stand.
         let base = y - font.lineHeight / 2 + font.ascender
-        surface.set(held || (over && find == nil) || field.isHidden ? "" : words, font, room: room, base: base, down: down, top: safe.top)
+        surface.set(held || (over && find == nil) || field.isHidden && !question.isGoing ? "" : words, font, room: room, base: base, down: down, top: safe.top)
         // Covered, or read over, it is still.
         water.set(!root.isHidden && (down < 1 || (state == "loading" && results.rows.isEmpty && !typing)), middle + 32)
         if root.isHidden { surface.moving = false }
+        let asked = asks
+        question.show(asked && !root.isHidden, base: base, under: under)
+        // Covered while the answer was followed: the still page is there when it is seen again.
+        if asked != asks { arrange(false) }
         page.keyboard = keyboard
     }
 

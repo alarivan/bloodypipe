@@ -4,6 +4,8 @@ import UIKit
 @MainActor class Swaying: UIView {
     private var link: CADisplayLink?
     var moving = false { didSet { if moving != oldValue { turn() } } }
+    /// Twice as often, while something passes.
+    var quick = false { didSet { if quick != oldValue { turn() } } }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -17,7 +19,7 @@ import UIKit
         guard !UIAccessibility.isReduceMotionEnabled else { sway(2); return }
         // It holds its target: gone from its window, it lets go.
         link = CADisplayLink(target: self, selector: #selector(beat))
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+        link?.preferredFrameRateRange = quick ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
         link?.add(to: .main, forMode: .common)
         beat()
     }
@@ -40,6 +42,10 @@ import UIKit
 @MainActor final class Water: Swaying {
     private let ripples = (0..<70).map { _ in CALayer() }
     private var horizon: CGFloat = 0
+    /// Where words stand in it, and how much calmer it is there.
+    var calm: (from: CGFloat, to: CGFloat, by: CGFloat)?
+    /// A wave under way: where it began, how far it is, and how it pushes, to the left when negative.
+    var wave: (from: CGPoint, reach: CGFloat, push: CGFloat)?
     override class var layerClass: AnyClass { CAGradientLayer.self }
 
     init(_ look: Palette) {
@@ -66,9 +72,17 @@ import UIKit
         for (i, r) in ripples.enumerated() {
             let i = CGFloat(i), d = i / 70
             let length = 14 + Water.noise(i) * 70 * (0.4 + d), span = bounds.width + 120
-            let x = (Water.noise(i + 40) * span + sin(t * 0.11 + i) * 18 + t * (1.5 + d * 3)).truncatingRemainder(dividingBy: span) - 60
-            r.frame = CGRect(x: x, y: horizon + 12 + d * d * (bounds.height - horizon - 16), width: length, height: 1)
-            r.opacity = Float(0.05 + 0.13 * max(0, sin(t * 0.35 + Water.noise(i + 7) * 6.3)))
+            var x = (Water.noise(i + 40) * span + sin(t * 0.11 + i) * 18 + t * (1.5 + d * 3)).truncatingRemainder(dividingBy: span) - 60
+            let y = horizon + 12 + d * d * (bounds.height - horizon - 16)
+            var seen = 0.05 + 0.13 * max(0, sin(t * 0.35 + Water.noise(i + 7) * 6.3))
+            if let calm, y > calm.from, y < calm.to { seen *= 1 - 0.75 * calm.by }
+            if let wave {
+                let near = max(0, 1 - abs(hypot(x + length / 2 - wave.from.x, (y - wave.from.y) * 2.2) - wave.reach) / 70)
+                seen += near * 0.5 * abs(wave.push)
+                x += near * (wave.push < 0 ? -16 : 16)
+            }
+            r.frame = CGRect(x: x, y: y, width: length, height: 1)
+            r.opacity = Float(seen)
         }
     }
 

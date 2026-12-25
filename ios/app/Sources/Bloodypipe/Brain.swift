@@ -39,13 +39,15 @@ final class Brain: @unchecked Sendable {
     @MainActor private var last: Frame?
 
     private init() {
+        // A new installation is asked for the hand; one that was open before has its folder.
+        let new = !FileManager.default.fileExists(atPath: folder.path)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let lacks = Host.lacks
         // On its thread, before whatever is told later.
         blood.run {
             self.state = bloodypipe_open()
             for (event, text) in [("start", self.read("saved.json")), ("history", self.read("history.json")), ("playlists", self.read("playlists.json")),
-                                  ("host", lacks), ("downloads", self.read("downloads.json"))] { self.take(self.event(event, text), Data()) }
+                                  ("host", lacks), ("downloads", self.read("downloads.json"))] { self.take(self.event(event, text, ok: new && event == "start"), Data()) }
         }
         tell("locale", Host.locale)
         NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { _ in
