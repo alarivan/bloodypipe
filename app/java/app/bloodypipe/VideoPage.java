@@ -647,6 +647,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         Player p = Playback.player();
         boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
         int now = (int) (p.getCurrentPosition() / 1000), end = known ? Math.round(p.getDuration() / 1000f) : 0;
+        // A line that rests hears no more of the finger on it.
+        if (!known) dragging = false;
         if (!dragging) {
             line.setMax(Math.max(1, end));
             line.setProgress(known ? now : 0);
@@ -694,8 +696,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     @Override public void onIsPlayingChanged(boolean playing) {
         reveal(revealed || !playing, playing && starting ? STARTED_MS : SHOWN_MS);
-        // Stopped to load, it only catches up; from any other stop it is begun anew.
-        starting = !playing && Playback.player().getPlaybackState() != Player.STATE_BUFFERING;
+        if (playing) starting = false;
+        // Stopped to load, it only catches up.
+        else if (Playback.player().getPlaybackState() == Player.STATE_READY) starting = true;
+    }
+
+    @Override public void onPlaybackStateChanged(int now) {
+        // Over or broken off, it is begun anew, also when it was loading just before.
+        if (now == Player.STATE_IDLE || now == Player.STATE_ENDED) starting = true;
     }
 
     @Override public void onPlayWhenReadyChanged(boolean ready, int why) {
