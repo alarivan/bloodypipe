@@ -68,6 +68,8 @@ final class Playback {
     /** What Blood last wished; null before it did. */
     private static JSONObject wished;
     private static boolean watching;
+    /** How loud it plays within the phone's volume, 0 to 1; kept from video to video while the app runs. */
+    private static float loud = 1;
 
     private static final Player.Listener listener = new Player.Listener() {
         @Override public void onEvents(Player p, Player.Events events) {
@@ -136,6 +138,15 @@ final class Playback {
         Util.handlePlayPauseButtonAction(player);
     }
 
+    static float loud() {
+        return loud;
+    }
+
+    static void loud(float now) {
+        loud = now;
+        if (player != null) player.setVolume(now);
+    }
+
     /** Whether a screen is there to see the picture. */
     static void seen(boolean on) {
         seen = on;
@@ -184,6 +195,7 @@ final class Playback {
             // Stops for calls and other apps' sound, and when headphones are pulled out. Plays on with the screen off.
             player = new ExoPlayer.Builder(app).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true)
                     .setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build();
+            player.setVolume(loud);
             player.addListener(listener);
             // Named before there is anything to play, so the notification goes from one video to the next without leaving.
             player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());

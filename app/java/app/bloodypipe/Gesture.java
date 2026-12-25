@@ -58,7 +58,8 @@ final class Gesture implements Slide.To {
         int edge = Math.round(EDGE * page.getResources().getDisplayMetrics().density);
         if (y < Math.max(system.top, edge) || y > page.getHeight() - Math.max(system.bottom, edge)) return false;
         last = 0;
-        return levels.begin(x > page.getWidth() / 2f);
+        levels.begin(x > page.getWidth() / 2f);
+        return true;
     }
 
     @Override public void moved(float y) {
