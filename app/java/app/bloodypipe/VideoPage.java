@@ -910,10 +910,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         int rim = Math.max(edge.left, edge.right), from = isFull ? rim : picture.getLeft(), to = isFull ? w - rim : picture.getRight();
         int high = height(why, to - from);
         int y = isFull ? h / 2 + px(20) : (picture.getTop() + picture.getBottom() - high) / 2;
-        // Too long for that, it would lie under the time line: it has the middle to itself.
+        // Too long for that, it would lie under the time line: it has the place of pause, and in a queue the others at its sides.
         if (isFull && why.getVisibility() == VISIBLE && y + high - why.getPaddingBottom() > h - edge.bottom - px(76)) {
+            put(pause, 0, 0, 0, 0);
+            if (queued) {
+                middle(previous, from + px(40), h / 2);
+                middle(next, to - px(40), h / 2);
+                from += px(72);
+                to -= px(72);
+                high = height(why, to - from);
+            }
             y = (h - high) / 2;
-            for (View v : new View[] {previous, pause, next}) put(v, 0, 0, 0, 0);
         }
         put(why, from, y, to, y + high);
         host.sink().laid();
