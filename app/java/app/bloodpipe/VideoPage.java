@@ -430,7 +430,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             height(length, a);
             put(length, right - px(100) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(100), foot + atHigh / 2);
             put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
-            placeAgain((left + px(44) + right - px(152)) / 2, foot + px(4), right - left);
+            placeAgain((left + px(44) + right - px(152)) / 2, foot + px(16), right - left);
             put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
             // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
@@ -454,7 +454,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(at, left, times, right, times + high);
             height(length, right - left);
             put(length, right - length.getMeasuredWidth(), times, right, times + high);
-            placeAgain((left + right) / 2, times - px(12), right - left);
+            placeAgain((left + right) / 2, times, right - left);
         }
         int low = picture.getBottom(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));
@@ -479,10 +479,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         put(v, x - w / 2, y - h / 2, x + w / 2, y + h / 2);
     }
 
+    /** Below the line, whose dot is held with a finger that reaches further down than it. */
     private void placeAgain(int middle, int top, int room) {
-        again.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(px(48), MeasureSpec.EXACTLY));
+        int high = px(36);
+        again.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
         int w = again.getMeasuredWidth();
-        put(again, middle - w / 2, top, middle - w / 2 + w, top + px(48));
+        put(again, middle - w / 2, top, middle - w / 2 + w, top + high);
     }
 
     private static void put(View v, int l, int t, int r, int b) {

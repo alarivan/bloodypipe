@@ -107,7 +107,6 @@ fn forget_all(mut a: App) {
     a.history.asking = false
     for id in a.history.all.keys_view() { a.history.forgotten.insert(id.clone()) }
     a.history.all = Map.new()
-    sift(mut a, "")
     keep_history(mut a)
 }
 
@@ -117,10 +116,7 @@ fn open_history(mut a: App) {
 }
 
 /// What the history is filtered by; empty on other pages too.
-fn filter(a: App) -> str {
-    let n = a.pages.len()
-    if n > 0 && a.pages[n - 1].kind == "history" { a.pages[n - 1].find.clone() } else { "" }
-}
+fn filter(a: App) -> str { if on_history(a) { a.pages[a.pages.len() - 1].find.clone() } else { "" } }
 
 fn on_history(a: App) -> bool {
     let n = a.pages.len()

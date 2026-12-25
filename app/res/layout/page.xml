@@ -48,8 +48,8 @@
     <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
         android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
     <!-- On a video that goes on where it was left, for a moment. It stands among the times, its words at their height. -->
-    <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
-        android:paddingTop="12dp" android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
+    <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
+        android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
         android:text="@string/start_over" android:textColor="@color/night_firm" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
     <ImageButton android:id="@+id/back" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" />
     <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/pause" android:contentDescription="@string/pause" />

@@ -230,6 +230,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override protected void onStart() {
         super.onStart();
         Brain.it.watch(this);
+        // Another day may have begun.
+        Brain.it.tell("shown");
     }
 
     @Override protected void onStop() {
@@ -245,6 +247,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
+        // What the history is filtered by would come back as a search.
+        if (find != null) putKeyboardAway();
         super.onSaveInstanceState(out);
         out.putString("query", query);
     }
@@ -282,14 +286,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     /** Fills the list. One left comes back where it was, and rows stay under the finger when others come above. */
     private void list(long next, JSONObject channel, JSONArray rows) {
-        View first = results.getChildAt(0);
         int at = results.getFirstVisiblePosition();
-        int y = first == null ? 0 : first.getTop() - results.getPaddingTop();
         boolean turned = next != shown, fresh = videos.getCount() == 0;
-        // The header is the first position; the rows follow it.
-        JSONObject was = turned || at == 0 || at > videos.getCount() ? null : (JSONObject) results.getItemAtPosition(at);
+        // The rows in sight, and where each stands.
+        String[] ids = new String[turned ? 0 : results.getChildCount()];
+        int[] ys = new int[Math.max(1, results.getChildCount())];
+        for (int i = 0; i < results.getChildCount(); i++) {
+            ys[i] = results.getChildAt(i).getTop() - results.getPaddingTop();
+            // The header is the first position; the rows follow it.
+            if (!turned && at + i > 0) ids[i] = videos.getItem(at + i - 1).optString("id");
+        }
         if (turned) {
-            places.put(shown, new int[] {at, y});
+            places.put(shown, new int[] {at, ys[0]});
             shown = next;
             askedAt = 0;
             head.stopNaming();
@@ -301,9 +309,14 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             results.setSelectionFromTop(place[0], place[1]);
         } else if (fresh) {
             results.setSelectionFromTop(0, 0);
-        } else if (was != null) {
-            int now = videos.find(was.optString("id")) + 1;
-            if (now > 0 && now != at) results.setSelectionFromTop(now, y);
+        } else if (at > 0) {
+            for (int i = 0; i < ids.length; i++) {
+                int now = videos.find(ids[i]) + 1;
+                // Gone, or moved up as one just watched does: the row after it is held on to.
+                if (now < at + i) continue;
+                if (now > at + i) results.setSelectionFromTop(now, ys[i]);
+                break;
+            }
         }
     }
 

@@ -4,7 +4,7 @@ namespace bloodpipe.core
 /// What `t` may be, with what is in `text`:
 /// - `start`: what was last to be saved in saved.json. `history`: in history.json.
 /// - `typing`: the search field now, which on the history page filters it. `forget`: a search made before.
-/// - `unwatch`: a video, by its id, out of the history. `forget_all`: all of it, asked first. `scrolled`: the list was.
+/// - `unwatch`: a video, by its id, out of the history. `forget_all`: all of it, asked first. `scrolled`: the list was. `shown`: the app is in front again.
 /// - `search`: what for; empty goes back to the empty page. `restore`: the same, not made by hand.
 /// - `more`: the list's end is near. `retry`: once more what failed last.
 /// - `play`: a listed row's id; a video plays, a channel or playlist opens. `link`: an address from another app.

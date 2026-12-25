@@ -116,6 +116,12 @@ test "where a video was left is heard after it was closed or another was opened"
     reach(mut a, first, "40 507 stopped", 2)
     reach(mut a, second, "6 100", 3)
     assert rows_of(to_history(mut a)) == "[Today] anotherOne0(0:06 of 1:40) $FILM_ID(0:40 of 8:27) "
+    // An address that is no video takes its place too, and one dragged back to its start is kept there.
+    let again = tap_row(mut a, FILM_ID)
+    reach(mut a, again, "50 507", 4)
+    told(mut a, "link", "https://example.com")
+    reach(mut a, again, "2 507 stopped", 4)
+    assert a.history.all.get_view(FILM_ID) is .Some(w) && w.at == 2
     // Going to the video's channel closes it too.
     told(mut a, "link", "https://youtu.be/anotherOne0")
     let third = playing_id(a)
@@ -140,6 +146,7 @@ test "headings follow the phone's days, with the year when it is another" {
 test "a row says how far a video was, that it was watched to the end, or that it was live" {
     let a = with_saved([entry("long", 7200, 3723, NOON), entry("live", 0, 300, NOON), entry("done", 145, 140, NOON)])
     assert rows_of(to_history(mut a)) == "[Today] done(Watched · 2:25) live(Live) long(1:02:03 of 2:00:00) "
+    assert percent(entry("begun", 7200, 6, NOON)) == 1
 }
 
 test "a video left before its end goes on there; one at its end or live starts over" {
@@ -193,6 +200,8 @@ test "typing on the history page filters it at once, and back clears that before
     told(mut a, "typing", "VERI  waves")
     let f = a.frame()
     assert f.videos.len() == 2 && f.videos[1].id == "waves" && f.asks.is_empty() && f.page != whole
+    // It would forget those not shown too.
+    assert f.videos[0].about == ""
     assert f.find is .Some(find) && find == "VERI  waves"
     told(mut a, "typing", "moon nasa")
     assert a.frame().videos[1].id == "moon"

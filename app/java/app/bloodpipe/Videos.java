@@ -1,7 +1,9 @@
 package app.bloodpipe;
 
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.TextView;
@@ -12,6 +14,8 @@ import org.json.JSONObject;
 /** A list of videos, channels and playlists; the history's has its days' headings between them. */
 final class Videos extends BaseAdapter {
     private JSONArray all = new JSONArray();
+    /** When "forget all" was tapped last. */
+    private long tapped;
 
     void set(JSONArray videos) {
         all = videos;
@@ -64,7 +68,12 @@ final class Videos extends BaseAdapter {
         if (type == 2) {
             TextView all = row.findViewById(R.id.all);
             write(all, video.optString("about"));
-            all.setOnClickListener(v -> Brain.it.tell("forget_all"));
+            all.setOnClickListener(v -> {
+                long now = SystemClock.uptimeMillis();
+                // Nobody has read the question after a double tap.
+                if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell("forget_all");
+                tapped = now;
+            });
             return row;
         }
         write(row.findViewById(R.id.channel), video.optString("channel"));
