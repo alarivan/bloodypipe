@@ -90,6 +90,7 @@
     <string name="position">Position</string>
     <string name="live">Live</string>
     <string name="choices">Playback choices</string>
+    <string name="reset">reset</string>
     <string name="chosen">%s, chosen</string>
     <string name="switched_on">%s, on</string>
     <string name="switched_off">%s, off</string>

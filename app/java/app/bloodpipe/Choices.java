@@ -15,8 +15,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb; the playlists' lines and the
- * settings too.
+ * The playback choices: rows, the options of one, or the speed and pitch panel, resting at the bottom, nearest the thumb;
+ * the playlists' lines and the settings too.
  */
 final class Choices extends ScrollView {
     /** Lines no wider than this: a name and what it is set to stay one thing. */
@@ -43,6 +43,17 @@ final class Choices extends ScrollView {
 
     /** Writes each line into the one standing there, so what is being read or scrolled stays put. */
     void show(JSONArray all) {
+        JSONObject pace = all.length() == 0 ? null : all.optJSONObject(0).optJSONObject("pace");
+        // The panel stands alone in the lines' place; the two share no views.
+        if (rows.getChildCount() > 0 && rows.getChildAt(0) instanceof Pace != (pace != null)) rows.removeAllViews();
+        if (pace != null) {
+            if (rows.getChildCount() == 0) LayoutInflater.from(getContext()).inflate(R.layout.pace, rows);
+            ((Pace) rows.getChildAt(0)).show(pace);
+            // Read from its first dial where there is not room for all.
+            top = true;
+            shown("pace");
+            return;
+        }
         while (rows.getChildCount() > all.length()) rows.removeViewAt(rows.getChildCount() - 1);
         while (rows.getChildCount() < all.length()) LayoutInflater.from(getContext()).inflate(R.layout.choice, rows);
         StringBuilder now = new StringBuilder();
@@ -75,8 +86,13 @@ final class Choices extends ScrollView {
             row.setEnabled(!off);
         }
         top = all.length() > 0 && all.optJSONObject(0).optBoolean("top");
-        if (now.toString().equals(keys)) return;
-        keys = now.toString();
+        shown(now.toString());
+    }
+
+    /** Other lines than before are brought into sight anew. */
+    private void shown(String now) {
+        if (now.equals(keys)) return;
+        keys = now;
         seek = true;
         requestLayout();
     }
