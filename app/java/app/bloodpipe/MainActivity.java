@@ -2,15 +2,18 @@ package app.bloodpipe;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextPaint;
 import android.text.TextWatcher;
+import android.util.Rational;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -48,6 +51,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private ListView results, wordList;
     private EditText field;
     private VideoPage page;
+    private Strip strip;
+    /** Whether it was left, and whether the popup just was: closing the popup does both. */
+    private boolean stopped, unpopped;
     private TextView message;
     /** The search shown, null before the first frame. */
     private String query;
@@ -91,6 +97,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         message = findViewById(R.id.message);
         page = findViewById(R.id.page);
         page.set(this);
+        strip = findViewById(R.id.strip);
         foot = findViewById(R.id.foot);
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
@@ -181,7 +188,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // The water runs under the camera's cutout; what is read or tapped does not.
             int above = top + Math.round(4 * dp);
             boolean moved = above != results.getPaddingTop();
-            results.setPadding(bars.left, above, bars.right, bottom + Math.round(120 * dp));
+            results.setPadding(bars.left, above, bars.right, results.getPaddingBottom());
+            strip.setPadding(bars.left, 0, bars.right, bottom);
             // A list at its start stays there; it counts with the new space only once laid out.
             if (moved) results.post(() -> {
                 if (results.getFirstVisiblePosition() == 0) results.setSelection(0);
@@ -198,6 +206,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         root.addOnLayoutChangeListener(resized);
         field.addOnLayoutChangeListener(resized);
         foot.addOnLayoutChangeListener(resized);
+        strip.addOnLayoutChangeListener(resized);
         // Android ended the app while it was away: search again.
         if (saved != null && Brain.it.isNew()) Brain.it.tell("restore", saved.getString("query", ""));
         if (saved == null) receive(getIntent());
@@ -227,22 +236,53 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         }
     }
 
+    @Override public void popup(float shape, Rect from) {
+        // Android takes no shape wider or taller than 2.39 to 1.
+        Rational within = new Rational(Math.round(Math.max(.42f, Math.min(2.38f, shape)) * 1000), 1000);
+        enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(within).setSourceRectHint(from).build());
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean on, Configuration now) {
+        super.onPictureInPictureModeChanged(on, now);
+        page.setPopup(on);
+        if (on) return;
+        // Closed, the popup also leaves the screen, before this or after; made large, it comes to the front.
+        if (stopped) Brain.it.tell("close");
+        else unpopped = true;
+    }
+
     @Override protected void onStart() {
         super.onStart();
+        stopped = false;
+        // A screen drawn anew in the popup is not told of it.
+        page.setPopup(isInPictureInPictureMode());
+        Playback.seen(true);
         Brain.it.watch(this);
         // Another day may have begun.
         Brain.it.tell("shown");
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        unpopped = false;
+    }
+
     @Override protected void onStop() {
-        Brain.it.leave(this);
-        // Until sound can go on in the background, leaving the app pauses; a new theme or language does not.
-        if (page.isOpen() && !isChangingConfigurations()) Playback.get(this).pause();
+        stopped = true;
+        // The sound goes on; a new theme or language leaves the picture too only for a moment.
+        if (!isChangingConfigurations()) {
+            Playback.seen(false);
+            page.unseen();
+            if (unpopped) Brain.it.tell("close");
+        }
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        // Not before: a page unaware that its video was closed would ask a player that is gone.
+        Brain.it.leave(this);
         page.detach();
+        strip.detach();
         super.onDestroy();
     }
 
@@ -278,9 +318,14 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         tabs.show(frame.getJSONArray("tabs"));
         if (other) tabs.post(tabs::seeOpen);
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
-        arrange(started);
         boolean open = page.isOpen();
-        page.show(frame.optJSONObject("playing"));
+        JSONObject playing = frame.optJSONObject("playing");
+        boolean small = playing != null && playing.optBoolean("small");
+        // The new place takes the picture before the old one lets it go.
+        if (small) strip.show(playing);
+        page.show(small ? null : playing);
+        if (!small) strip.show(null);
+        arrange(started);
         if (open != page.isOpen()) opened();
     }
 
@@ -346,6 +391,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     /** A phone turned on its side while a video plays shows it in fullscreen. */
     private void turned(Configuration now) {
+        // The popup's own shape says nothing of how the phone is held.
+        if (isInPictureInPictureMode()) return;
         if (now.orientation == Configuration.ORIENTATION_LANDSCAPE) fill(true);
         else if (getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) fill(false);
     }
@@ -393,6 +440,15 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private void place() {
         int height = root.getHeight(), room = field.getWidth();
         if (height == 0 || room == 0) return;
+        // The small video stands on the navigation bar, and what stood there stands on it, a little closer.
+        boolean stripped = strip.isOpen() && !field.hasFocus() && !hadKeyboard;
+        strip.setVisibility(stripped ? View.VISIBLE : View.INVISIBLE);
+        int under = stripped ? Math.max(bottom, strip.getHeight() - Math.round(16 * dp)) : bottom;
+        // The list ends above what stands at its foot.
+        int below = under + Math.round(120 * dp);
+        if (results.getPaddingBottom() != below) {
+            results.setPadding(results.getPaddingLeft(), results.getPaddingTop(), results.getPaddingRight(), below);
+        }
         CharSequence words = field.length() > 0 ? field.getText() : field.getHint();
         float px = getResources().getDisplayMetrics().scaledDensity, small = 26 * px, large = 58 * px;
         TextPaint paint = new TextPaint(field.getPaint());
@@ -403,7 +459,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         large = Math.min(large, fits);
         float size = large + (small - large) * down;
         if (Math.abs(field.getTextSize() - size) > .5f) field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
-        float middle = (height - bottom) * .42f, low = height - bottom - 56 * dp;
+        float middle = (height - under) * .42f, low = height - under - 56 * dp;
         float y = middle + (low - middle) * down;
         field.setTranslationY(y - field.getHeight() / 2f);
         clear.setTranslationY(y - clear.getHeight() / 2f);

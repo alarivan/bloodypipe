@@ -1,0 +1,196 @@
+namespace bloodpipe.core
+
+/// A player's answer with automatic subtitles in English, beside the video's own.
+fn made(body: str) -> str {
+    body.replace("\"videoDetails\"", """
+    "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[
+    {"baseUrl":"https://own","languageCode":"en","name":{"runs":[{"text":"English"}]}},
+    {"baseUrl":"https://made?x=1","kind":"asr","languageCode":"en","name":{"runs":[{"text":"English (auto-generated)"}]}}]}},"videoDetails"
+    """)
+}
+
+/// A video from the list, playing, with automatic subtitles and what the player found in it.
+fn heard(mut a: App, found: str) {
+    hear(mut a, "play", "peSv5IT5Ve4")
+    if a.visitor.is_empty() { answered(mut a, VISITOR) }
+    answered(mut a, made(PLAYER))
+    // The player lists the files beside the playlist's own.
+    hear(mut a, "tracks", found.replace("\"subtitles\":[", "\"subtitles\":[{\"name\":\"English, automatic\",\"language\":\"en\"},"))
+}
+
+/// "opening small|large state", or "none".
+fn shown(mut a: App) -> str {
+    let .Some(p) = a.frame().playing else { return "none" }
+    "${p.id} ${if p.small { "small" } else { "large" }} ${p.state}"
+}
+
+test "back makes the video small, a tap large, and close ends it" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "")
+    let id = playing_id(a)
+    hear(mut a, "small", "")
+    assert shown(mut a) == "$id small ready"
+    // The choices do not come along.
+    assert menu(mut a) == ""
+    hear(mut a, "large", "")
+    assert shown(mut a) == "$id large ready"
+    assert menu(mut a) == ""
+    hear(mut a, "small", "")
+    hear(mut a, "close", "")
+    assert shown(mut a) == "none"
+}
+
+test "a video that failed, or an address that is none, closes on back" {
+    let a = searched()
+    hear(mut a, "play", "peSv5IT5Ve4")
+    answered(mut a, "")
+    hear(mut a, "small", "")
+    assert shown(mut a) == "none"
+    hear(mut a, "link", "nowhere")
+    hear(mut a, "small", "")
+    assert shown(mut a) == "none"
+    // One still loading goes on.
+    hear(mut a, "play", "peSv5IT5Ve4")
+    hear(mut a, "small", "")
+    assert shown(mut a).ends_with(" small loading")
+}
+
+test "another video replaces the small one, large; the same one comes back without a new start" {
+    let a = searched()
+    watching(mut a, FILM)
+    let id = playing_id(a)
+    hear(mut a, "small", "")
+    hear(mut a, "play", "peSv5IT5Ve4")
+    assert shown(mut a) == "$id large ready"
+    hear(mut a, "small", "")
+    hear(mut a, "link", "https://youtu.be/peSv5IT5Ve4")
+    assert shown(mut a) == "$id large ready"
+    hear(mut a, "small", "")
+    hear(mut a, "play", "HuP9HDzVJi8")
+    assert shown(mut a) == "${a.id - 1} large loading"
+    assert playing_id(a) != id
+}
+
+test "a link with a time starts the small video there" {
+    let a = searched()
+    watching(mut a, FILM)
+    let id = playing_id(a)
+    hear(mut a, "small", "")
+    hear(mut a, "link", "https://youtu.be/peSv5IT5Ve4?t=90")
+    assert a.frame().playing is .Some(p) && p.id != id && !p.small && p.start == 90
+}
+
+test "a small video that broke is left for the list's own retry, and the same row opens it anew" {
+    let a = searched()
+    watching(mut a, FILM)
+    hear(mut a, "small", "")
+    hear(mut a, "broken", "")
+    answered(mut a, "")
+    let id = playing_id(a)
+    assert shown(mut a) == "$id small failed"
+    hear(mut a, "more", "")
+    answered(mut a, "")
+    hear(mut a, "retry", "")
+    let f = a.frame()
+    assert f.state == "loading" && f.playing is .Some(p) && p.state == "failed"
+    hear(mut a, "play", "peSv5IT5Ve4")
+    assert shown(mut a).ends_with(" large loading")
+    assert playing_id(a) != id
+}
+
+test "a stream opened again stays small, with the automatic subtitles chosen" {
+    let a = searched()
+    heard(mut a, FILM)
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English, automatic")
+    hear(mut a, "small", "")
+    let id = playing_id(a)
+    hear(mut a, "broken", "")
+    answered(mut a, VISITOR)
+    answered(mut a, made(PLAYER))
+    assert shown(mut a) == "$id small ready"
+    assert wished(mut a) == "0/0 English, automatic| 100 0"
+}
+
+test "automatic subtitles are offered after the video's own, as files of whole lines" {
+    let a = searched()
+    heard(mut a, FILM)
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.automatic.len() == 1 && p.automatic[0].url == "https://made?x=1&fmt=srt" && p.automatic[0].language == "en"
+    tap(mut a, "subtitles")
+    assert menu(mut a) == "Off*; English; Deutsch (Deutschland); 日本語; English, automatic; Size and style; "
+    // With none of its own the row opens, and reads Off.
+    heard(mut a, SHORT.replace("\"now\"", "\"subtitles\":[],\"now\""))
+    tap(mut a, "")
+    assert menu(mut a).contains("; Subtitles Off; ")
+    tap(mut a, "subtitles")
+    assert menu(mut a) == "Off*; English, automatic; Size and style; "
+}
+
+test "automatic subtitles are never on by themselves, and choosing them is for this video only" {
+    let a = searched()
+    a.event(Event { t: "start", text: "{\"subtitles\":\"en\"}" }, "")
+    heard(mut a, SHORT.replace("\"now\"", "\"subtitles\":[],\"now\""))
+    assert wished(mut a) == "0/0 | 100 0"
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English, automatic")
+    assert menu(mut a).contains("; Subtitles English, automatic; ")
+    assert wished(mut a) == "0/0 English, automatic| 100 0"
+    // Off again: the language remembered stays.
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "")
+    let f = a.frame()
+    assert f.save.is_empty() && f.playing is .Some(p) && p.wish.subtitles == ""
+    assert a.saved.subtitles == "en"
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English, automatic")
+    assert a.saved.subtitles == "en"
+    heard(mut a, SHORT.replace("\"now\"", "\"subtitles\":[],\"now\""))
+    assert wished(mut a) == "0/0 | 100 0"
+}
+
+test "of both kinds of one language the video's own come by themselves, and either can be chosen" {
+    let a = searched()
+    a.event(Event { t: "start", text: "{\"subtitles\":\"en\"}" }, "")
+    heard(mut a, FILM)
+    assert wished(mut a) == "0/0 English| 100 0"
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English, automatic")
+    assert wished(mut a) == "0/0 English, automatic| 100 0"
+    tap(mut a, "subtitles")
+    assert menu(mut a) == "Off; English; Deutsch (Deutschland); 日本語; English, automatic*; Size and style; "
+    hear(mut a, "choose", "English")
+    assert wished(mut a) == "0/0 English| 100 0"
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English, automatic")
+    // Off means no subtitles, the own ones neither.
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "")
+    assert wished(mut a) == "0/0 | 100 0"
+    assert a.saved.subtitles == ""
+}
+
+test "a live stream offers no automatic subtitles" {
+    let a = searched()
+    hear(mut a, "play", "peSv5IT5Ve4")
+    answered(mut a, VISITOR)
+    answered(mut a, made(PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")))
+    assert a.frame().playing is .Some(p) && p.automatic.is_empty()
+}
+
+test "a small video that broke stays while a channel is opened, and gets a new address when it is set going again" {
+    let a = searched()
+    hear(mut a, "play", "peSv5IT5Ve4")
+    hear(mut a, "small", "")
+    answered(mut a, "")
+    visit(mut a, Video { kind: "channel", id: "UCx", title: "X" })
+    assert shown(mut a).ends_with(" small failed")
+    hear(mut a, "again", "")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.small && p.state == "loading" && f.asks.len() == 1
+    // One that plays is left alone.
+    let id = playing_id(a)
+    hear(mut a, "again", "")
+    assert a.frame().asks.is_empty() && playing_id(a) == id
+}

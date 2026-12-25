@@ -26,6 +26,8 @@
                     <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
                 </LinearLayout>
+                <ImageButton android:id="@+id/popup" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
+                    android:src="@drawable/popup" android:contentDescription="@string/popup" />
                 <ImageButton android:id="@+id/share" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
                     android:src="@drawable/share" android:contentDescription="@string/share" />
                 <ImageButton android:id="@+id/browser" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"

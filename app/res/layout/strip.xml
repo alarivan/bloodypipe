@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small video: a hairline on top, and on one line the picture, what it is, pause and close. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <ProgressBar android:id="@+id/strip_line" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent"
+        android:layout_height="2dp" android:layout_marginHorizontal="20dp" android:minHeight="2dp" android:progressDrawable="@drawable/strip_line"
+        android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical"
+        android:paddingStart="20dp" android:paddingEnd="8dp">
+        <FrameLayout android:layout_width="85dp" android:layout_height="48dp" android:background="@drawable/round" android:clipToOutline="true">
+            <TextureView android:id="@+id/strip_picture" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/strip_still" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="14dp" android:layout_marginEnd="4dp" android:orientation="vertical">
+            <TextView android:id="@+id/strip_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="1" android:textColor="@color/text" android:textFontWeight="350" android:textSize="14sp" />
+            <TextView android:id="@+id/strip_channel" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/strip_pause" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
+            android:src="@drawable/strip_pause" android:contentDescription="@string/pause" />
+        <ImageButton android:id="@+id/strip_close" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
+            android:src="@drawable/clear" android:contentDescription="@string/close" />
+    </LinearLayout>
+</merge>

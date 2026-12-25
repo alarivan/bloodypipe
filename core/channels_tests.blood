@@ -527,7 +527,7 @@ test "coming back to the feed does not renew it, and it fills while a channel is
     assert f.asks.is_empty() && listed(f).starts_with("b1(") && f.videos.len() == 1
 }
 
-test "back goes where one came from, and a video left for its channel does not return" {
+test "back goes where one came from, and a video left for its channel goes on small" {
     let a = following(["x"])
     tell(mut a, "tab", "0")
     let f = a.frame()
@@ -542,7 +542,8 @@ test "back goes where one came from, and a video left for its channel does not r
     let _ = a.frame()
     tell(mut a, "channel", "")
     let f = a.frame()
-    assert f.playing.is_none() && f.head is .Some(h) && h.name == "x" && asked(f).contains("\"browseId\":\"UCch\"")
+    assert f.playing is .Some(p) && p.small && p.video.id == "peSv5IT5Ve4"
+    assert f.head is .Some(h) && h.name == "x" && asked(f).contains("\"browseId\":\"UCch\"")
     answered(mut a, videos_page("Ch", lockup_json("peSv5IT5Ve4", "1:00", "1 day ago")))
     tell(mut a, "tab", "2")
     let _ = a.frame()
@@ -580,7 +581,7 @@ test "from results to a channel and back keeps the search, and a video's own cha
     let _ = a.frame()
     tell(mut a, "channel", "")
     let f = a.frame()
-    assert f.playing.is_none() && f.asks.is_empty() && f.videos.len() == 1
+    assert f.playing is .Some(p) && p.small && f.asks.is_empty() && f.videos.len() == 1
     tell(mut a, "back", "")
     let f = a.frame()
     assert !f.over && f.query == "ch" && f.videos[0].id == "UCch" && f.page == results

@@ -50,6 +50,10 @@
     <string name="pause">Pause</string>
     <string name="full">Fullscreen</string>
     <string name="small">Leave fullscreen</string>
+    <string name="popup">Popup</string>
+    <string name="close">Close</string>
+    <string name="back_10">10 seconds back</string>
+    <string name="forward_10">10 seconds forward</string>
     <string name="share">Share</string>
     <string name="browser">Open in browser</string>
     <string name="none">No app for that</string>

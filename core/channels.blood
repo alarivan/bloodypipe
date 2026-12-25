@@ -82,9 +82,9 @@ fn new_key(mut a: App) -> u64 {
     a.keys
 }
 
-/// Opens a channel, as its row has it, over whatever is shown; a video is closed for it.
+/// Opens a channel, as its row has it, over whatever is shown; a video on its page goes on small.
 fn visit(mut a: App, move c: Video) {
-    leave(mut a)
+    shrink(mut a)
     let n = a.pages.len()
     if n > 0 && a.pages[n - 1].id == c.id { return }
     let key = new_key(mut a)
@@ -107,7 +107,7 @@ fn tapped(mut a: App, move v: Video) {
         _ => {
             let n = a.pages.len()
             if n > 0 && a.pages[n - 1].kind == "channel" { v.channel = a.pages[n - 1].name.clone() }
-            play(mut a, move v, 0)
+            if !enlarge(mut a, v.id) { play(mut a, move v, 0) }
         }
     }
 }
