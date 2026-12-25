@@ -39,8 +39,10 @@ final class Gesture implements Slide.To {
         menu = false;
         if (sinking) {
             // The arrow's menu is taken up and down.
-            boolean arrow = near(R.id.fold, x, y);
-            menu = page.unfolded() ? down && (arrow || on(R.id.drawer, x, y) || on(R.id.line, x, y)) : !down && arrow;
+            boolean arrow = near(R.id.fold, x, y), up = page.unfolded();
+            menu = arrow && (up || !down) || up && down && (on(R.id.drawer, x, y) || on(R.id.line, x, y));
+            // Down on the closed one is no tap on it either.
+            if (arrow && !menu) return true;
             if (menu) {
                 page.slideMenu();
                 return true;
