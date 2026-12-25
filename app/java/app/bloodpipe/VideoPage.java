@@ -462,7 +462,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         isFull = on;
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
-        for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+        for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.accent : R.color.night_soft));
         // There it only says where one is.
         chapter.setClickable(!on);
         arrange();
@@ -480,7 +480,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         choices.setVisibility(choosing && !isPopup ? VISIBLE : INVISIBLE);
         dim.setVisibility(isFull && choosing && !isPopup ? VISIBLE : INVISIBLE);
         // Over the picture it is brighter than as the choices' heading.
-        name.setTextColor(getContext().getColor(isFull ? R.color.night_firm : R.color.night_text));
+        name.setTextColor(getContext().getColor(isFull ? R.color.accent : R.color.night_text));
         reveal(true);
         requestLayout();
     }

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -67,6 +68,13 @@ public final class TabRow extends LinearLayout {
         Word(Context context, int style) {
             super(context, null, 0, style);
             line.setColor(context.getColor(R.color.accent));
+        }
+
+        @Override protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            // All words have one colour: the open one, or one to be seen first, is written heavier.
+            int weight = isSelected() || isActivated() ? 600 : 350;
+            if (getTypeface().getWeight() != weight) setTypeface(Typeface.create(getTypeface(), weight, false));
         }
 
         @Override protected void onDraw(Canvas canvas) {

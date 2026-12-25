@@ -27,7 +27,7 @@ final class Surface extends View {
 
     public Surface(Context context, AttributeSet attributes) {
         super(context, attributes);
-        line.setColor(context.getColor(R.color.ink));
+        line.setColor(context.getColor(R.color.accent));
         line.setStrokeWidth(dp);
         line.setStrokeCap(Paint.Cap.ROUND);
     }

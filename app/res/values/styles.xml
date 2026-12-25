@@ -29,7 +29,7 @@
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:background">@drawable/pressed</item>
-        <item name="android:textColor">@color/word</item>
+        <item name="android:textColor">@color/accent</item>
         <item name="android:textFontWeight">350</item>
         <item name="android:textSize">16sp</item>
     </style>
