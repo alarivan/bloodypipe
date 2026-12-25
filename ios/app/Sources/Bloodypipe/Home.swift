@@ -51,8 +51,8 @@ import UIKit
     /// What a screen had that the one in its place goes on with.
     struct Kept {
         let typed: String?
-        let turns: UIInterfaceOrientationMask, full: Bool
-        let video: Int, reading: (row: Int, y: CGFloat), about: CGFloat
+        var turns = UIInterfaceOrientationMask.allButUpsideDown, full = false
+        var video = 0, reading: (row: Int, y: CGFloat) = (-1, 0), about: CGFloat = 0
     }
 
     private var before: Kept?
@@ -177,6 +177,9 @@ import UIKit
         let read = page.reading
         return Kept(typed: field.isFirstResponder ? field.text : nil, turns: turns, full: page.isFull, video: page.id, reading: read.place, about: read.about)
     }
+
+    /// The search being typed. What the history is filtered by is none.
+    var typing: String? { field.isFirstResponder && find == nil ? field.text : nil }
 
     private func goOn(_ kept: Kept) {
         if page.id != 0, page.id == kept.video {

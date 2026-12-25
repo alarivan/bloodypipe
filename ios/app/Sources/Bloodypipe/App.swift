@@ -38,15 +38,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // In the background iOS turns it dark and light for its own pictures of the app.
             if scene.activationState != .background { self?.compare(scene) }
         }
-        let searched = session.stateRestorationActivity?.userInfo?["query"] as? String ?? ""
+        let kept = session.stateRestorationActivity?.userInfo, searched = kept?["query"] as? String ?? ""
         let link = options.urlContexts.first.flatMap { SceneDelegate.link($0.url) }
-        // iOS ended the app while it was away: search again. Started by its icon, with no search to come back to: the app
-        // begins where it was asked to.
+        // A link opens over the search, not over a keyboard.
+        let typed = link == nil ? kept?["typed"] as? String : nil
+        // iOS ended the app while it was away: search again. Started by its icon, with no search to come back to, sent or
+        // still typed: the app begins where it was asked to.
         if !SceneDelegate.begun {
             SceneDelegate.begun = true
-            if !searched.isEmpty { Brain.it.tell("restore", searched) } else if link == nil { Brain.it.tell("opens") }
+            if !searched.isEmpty { Brain.it.tell("restore", searched) } else if link == nil, typed == nil { Brain.it.tell("opens") }
         }
-        draw()
+        draw(typed)
         window.makeKeyAndVisible()
         if let link { screen?.receive(link) }
     }
@@ -69,8 +71,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// The screen anew, in the look's colours.
-    func draw() {
-        let before = screen?.giveWay()
+    /// - Parameter typed: a word iOS ended the app over
+    func draw(_ typed: String? = nil) {
+        let before = screen?.giveWay() ?? typed.map { Home.Kept(typed: $0) }
         window?.overrideUserInterfaceStyle = Look.name == "phone" ? .unspecified : Look.here.light ? .light : .dark
         window?.rootViewController = Home(before)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NameField.carried = nil }
@@ -99,9 +102,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        guard !Brain.it.query.isEmpty else { return nil }
+        let typed = screen?.typing ?? ""
+        guard !Brain.it.query.isEmpty || !typed.isEmpty else { return nil }
         let now = NSUserActivity(activityType: SceneDelegate.kept)
         now.addUserInfoEntries(from: ["query": Brain.it.query])
+        // An empty field is nothing to come back to.
+        if !typed.isEmpty { now.addUserInfoEntries(from: ["typed": typed]) }
         return now
     }
 
