@@ -299,7 +299,10 @@ final class Videos extends BaseAdapter {
         // A card has one line for both.
         if (by != null) write(by, channel);
         else if (!channel.isEmpty()) about = about.isEmpty() ? channel : channel + " · " + about;
-        write(view.findViewById(R.id.about), about);
+        TextView line = view.findViewById(R.id.about);
+        // Why a download failed is read to its end.
+        if (view instanceof Row) line.setMaxLines(video.optString("kind").equals("halted") ? 4 : 1);
+        write(line, about);
         ImageView image = view.findViewById(R.id.image);
         String large = video.optString("large"), small = video.optString("image");
         Pictures.show(image, large.isEmpty() ? small : large, small);

@@ -813,7 +813,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         captions.fit(picture.getWidth(), picture.getHeight());
         put(captions, picture.getLeft(), picture.getTop(), Math.max(picture.getLeft(), far), low - px(8));
         int high = height(why, picture.getWidth());
-        int y = (picture.getTop() + picture.getBottom() - high) / 2;
+        // In fullscreen the buttons stand in the middle.
+        int y = isFull ? h / 2 + px(20) : (picture.getTop() + picture.getBottom() - high) / 2;
         put(why, picture.getLeft(), y, picture.getRight(), y + high);
         host.sink().laid();
     }

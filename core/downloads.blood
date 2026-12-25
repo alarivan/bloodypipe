@@ -475,7 +475,7 @@ fn download_line(a: App, d: Download) -> str {
         }
         return std.text.join(out, " · ")
     }
-    if d.state == "failed" { return "${d.why} · tap to try again" }
+    if d.state == "failed" { return if d.why.ends_with(".") { "${d.why} Tap to try again." } else { "${d.why} · tap to try again" } }
     let coming = if a.job is .Some(j) { j.id == d.id } else { false }
     if d.state == "waiting" && coming && joining(a) { return "Making the file · $label" }
     if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }
