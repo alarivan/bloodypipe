@@ -2,7 +2,8 @@
 namespace bloodypipe.core
 
 /// What `t` may be, with what is in `text`:
-/// - `start`: what was last to be saved in saved.json. `history`: in history.json.
+/// - `start`: what was last to be saved in saved.json; `ok` when the app was installed and never updated. `history`: in history.json.
+/// - `hand`: `left` or `right`, the answer to what the still page asked.
 /// - `typing`: the search field now, which on the history page filters it. `forget`: a search made before.
 /// - `unwatch`: a video, by its id, out of the history. `forget_all`: all of it, asked first. `scrolled`: the list was. `shown`: the app is in front again.
 /// - `search`: what for, or a link pasted, which opens; empty goes back to the empty page. `restore`: the same, not made by hand.
@@ -99,6 +100,9 @@ pub struct Frame {
     /// How deep the menu now open lies, lines or playback choices: 1 as it opens, 0 for none. By it the host sees
     /// whether others are a level deeper or back.
     pub depth: u64 = 0
+    /// The hand the phone is held in, `left` or `right`: on its side stands what is tapped most. `ask` until a new
+    /// installation is told: then the still page is only that question, and all else as for the right.
+    pub hand: str = ""
     /// What the app looks like: `blood`, `light`, `dark`, `black`, or `phone` for light or dark as the phone is.
     pub look: str = ""
     /// The field for a name is open, with this in it.
@@ -125,6 +129,8 @@ pub struct Saved {
     pub subtitles: str = ""
     /// Empty until one is chosen.
     pub look: str = ""
+    /// `left`, `right`, `ask` while it is still to be asked for, or empty for one who had the app before it was.
+    pub hand: str = ""
     /// How lists of videos are laid out; empty until chosen.
     pub lists: str = ""
     /// The still page's words in the order chosen, and those switched off.
@@ -240,7 +246,18 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     }
     if let_go(mut a, e.t) { return }
     match e.t {
-        "start" => a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
+        "start" => {
+            a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
+            // Kept at once: an update before it was answered asks on.
+            if e.ok && a.saved.hand.is_empty() {
+                a.saved.hand = "ask"
+                a.save = true
+            }
+        }
+        "hand" => if HANDS.any({ h => h.0 == e.text }) {
+            a.saved.hand = e.text.clone()
+            a.save = true
+        }
         "history" => load_history(mut a, e.text)
         "unwatch" => forget_watched(mut a, e.text)
         "forget_all" => forget_all(mut a)

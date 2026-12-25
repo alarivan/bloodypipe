@@ -1,0 +1,57 @@
+namespace bloodypipe.core
+
+/// The app started with what `saved` holds; `new` when it was just installed.
+fn begun(saved: str, new: bool) -> App {
+    let a = App {}
+    a.event(Event { t: "start", text: saved.clone(), ok: new, now: NOON }, "")
+    a
+}
+
+/// What the last event had saved, or nothing.
+fn written(mut a: App) -> str {
+    for k in a.frame().save { if k.name == "saved.json" { return k.text.clone() } }
+    ""
+}
+
+fn first_hand(saved: str, new: bool) -> str {
+    let a = begun(saved, new)
+    a.frame().hand.clone()
+}
+
+test "a new installation asks for the hand until it is told, over starts and updates" {
+    let a = begun("", true)
+    let kept = written(mut a)
+    assert a.frame().hand == "ask"
+    // Closed without an answer, and updated since.
+    let b = begun(kept, false)
+    assert b.frame().hand == "ask"
+    set_do(mut b, "hand", "up")
+    set_do(mut b, "back", "")
+    assert b.frame().hand == "ask"
+    set_do(mut b, "hand", "left")
+    let after = written(mut b)
+    assert b.frame().hand == "left"
+    // Told once, a start as new asks no more.
+    for new in [true, false] { assert first_hand(after, new) == "left" }
+}
+
+test "who had the app before is not asked and has the right hand, also with nothing kept" {
+    for saved in ["", "{}", "{\"searches\":[\"dogs\"]}", "no json"] {
+        let a = begun(saved, false)
+        assert written(mut a).is_empty() && a.frame().hand == "right"
+    }
+}
+
+test "the hand is changed in the settings" {
+    let a = begun("{}", false)
+    set_do(mut a, "settings", "")
+    assert setting_lines(mut a).contains("hand=Right")
+    set_do(mut a, "choose", "hand")
+    assert setting_lines(mut a) == "left right* "
+    set_do(mut a, "choose", "left")
+    assert first_hand(written(mut a), false) == "left"
+    assert setting_lines(mut a).contains("hand=Left")
+    // Its pages stand as they always did.
+    set_do(mut a, "host", "iphone")
+    assert !setting_lines(mut a).contains("hand=")
+}

@@ -4,6 +4,9 @@ namespace bloodypipe.core
 /// What the app can look like, by the names the host knows, the first unless chosen otherwise.
 const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone"), ("light", "Light"), ("dark", "Dark"), ("black", "Black")]
 
+/// On whose side what is tapped most can stand, the second unless chosen otherwise.
+const HANDS: [(str, str); 2] = [("left", "Left"), ("right", "Right")]
+
 /// How lists of videos can be laid out.
 const LISTS: [(str, str); 3] = [("rows", "Rows"), ("grid", "Grid"), ("cards", "Cards")]
 
@@ -11,6 +14,8 @@ const LISTS: [(str, str); 3] = [("rows", "Rows"), ("grid", "Grid"), ("cards", "C
 const STILL_WORDS: [str; 4] = ["subscriptions", "history", "playlists", "downloads"]
 
 fn look(a: App) -> str { if LOOKS.any({ l => l.0 == a.saved.look }) { a.saved.look.clone() } else { "blood" } }
+
+fn hand(a: App) -> str { if a.saved.hand == "left" { "left" } else { "right" } }
 
 fn lists_as(a: App) -> str { if LISTS.any({ l => l.0 == a.saved.lists }) { a.saved.lists.clone() } else { "rows" } }
 
@@ -69,6 +74,7 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
     match a.setting {
         "" => return .None
         "look" => one_of(mut out, LOOKS, look(a))
+        "hand" => one_of(mut out, HANDS, hand(a))
         "lists" => one_of(mut out, LISTS, lists_as(a))
         "words" => for w in word_order(a) {
             out.push(Choice { up: !out.is_empty(), ..switch_line(w, w, !a.saved.hidden.contains(w)) })
@@ -103,6 +109,8 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
         }
         _ => {
             out.push(setting("look", "Look", name_in(LOOKS, look(a))))
+            // shortcut: the iPhone has no line for it, until its pages can be turned round.
+            if !a.iphone { out.push(setting("hand", "Primary hand", name_in(HANDS, hand(a)))) }
             out.push(setting("lists", "Lists", name_in(LISTS, lists_as(a))))
             out.push(setting("words", "Words here", words_value(a)))
             let start = opens(a)
@@ -140,6 +148,7 @@ fn settle(mut a: App, key: str) {
         }
         "names" => a.saved.names = key.clone()
         "look" => a.saved.look = key.clone()
+        "hand" => a.saved.hand = key.clone()
         "lists" => a.saved.lists = key.clone()
         "opens" => a.saved.opens = key.clone()
         "language" => a.saved.language = key.clone()

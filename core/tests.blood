@@ -400,7 +400,7 @@ test "a look is chosen in the settings, kept, and Blood's own without one" {
     // Back leaves the options first, then the settings.
     a.event(Event { t: "choose", text: "look" }, "")
     a.event(Event { t: "let_go" }, "")
-    assert (a.frame().lines ?? []).len() == 7
+    assert (a.frame().lines ?? []).len() == 8
     a.event(Event { t: "let_go" }, "")
     assert a.frame().lines.is_none()
     let b = App {}

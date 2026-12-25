@@ -130,6 +130,7 @@ fn finish(mut a: App, mut f: Frame) {
     f.setting = !a.setting.is_empty()
     f.depth = menu_depth(a)
     f.look = look(a)
+    f.hand = if a.saved.hand == "ask" { "ask" } else { hand(a) }
     f.fetch = fetch_of(a)
     f.errand = std.mem.take(mut a.errand)
     let n = a.pages.len()
