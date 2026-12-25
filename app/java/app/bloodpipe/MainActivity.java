@@ -355,6 +355,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         String name = frame.isNull("naming") ? null : frame.getString("naming");
         naming = name != null;
         JSONArray lines = frame.optJSONArray("lines");
+        int depth = frame.getInt("depth");
         int count = frame.getJSONArray("videos").length();
         boolean started = true;
         if (!now.equals(query) || !Objects.equals(filter, find)) {
@@ -380,11 +381,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean open = page.isOpen();
         // The new place takes the picture before the old one lets it go.
         if (small) strip.show(playing);
-        page.show(small ? null : playing, lines, name, adding, keep);
+        page.show(small ? null : playing, lines, depth, name, adding, keep);
         if (!small) strip.show(null);
         // On the video's page it has its own.
-        if (page.isOpen()) picker.show(null, false, null, false);
-        else picker.show(lines, adding, name, keep);
+        if (page.isOpen()) picker.show(null, 0, false, null, false);
+        else picker.show(lines, depth, adding, name, keep);
         head.name(page.isOpen() || adding ? null : name);
         arrange(started);
         if (open != page.isOpen()) opened();

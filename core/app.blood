@@ -89,6 +89,9 @@ pub struct Frame {
     pub errand: Option<Errand> = .None
     /// The lines are the settings.
     pub setting: bool = false
+    /// How deep the menu now open lies, lines or playback choices: 1 as it opens, 0 for none. By it the host sees
+    /// whether others are a level deeper or back.
+    pub depth: u64 = 0
     /// What the app looks like: `blood`, `light`, `dark`, `black`, or `phone` for light or dark as the phone is.
     pub look: str = ""
     /// The field for a name is open, with this in it.

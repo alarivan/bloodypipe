@@ -20,7 +20,7 @@
                 android:ellipsize="end" android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
         </LinearLayout>
         <ImageButton android:id="@+id/strip_pause" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
-            android:src="@drawable/strip_pause" android:contentDescription="@string/pause" />
+            android:contentDescription="@string/pause" />
         <ImageButton android:id="@+id/strip_close" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/pressed"
             android:src="@drawable/clear" android:contentDescription="@string/close" />
     </LinearLayout>

@@ -30,6 +30,8 @@ final class Choices extends ScrollView {
     private boolean seek, top;
     /** Opens the phone's caption settings. */
     Runnable phone;
+    /** On their way out: touches go to what lies under them. */
+    boolean going;
 
     public Choices(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -87,6 +89,10 @@ final class Choices extends ScrollView {
         room.width = Math.min(widest, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
         room.gravity = Gravity.CENTER_HORIZONTAL;
         super.onMeasure(widthSpec, heightSpec);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        return !going && super.dispatchTouchEvent(e);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

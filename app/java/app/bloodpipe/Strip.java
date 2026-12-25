@@ -27,6 +27,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
     private final ImageView still;
     private final ProgressBar line;
     private final ImageButton pause;
+    private final PlayPause sign;
     private final Runnable tick = this::time;
     /** Which opening of a video this shows; 0 while there is none. */
     private long id;
@@ -39,6 +40,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
         still = findViewById(R.id.strip_still);
         line = findViewById(R.id.strip_line);
         pause = findViewById(R.id.strip_pause);
+        sign = new PlayPause(pause, true);
         setOnClickListener(v -> Brain.it.tell("large"));
         findViewById(R.id.strip_close).setOnClickListener(v -> Brain.it.tell("close"));
         pause.setOnClickListener(v -> {
@@ -62,6 +64,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
         JSONObject video = playing.optJSONObject("video");
         if (id != playing.optLong("id")) {
             id = playing.optLong("id");
+            sign.forget();
             still.setVisibility(VISIBLE);
             Pictures.show(still, video.optString("image"));
             attach();
@@ -101,9 +104,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
         boolean known = !p.isCurrentMediaItemLive() && p.getDuration() != C.TIME_UNSET;
         line.setMax(known ? (int) Math.max(1, p.getDuration() / 1000) : 1);
         line.setProgress(known ? (int) (p.getCurrentPosition() / 1000) : 0);
-        boolean on = Playback.on(p);
-        pause.setImageResource(on ? R.drawable.strip_pause : R.drawable.strip_play);
-        pause.setContentDescription(getContext().getString(on ? R.string.pause : R.string.play));
+        sign.show(Playback.on(p), p.getPlaybackState() != Player.STATE_IDLE);
         // The sound goes on without the screen; then there is nothing to move.
         if (p.isPlaying() && getWindowVisibility() == VISIBLE) postDelayed(tick, 500);
     }

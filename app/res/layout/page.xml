@@ -69,7 +69,7 @@
     <TextView android:id="@+id/length" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum"
         android:importantForAccessibility="no" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
     <ImageButton android:id="@+id/back" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/back" android:contentDescription="@string/back" />
-    <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/pause" android:contentDescription="@string/pause" />
+    <ImageButton android:id="@+id/pause" android:layout_width="80dp" android:layout_height="80dp" android:background="@null" android:contentDescription="@string/pause" />
     <ImageButton android:id="@+id/previous" android:layout_width="48dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/previous" android:contentDescription="@string/previous" android:visibility="invisible" />
     <ImageButton android:id="@+id/next" android:layout_width="48dp" android:layout_height="80dp" android:background="@null" android:src="@drawable/next" android:contentDescription="@string/next" android:visibility="invisible" />
     <ImageButton android:id="@+id/choose" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/choices" android:contentDescription="@string/choices" />

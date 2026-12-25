@@ -107,6 +107,21 @@ test "what is switched off is not remembered any more, what was stays" {
     assert resume_at(a, FILM_ID) == 150 && a.history.all.len() == 1
 }
 
+test "a menu says how deep it lies, so the host can tell deeper from back" {
+    let a = with_all_words("{}")
+    assert a.frame().depth == 0
+    set_do(mut a, "settings", "")
+    assert a.frame().depth == 1
+    set_do(mut a, "choose", "region")
+    assert a.frame().depth == 2
+    set_do(mut a, "choose", "language")
+    assert a.frame().depth == 3
+    set_do(mut a, "back", "")
+    assert a.frame().depth == 2
+    set_do(mut a, "settings", "")
+    assert a.frame().depth == 0
+}
+
 test "back goes up one level of the settings at a time" {
     let a = App {}
     set_do(mut a, "settings", "")

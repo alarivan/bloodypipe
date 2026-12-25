@@ -199,7 +199,9 @@ test "back goes from options to rows to the page, and what cannot be opened does
     tap(mut a, "sound")
     assert menu(mut a).starts_with("Quality ")
     tap(mut a, "quality")
+    assert a.frame().depth == 2
     hear(mut a, "choices_back", "")
+    assert a.frame().depth == 1
     assert menu(mut a).starts_with("Quality ")
     hear(mut a, "choices_back", "")
     assert menu(mut a) == ""
