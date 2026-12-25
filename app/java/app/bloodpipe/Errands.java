@@ -32,8 +32,6 @@ final class Errands {
     private Errands() {}
 
     static void run(MainActivity screen, JSONObject errand) {
-        Uri file = Uri.parse(errand.optString("uri"));
-        String mime = errand.optString("mime");
         switch (errand.optString("what")) {
             // Downloads work without the leave; only their notification needs it.
             case "notify" -> {
@@ -48,18 +46,28 @@ final class Errands {
                     Toast.makeText(screen, R.string.none, Toast.LENGTH_SHORT).show();
                 }
             }
-            case "open" -> screen.start(Intent.createChooser(
-                    new Intent(Intent.ACTION_VIEW).setDataAndType(file, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
-            case "share" -> {
-                Intent send = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, file)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                // The chooser's preview reads it too.
-                send.setClipData(ClipData.newRawUri(null, file));
-                screen.start(Intent.createChooser(send, null));
-            }
-            case "checksum" -> checksum(screen, file);
-            default -> {}
+            default -> use(screen, errand);
         }
+    }
+
+    /** With a finished file, once it is known to be there and ours to read. */
+    private static void use(MainActivity screen, JSONObject errand) {
+        String what = errand.optString("what"), mime = errand.optString("mime");
+        Uri file = Uri.parse(errand.optString("uri"));
+        long id = errand.optLong("id");
+        String trouble = Store.trouble(screen, file);
+        // Chosen again: Blood fetches it anew only when it is not there.
+        if (what.equals("check")) Brain.it.tell("checked", trouble, id);
+        else if (!trouble.isEmpty()) Brain.it.tell("unreadable", trouble, id);
+        else if (what.equals("open")) screen.start(Intent.createChooser(
+                new Intent(Intent.ACTION_VIEW).setDataAndType(file, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
+        else if (what.equals("share")) {
+            Intent send = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, file)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // The chooser's preview reads it too.
+            send.setClipData(ClipData.newRawUri(null, file));
+            screen.start(Intent.createChooser(send, null));
+        } else if (what.equals("checksum")) checksum(screen, file);
     }
 
     /** The folder chosen: kept leave to write in it, and told to Blood with the name it is shown by. */
@@ -88,7 +96,7 @@ final class Errands {
                 StringBuilder hex = new StringBuilder();
                 for (byte b : digest.digest()) hex.append(String.format("%02x", b & 0xff));
                 sum = hex.toString();
-            } catch (IOException | SecurityException | NoSuchAlgorithmException e) {
+            } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
                 Log.w("Bloodpipe", "no checksum", e);
             }
             String made = sum;

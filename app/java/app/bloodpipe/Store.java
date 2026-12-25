@@ -11,6 +11,9 @@ import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.StructStatVfs;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -46,12 +49,25 @@ final class Store {
         try {
             Files.write(mark.toPath(), to.toString().getBytes(StandardCharsets.UTF_8));
             try (ParcelFileDescriptor out = resolver.openFileDescriptor(to, "rwt")) {
-                if (mime.startsWith("application/")) {
-                    try (OutputStream copy = new FileOutputStream(out.getFileDescriptor())) {
-                        Files.copy(pieces.get(0).toPath(), copy);
+                FileDescriptor file = out.getFileDescriptor();
+                try {
+                    if (mime.startsWith("application/")) {
+                        try (OutputStream copy = new FileOutputStream(file)) {
+                            Files.copy(pieces.get(0).toPath(), copy);
+                        }
+                    } else {
+                        // Asked first: with no room left a muxer may claim success, or end the process.
+                        long all = 0;
+                        for (File piece : pieces) all += piece.length();
+                        if (room(file) < all) throw new Downloads.Unfetched("space");
+                        join(pieces, file, mime.endsWith("webm")
+                                ? MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM : MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, stop);
                     }
-                } else join(pieces, out.getFileDescriptor(), mime.endsWith("webm")
-                        ? MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM : MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, stop);
+                } catch (IOException | RuntimeException e) {
+                    // Asked here: with the half-made file gone there would seem to be room again.
+                    if (room(file) < Downloads.RANGE) throw new Downloads.Unfetched("space");
+                    throw e;
+                }
             }
             if (stop.get()) return null;
             if (folder.isEmpty()) {
@@ -64,6 +80,29 @@ final class Store {
             return to;
         } finally {
             if (!whole) discard(context, mark);
+        }
+    }
+
+    /** The bytes still free where {@code file} is. */
+    private static long room(FileDescriptor file) throws IOException {
+        try {
+            StructStatVfs at = Os.fstatvfs(file);
+            return at.f_bavail * at.f_frsize;
+        } catch (ErrnoException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** Why a finished file cannot be read: `gone`, `denied`, or empty when it can. */
+    static String trouble(Context context, Uri file) {
+        try (ParcelFileDescriptor in = context.getContentResolver().openFileDescriptor(file, "r")) {
+            return "";
+        } catch (SecurityException e) {
+            // The leave to use the folder was taken back.
+            return "denied";
+        } catch (IOException | IllegalArgumentException e) {
+            // A folder's provider answers for a file that is not there with either.
+            return "gone";
         }
     }
 

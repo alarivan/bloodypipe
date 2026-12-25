@@ -3,6 +3,7 @@ package app.bloodpipe;
 import android.content.Context;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.DocumentsContract;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -16,7 +17,9 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class Downloads {
     /** A larger range is sent at a trickle. */
-    private static final long RANGE = 8 << 20;
+    static final long RANGE = 8 << 20;
     /** How often a range is asked for again before it is given up, waiting 2 seconds, then 4, and so on. */
     private static final int TRIES = 5;
     /** One download is fetched at a time. */
@@ -46,9 +49,10 @@ final class Downloads {
     private Downloads() {}
 
     static void follow(Context app, JSONObject fetch) {
-        Downloader.follow(app, fetch);
+        // Without its service nothing is fetched: Android would cut it off, and it would count as failed.
+        boolean kept = Downloader.follow(app, fetch);
         // Not how far it is, which changes as it goes.
-        String want = fetch == null || fetch.optJSONArray("parts").length() == 0 ? ""
+        String want = fetch == null || !kept || fetch.optJSONArray("parts").length() == 0 ? ""
                 : fetch.optLong("id") + fetch.optString("parts") + fetch.optString("name") + fetch.optString("folder");
         if (want.equals(doing)) return;
         doing = want;
@@ -58,8 +62,37 @@ final class Downloads {
         work.execute(() -> get(app, fetch, mine));
     }
 
+    /** Does an errand that needs no screen; false for the others. */
+    static boolean tidy(Context app, JSONObject errand) {
+        switch (errand.optString("what")) {
+            case "delete" -> delete(app, errand);
+            case "sweep" -> sweep(app, errand.optJSONArray("ids"));
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Takes away the half-made files, which are made anew, and the pieces of all but the {@code coming}: the app may have
+     * ended before they went.
+     */
+    private static void sweep(Context app, JSONArray coming) {
+        Set<String> keep = new HashSet<>();
+        for (int i = 0; i < coming.length(); i++) keep.add(Long.toString(coming.optLong(i)));
+        work.execute(() -> {
+            File[] all = pieces(app).listFiles();
+            if (all == null) return;
+            for (File f : all) {
+                if (f.getName().endsWith(".out")) Store.discard(app, f);
+                else if (!keep.contains(f.getName().split("-")[0])) f.delete();
+            }
+        });
+    }
+
     /** Takes away a download's file, if there is one, and whatever was fetched of it; at once, not after what comes. */
-    static void delete(Context app, JSONObject errand) {
+    private static void delete(Context app, JSONObject errand) {
         File folder = pieces(app);
         long id = errand.optLong("id");
         new Thread(() -> {
@@ -104,8 +137,10 @@ final class Downloads {
         }
         if (stop.get()) return;
         try {
-            // Room for what is missing, and for the file made of the pieces.
-            if (folder.getUsableSpace() < size - had + size) throw new Unfetched("space");
+            // Room for what is missing and, unless the file goes to a card or elsewhere, for the file made of the pieces.
+            String to = fetch.optString("folder");
+            boolean here = to.isEmpty() || DocumentsContract.getTreeDocumentId(Uri.parse(to)).startsWith("primary:");
+            if (folder.getUsableSpace() < size - had + (here ? size : 0)) throw new Unfetched("space");
             Pictures.keep(fetch.optString("image"));
             long[] got = {had, 0};
             Brain.it.tell("got", Long.toString(had), id);
@@ -144,12 +179,12 @@ final class Downloads {
         int failed = 0;
         while (!stop.get() && (size == 0 || to.length() < size)) {
             HttpURLConnection c = null;
+            long from = size == 0 ? 0 : to.length();
             try {
                 c = (HttpURLConnection) new URL(part.optString("url")).openConnection();
                 c.setConnectTimeout(10_000);
                 c.setReadTimeout(20_000);
                 c.setRequestProperty("User-Agent", agent);
-                long from = size == 0 ? 0 : to.length();
                 if (size > 0) c.setRequestProperty("Range", "bytes=" + from + "-" + (Math.min(from + RANGE, size) - 1));
                 int code = c.getResponseCode();
                 // The address has run out, or was made for another network.
@@ -169,6 +204,8 @@ final class Downloads {
                 throw e;
             } catch (IOException e) {
                 if (c != null) c.disconnect();
+                // Not in a row when something came since.
+                if (size > 0 && to.length() > from) failed = 0;
                 if (++failed >= TRIES) throw e;
                 long until = SystemClock.elapsedRealtime() + (1000L << failed);
                 while (!stop.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(200);

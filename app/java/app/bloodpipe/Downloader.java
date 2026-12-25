@@ -16,8 +16,8 @@ import android.util.Log;
 import org.json.JSONObject;
 
 /**
- * Keeps the app going while something is downloading or waits to, with a quiet notification: what, how far, and pause.
- * The fetching itself is {@link Downloads}'.
+ * Keeps the app going while something is downloading, with a quiet notification: what, how far, and pause. What only
+ * waits for a network holds nothing up. The fetching itself is {@link Downloads}'.
  */
 public final class Downloader extends Service {
     /** Media3 has 1001 for the video's. */
@@ -33,7 +33,11 @@ public final class Downloader extends Service {
     /** With the screen off the phone would sleep over the fetching. */
     private PowerManager.WakeLock awake;
 
-    static void follow(Context app, JSONObject fetch) {
+    /**
+     * Whether {@code fetch} has its service. Android lets one start only while the app is seen, and for some hours a day:
+     * what waited for a network goes on when the app is opened.
+     */
+    static boolean follow(Context app, JSONObject fetch) {
         latest = fetch;
         if (it != null) it.update();
         else if (fetch != null && !starting) {
@@ -41,10 +45,10 @@ public final class Downloader extends Service {
                 app.startForegroundService(new Intent(app, Downloader.class));
                 starting = true;
             } catch (IllegalStateException e) {
-                // Android lets one start only while the app is seen, and for some hours a day.
-                Log.w("Bloodpipe", "no notification", e);
+                Log.w("Bloodpipe", "no service", e);
             }
         }
+        return it != null || starting;
     }
 
     @Override public void onCreate() {
@@ -59,7 +63,7 @@ public final class Downloader extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         starting = false;
         if (intent != null && PAUSE.equals(intent.getAction())) {
-            Brain.it.tell("pause_all");
+            Brain.it.tell("pause");
             return START_NOT_STICKY;
         }
         try {
@@ -85,9 +89,8 @@ public final class Downloader extends Service {
             stopSelf();
             return;
         }
-        // Not while it only waits for a network. Renewed with every report.
-        if (latest.optLong("id") != 0) awake.acquire(10 * 60_000);
-        else if (awake.isHeld()) awake.release();
+        // Renewed with every report.
+        awake.acquire(10 * 60_000);
         String now = latest.optString("title") + latest.optString("line");
         if (now.equals(said)) return;
         said = now;
@@ -110,7 +113,7 @@ public final class Downloader extends Service {
 
     /** Android 15 gives such a service six hours a day. */
     @Override public void onTimeout(int startId, int type) {
-        Brain.it.tell("pause_all");
+        Brain.it.tell("pause");
         stopSelf();
     }
 

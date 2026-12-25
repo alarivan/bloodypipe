@@ -106,7 +106,7 @@ final class Playback {
                 // Paused for longer than a live stream looks back: on from now.
                 player.seekToDefaultPosition();
                 player.prepare();
-            } else Brain.it.tell("broken");
+            } else Brain.it.tell("broken", playing.startsWith("content:") ? Store.trouble(app, Uri.parse(playing)) : "");
         }
     };
 
@@ -259,23 +259,30 @@ final class Playback {
         apply();
     }
 
-    /** Tells Blood whether data costs on the phone's network, or that there is none, at first and whenever that changes. */
+    /**
+     * Tells Blood whether data costs on the phone's network, whether it reaches the internet, or that there is none, at
+     * first and whenever that changes.
+     */
     static void watch(Context context) {
         if (watching) return;
         watching = true;
         context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
-            private Boolean last;
+            private String last;
 
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities can) {
-                boolean metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-                if (Boolean.valueOf(metered).equals(last)) return;
-                last = metered;
-                Brain.it.tell("network", metered ? "metered" : "");
+                // One with a login page still to pass, or without internet behind it, is not validated.
+                tell((can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "" : "metered ")
+                        + (can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "" : "unvalidated"));
             }
 
             @Override public void onLost(Network network) {
-                last = null;
-                Brain.it.tell("network", "gone");
+                tell("gone");
+            }
+
+            private void tell(String now) {
+                if (now.equals(last)) return;
+                last = now;
+                Brain.it.tell("network", now);
             }
         }, new Handler(Looper.getMainLooper()));
     }

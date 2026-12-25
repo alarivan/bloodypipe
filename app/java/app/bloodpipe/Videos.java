@@ -1,12 +1,10 @@
 package app.bloodpipe;
 
 import android.content.Context;
-import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ImageButton;
@@ -27,8 +25,8 @@ final class Videos extends BaseAdapter {
     /** What came while a row was dragged. */
     private JSONArray waiting;
     private boolean frozen;
-    /** When "forget all" was tapped last. */
-    private long tapped;
+    /** For "forget all". */
+    private final Unhurried unhurried = new Unhurried();
     /** Which chapter is playing, or -1. */
     private int here = -1;
 
@@ -161,12 +159,12 @@ final class Videos extends BaseAdapter {
             // "pause all" beside the downloads coming, a total beside those here, else "forget all".
             String day = video.optString("id");
             all.setOnClickListener(v -> {
-                long now = SystemClock.uptimeMillis();
-                // Nobody has read the question after a double tap.
-                if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell(day.equals("coming") ? "pause_all" : "forget_all");
-                tapped = now;
+                if (unhurried.tap()) Brain.it.tell(day.equals("coming") ? "pause_all" : "forget_all");
             });
-            all.setClickable(!day.equals("kept"));
+            // The total is only read.
+            boolean total = day.equals("kept");
+            all.setClickable(!total);
+            all.setTextColor(list.getContext().getColor(total ? R.color.soft : R.color.accent));
             return row;
         }
         write(row.findViewById(R.id.channel), video.optString("channel"));

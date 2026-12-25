@@ -197,7 +197,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
     match e.t {
         // What comes by itself leaves a question standing.
-        "at" | "answer" | "tracks" | "network" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" => {}
+        "at" | "answer" | "tracks" | "network" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
         _ => a.history.asking = false
     }
     if let_go(mut a, e.t) { return }
@@ -237,8 +237,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "playlists" => a.shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => Shelf {} }
-        "downloads" => a.stock = std.json.decode<Stock>(e.text) catch { std.json.Bad { .. } => Stock {} }
-        "got" | "kept" | "unfetched" | "download" | "toggle" | "pause_all" | "folder" => downloads_event(mut a, e)
+        "downloads" => load_downloads(mut a, e.text)
+        "got" | "kept" | "unfetched" | "unreadable" | "checked" | "download" | "toggle" | "pause" | "pause_all" | "folder" => downloads_event(mut a, e)
         "hold" => hold(mut a, e.text)
         "add" => if playing_clip(a) is .Some(c) { choose_lines(mut a, c.clone()) }
         "choose" if a.offering is .Some(_) => take_offer(mut a, e.text)
@@ -287,7 +287,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(p) {
-            if p.file != 0 { fail_playing(mut a, "The file can't be played.") } else if !renew(mut a) { fail_playing(mut a, "") }
+            if p.file != 0 { file_broke(mut a, p.file, e.text) } else if !renew(mut a) { fail_playing(mut a, "") }
         }
         "close" => {
             leave(mut a)

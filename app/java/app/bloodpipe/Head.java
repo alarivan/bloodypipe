@@ -1,10 +1,8 @@
 package app.bloodpipe;
 
 import android.content.Context;
-import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -25,8 +23,8 @@ final class Head {
     private final TextView subscribe;
     /** Whether it is a playlist's. */
     private boolean playlist;
-    /** When a word over a playlist was tapped last. */
-    private long tapped;
+    /** For the words over a playlist. */
+    private final Unhurried unhurried = new Unhurried();
 
     Head(ListView list) {
         Context context = list.getContext();
@@ -40,10 +38,7 @@ final class Head {
         doing = view.findViewById(R.id.doing);
         words = view.findViewById(R.id.deeds);
         words.set(R.style.Word_Small, (i, word, on) -> {
-            long now = SystemClock.uptimeMillis();
-            // Nobody has read "delete?" after a double tap.
-            if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell("does", Integer.toString(i));
-            tapped = now;
+            if (unhurried.tap()) Brain.it.tell("does", Integer.toString(i));
         });
         renaming = new Naming(view.findViewById(R.id.name), view.findViewById(R.id.renaming), "named");
         View add = view.findViewById(R.id.add);

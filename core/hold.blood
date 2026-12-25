@@ -63,7 +63,7 @@ fn act(mut a: App, i: u64) {
 /// True when that was all it was for.
 fn let_go(mut a: App, t: str) -> bool {
     // What comes by itself, or from the lock screen, leaves it all.
-    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken", "got", "kept", "unfetched", "folder", "pause_all"].any({ k => k == t }) { return false }
+    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken", "got", "kept", "unfetched", "folder", "pause", "unreadable", "checked"].any({ k => k == t }) { return false }
     let only = ["back", "small", "let_go", "choices_back", "scrolled"].any({ k => k == t })
     if t != "does" && !(t == "tab" && a.held.is_some()) { a.deleting = false }
     if a.held.is_some() {
@@ -117,7 +117,7 @@ fn finish(mut a: App, mut f: Frame) {
     f.errand = std.mem.take(mut a.errand)
     let n = a.pages.len()
     let picking = a.pick.is_some() && a.offering.is_none()
-    f.add = picking || (n > 0 && a.pages[n - 1].kind == "playlists")
+    f.add = picking || (a.offering.is_none() && n > 0 && a.pages[n - 1].kind == "playlists")
     f.download = picking && a.naming.is_empty()
     if a.naming == "new" || a.naming == "group" { f.naming = .Some("") }
     else if a.naming == "rename" && top_mine(a) is .Some(i) { f.naming = .Some(a.shelf.own[i].name.clone()) }

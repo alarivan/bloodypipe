@@ -54,6 +54,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private Picker picker;
     /** Whether a video is held, a field for a name is open, and "new playlist" stands at the foot. */
     private boolean held, naming, adding;
+    /** For the words of a held video. */
+    private final Unhurried unhurried = new Unhurried();
     /** Whether the settings are open. */
     private boolean setting;
     private EditText field;
@@ -118,6 +120,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         settings.setOnClickListener(v -> Brain.it.tell("settings"));
         tabs = findViewById(R.id.tabs);
         tabs.set(R.style.Word, (i, word, open) -> {
+            if (held && !unhurried.tap()) return;
             // The open one again: back to the top, where what is new will show.
             if (open) results.setSelection(0);
             Brain.it.tell("tab", Integer.toString(i));

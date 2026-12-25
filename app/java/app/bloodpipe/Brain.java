@@ -138,16 +138,15 @@ final class Brain {
                 main.post(() -> {
                     last = frame;
                     JSONObject errand = frame.optJSONObject("errand");
-                    boolean delete = errand != null && errand.optString("what").equals("delete");
-                    // Before anything is fetched under the same number.
-                    if (delete) Downloads.delete(app, errand);
+                    // Files are tidied without a screen, and before anything is fetched under the same number.
+                    boolean done = errand == null || Downloads.tidy(app, errand);
                     Playback.follow(app, frame.optJSONObject("playing"));
                     Downloads.follow(app, frame.optJSONObject("fetch"));
                     show(frame);
                     // Said once, as it happens, and to a screen reader too.
                     String note = frame.optString("note");
                     if (!note.isEmpty()) Toast.makeText(app, note, Toast.LENGTH_SHORT).show();
-                    if (errand != null && !delete && screen != null) screen.run(errand);
+                    if (!done && screen != null) screen.run(errand);
                 });
                 JSONArray files = frame.getJSONArray("save");
                 for (int i = 0; i < files.length(); i++) {

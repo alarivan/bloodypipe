@@ -186,13 +186,13 @@ test "one is fetched at a time, pausing lets the next go, and a finished one is 
 test "nothing is fetched without a network, nor with Wi-Fi only while data costs" {
     let a = searched()
     download(mut a, FILM_ID, "Sound only")
-    let f = a.frame()
-    assert f.fetch is .Some(x) && x.parts.is_empty() && x.line == "Waiting for a network"
-    assert a.job.is_none()
+    assert a.frame().fetch.is_none() && a.job.is_none()
+    // One with a login page still to pass is none to fetch on, though a video is tried on it.
+    does_it(mut a, "network", "metered unvalidated")
+    assert a.frame().fetch.is_none() && a.metered
     a.saved.wifi_only = true
-    does_it(mut a, "network", "metered")
-    assert a.job.is_none()
-    assert a.frame().fetch is .Some(x) && x.line == "Waiting for Wi-Fi"
+    does_it(mut a, "network", "metered ")
+    assert a.frame().fetch.is_none() && download_line(a, a.stock.list[0]) == "Waiting for Wi-Fi · 10 MB"
     does_it(mut a, "network", "")
     job_hears(mut a, formats(1))
     assert wanted(mut a) == "140 "
@@ -375,4 +375,114 @@ test "a queued file that was deleted meanwhile is played from YouTube" {
     does_it(mut a, "previous", "0")
     let f = a.frame()
     assert f.playing is .Some(p) && p.video.id == FILM_ID && p.state == "loading" && p.file == 0
+}
+
+test "a pause from the notification never resumes, however often it comes" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    does_it(mut a, "pause", "")
+    does_it(mut a, "pause", "")
+    assert states(a) == "paused:0 " && a.frame().fetch.is_none()
+}
+
+test "a request that does not get through is made again before the next download's turn" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    download(mut a, LIVE_ID, "Sound only")
+    for _ in 0..3 {
+        answer_to(mut a, job_ask(a), "")
+        assert states(a) == "waiting:0 waiting:0 "
+    }
+    job_hears(mut a, formats(280_000_000))
+    assert wanted(mut a) == "299 140 "
+    // Got through once, it has all its tries again.
+    fetched(mut a, "unfetched", id_of(a, 0), "expired")
+    for _ in 0..3 { answer_to(mut a, job_ask(a), "") }
+    assert states(a) == "waiting:0 waiting:0 "
+    answer_to(mut a, job_ask(a), "")
+    assert states(a) == "failed:0 waiting:0 " && a.job is .Some(j) && j.id == id_of(a, 1)
+}
+
+test "a file kept after its row was cancelled is deleted" {
+    let a = online()
+    download(mut a, FILM_ID, "1080p60")
+    let id = id_of(a, 0)
+    job_hears(mut a, formats(280_000_000))
+    to_downloads(mut a)
+    does_it(mut a, "hold", "$id")
+    does_it(mut a, "tab", "0")
+    let _ = a.frame()
+    fetched(mut a, "kept", id, "content://late")
+    assert a.frame().errand is .Some(e) && e.what == "delete" && e.uri == "content://late"
+}
+
+test "a new file at an old row's address takes that row's place" {
+    let a = with_file()
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, LIVE_ID, "Sound only")
+    job_hears(mut a, formats(280_000_000))
+    fetched(mut a, "kept", id_of(a, 1), "content://one")
+    assert a.stock.list.len() == 1 && a.stock.list[0].what == "Sound only"
+}
+
+test "a file that is gone is fetched anew when chosen again, one without access is only told" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, FILM_ID, "1080p60")
+    let f = a.frame()
+    assert f.errand is .Some(e) && e.what == "check" && e.uri == "content://one"
+    fetched(mut a, "checked", id, "")
+    assert a.frame().note == "already on this phone"
+    fetched(mut a, "checked", id, "denied")
+    assert a.frame().note == "No access to the folder" && states(a) == "done:290000000 "
+    fetched(mut a, "checked", id, "gone")
+    assert a.frame().note == "downloading" && states(a) == "waiting:0 "
+}
+
+test "a file found gone is said so and can be tried again" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    does_it(mut a, "play", "$id")
+    does_it(mut a, "broken", "gone")
+    assert a.frame().playing is .Some(p) && p.why == "The file is gone"
+    assert states(a) == "failed:0 "
+    does_it(mut a, "small", "")
+    let b = with_file()
+    fetched(mut b, "unreadable", id_of(b, 0), "gone")
+    let f = b.frame()
+    assert f.note == "The file is gone" && f.videos[1].about == "The file is gone · tap to try again"
+}
+
+test "under the lines of what can be kept there is no new playlist, on the playlists page either" {
+    let a = online()
+    does_it(mut a, "hold", FILM_ID)
+    does_it(mut a, "tab", "2")
+    does_it(mut a, "new_playlist", "")
+    does_it(mut a, "named", "Later")
+    does_it(mut a, "let_go", "")
+    does_it(mut a, "play", FILM_ID)
+    does_it(mut a, "small", "")
+    does_it(mut a, "search", "")
+    let tabs = a.frame().tabs.clone()
+    for i in 0..tabs.len() { if tabs[i].text == "playlists" { does_it(mut a, "tab", "$i") } }
+    assert a.frame().add
+    does_it(mut a, "large", "")
+    does_it(mut a, "add", "")
+    does_it(mut a, "download", "")
+    let f = a.frame()
+    assert f.lines.is_some() && !f.add && !f.download
+}
+
+test "a start sweeps away what is left of all but the downloads still coming" {
+    let a = with_file()
+    does_it(mut a, "search", "blender")
+    answered(mut a, ANSWER)
+    download(mut a, LIVE_ID, "Sound only")
+    let kept = saved_as(a.frame(), "downloads.json")
+    let b = App {}
+    does_it(mut b, "downloads", kept)
+    assert b.frame().errand is .Some(e) && e.what == "sweep" && e.ids.len() == 1 && e.ids[0] == id_of(b, 1)
 }

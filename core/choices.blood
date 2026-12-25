@@ -90,7 +90,8 @@ fn shown_playing(a: App) -> Option<Playing> {
 }
 
 /// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:
-/// the player's `Tracks`) and `network` (text: `metered` where data costs, `gone` without one).
+/// the player's `Tracks`) and `network` (text: `metered` where data costs, `unvalidated` where it does not reach the
+/// internet, or `gone` without one).
 fn choosing(mut a: App, e: Event) {
     match e.t {
         "choices" => a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
@@ -109,8 +110,9 @@ fn choosing(mut a: App, e: Event) {
             a.choosing.found.subtitles.retain({ t => !made.any({ c => c.name == t.name }) })
         }
         "network" => {
-            a.networked = e.text != "gone"
-            if a.networked { a.metered = e.text == "metered" }
+            if e.text != "gone" { a.metered = e.text.contains("metered") }
+            // Only downloads wait for one that reaches the internet; a video is tried on whatever there is.
+            a.networked = e.text != "gone" && !e.text.contains("unvalidated")
         }
         _ => {}
     }
