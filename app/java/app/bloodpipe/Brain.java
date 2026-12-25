@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.AtomicFile;
 import android.util.Log;
 import android.widget.Toast;
@@ -175,6 +176,7 @@ final class Brain {
         byte[] answer = NOTHING;
         boolean ok = false;
         HttpURLConnection c = null;
+        SystemClock.sleep(ask.optLong("wait") * 1000);
         try {
             c = (HttpURLConnection) new URL(ask.optString("url")).openConnection();
             c.setConnectTimeout(10_000);

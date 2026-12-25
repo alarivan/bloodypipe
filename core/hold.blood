@@ -69,8 +69,8 @@ fn let_go(mut a: App, t: str) -> bool {
     if a.held.is_some() {
         if t == "hold" || t == "tab" || t == "read" { return false }
         a.held = .None
-        // A tap on another row only lets go.
-        return only || t == "play" || t == "take"
+        // A tap on another row, or on the arrow beside its actions, only lets go.
+        return only || t == "play" || t == "take" || t == "unfold"
     }
     if a.pick.is_some() {
         if t == "choose" || t == "named" || t == "new_playlist" || t == "unname" || t == "download" { return false }

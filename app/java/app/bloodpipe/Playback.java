@@ -156,6 +156,8 @@ final class Playback {
             player.seekTo(0);
         }
         failed = now.optString("state").equals("failed");
+        // Tried again, a file has the address it had.
+        if (failed) playing = "";
         if (now.optString("state").equals("ready")) play(now);
     }
 

@@ -22,7 +22,7 @@ namespace bloodpipe.core
 /// - `add`: the playing video to a playlist. `choose`, while the playlists' lines are open: one of them.
 /// - `settings`: opens or closes them; `choose`, while they are open: one of their lines. `raise`: a word of the still page
 ///   up a place.
-/// - `locale`: the phone's language tag, such as `de-AT`, once. `opens`: the app was started by its icon.
+/// - `locale`: the phone's language tag, such as `de-AT`, at the start and with every screen drawn anew. `opens`: the app was started by its icon.
 /// - `new_playlist`: asks for a name; `named`: it was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
@@ -47,6 +47,8 @@ pub struct Ask {
     pub body: str = ""
     /// The user agent to send it as; empty for the host's own.
     pub agent: str = ""
+    /// Seconds to wait before it is sent.
+    pub wait: u64 = 0
 }
 
 @derive(std.Json)
@@ -396,7 +398,10 @@ fn lists(mut a: App) -> Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
         playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
-    f.lists = if top_mine(a).is_some() { "own" } else { lists_as(a) }
+    let kind = if a.pages.is_empty() { "" } else { a.pages[a.pages.len() - 1].kind.clone() }
+    // Lists of other things than videos have one to a line.
+    let alone = kind == "mine" || kind == "playlists" || kind == "downloads" || (kind == "feed" && a.feed.channels)
+    f.lists = if alone { "own" } else { lists_as(a) }
     for v in mut f.videos {
         if v.kind.is_empty() { v.seen = seen(a, v.id) }
         // A card is wider than the picture a row has.

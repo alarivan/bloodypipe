@@ -159,6 +159,8 @@ test "the words are folded away until the arrow is tapped, what they list is not
     // A held video's actions stand there all the same.
     page_does(mut a, "hold", "XTRGahRzIns")
     assert page_line(mut a) == "play next add to queue save "
+    page_does(mut a, "unfold", "")
+    assert page_line(mut a) == "" && !a.unfolded
 }
 
 test "a word chosen while the answer is out stays open" {

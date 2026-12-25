@@ -118,8 +118,8 @@ public final class Downloader extends Service {
     }
 
     /**
-     * Android 15 gives such a service six hours a day. What is being fetched is paused; what only waits stays so, and
-     * goes on when the app is opened.
+     * Android 15 gives such a service six hours a day. While one is fetched, that and what waits behind it are paused;
+     * while all only wait they stay so, and go on when the app is opened.
      */
     @Override public void onTimeout(int startId, int type) {
         if (latest != null && latest.optLong("id") != 0) Brain.it.tell("pause");

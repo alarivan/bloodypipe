@@ -104,9 +104,11 @@ final class Errands {
                 if (made == null) Toast.makeText(app, R.string.unread, Toast.LENGTH_SHORT).show();
                 if (made == null || screen.isDestroyed()) return;
                 app.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("SHA-256", made));
-                AlertDialog shown = new AlertDialog.Builder(screen).setTitle(R.string.checksum).setMessage(made)
+                boolean light = screen.getResources().getBoolean(R.bool.light);
+                AlertDialog shown = new AlertDialog.Builder(screen, light ? android.R.style.Theme_Material_Light_Dialog_Alert : 0).setTitle(R.string.checksum).setMessage(made)
                         .setPositiveButton(android.R.string.ok, null).show();
                 ((TextView) shown.findViewById(android.R.id.message)).setTextIsSelectable(true);
+                shown.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(screen.getColor(R.color.accent));
             });
         }, "checksum").start();
     }

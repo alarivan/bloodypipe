@@ -223,8 +223,12 @@ test "videos are laid out as chosen, one's own playlist one a line, and cards ta
     f = a.frame()
     assert f.lists == "cards" && f.videos[0].large == "https://i.ytimg.com/vi/$FILM_ID/hq720.jpg"
     let b = with_all_words("{\"lists\":\"grid\"}")
-    set_do(mut b, "tab", "2")
+    set_do(mut b, "tab", "1")
     assert b.frame().lists == "grid"
+    set_do(mut b, "back", "")
+    // Playlists are no videos.
+    set_do(mut b, "tab", "2")
+    assert b.frame().lists == "own"
     set_do(mut b, "play", "1")
     assert b.frame().lists == "own"
 }

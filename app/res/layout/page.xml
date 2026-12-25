@@ -84,7 +84,7 @@
         android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
     <!-- At the end of the times: shows the words over the time line, or folds them away. -->
     <ImageButton android:id="@+id/fold" android:layout_width="48dp" android:layout_height="40dp" android:background="@null" android:src="@drawable/up"
-        android:scaleType="center" android:visibility="invisible" />
+        android:visibility="invisible" />
     <!-- On a video that goes on where it was left, for a moment. It stands among the times, its words at their height. -->
     <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
         android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"

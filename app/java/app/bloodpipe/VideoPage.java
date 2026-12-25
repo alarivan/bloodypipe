@@ -364,7 +364,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (playing.optJSONArray("rows").length() < rows.rows()) askedAt = 0;
         if (!turned && scrolled && open.equals("comments")) Anchor.set(list, rows, playing.optJSONArray("rows"));
         else rows.set(playing.optJSONArray("rows"));
-        if (!turned && !scrolled && open.equals("comments")) list.setSelectionFromTop(0, 0);
+        if (!turned && !scrolled && list.isInTouchMode() && open.equals("comments")) list.setSelectionFromTop(0, 0);
         if (turned) {
             askedAt = 0;
             // The queue and the chapters open at the one playing, clear of the faded edge.
@@ -393,6 +393,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             adding = add;
             typing = named;
             queued = queue != null;
+            // Shown anew, the row starts at its first word.
+            if (several && !wordy) words.post(words::seeOpen);
             wordy = several;
             word = open;
             arrange();
@@ -760,8 +762,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             int foot = h - edge.bottom - px(40), times = foot - px(46);
             boolean headed = choosing || !word.equals("about");
-            put(wordRow, from, times - px(78), to, times - px(30));
-            int end = times - px(wordy ? 74 : 28);
+            // The words end where the line can be touched.
+            put(wordRow, from, times - px(90), to, times - px(42));
+            int end = times - px(wordy ? 86 : 28);
             put(details, from, y, to, Math.max(y, end));
             int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
             // As the details have them, the last button reaches 14dp into the side.
@@ -771,10 +774,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(queueHead, left, under + titleHigh, right, under + titleHigh + px(48));
             put(list, from, listed, to, Math.max(listed, end));
             // At the foot of the lines, where the words are.
-            put(newPlaylist, from, times - px(78), to, times - px(30));
+            put(newPlaylist, from, times - px(90), to, times - px(42));
             if (headed) put(name, left, under, right, under + titleHigh);
             else put(name, 0, 0, 0, 0);
-            if (choosing) put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 86 : 56)));
+            if (choosing) put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 98 : 56)));
             if (queued) {
                 // Six in a row, 48dp each; pause in the middle where there is room.
                 int end6 = right - px(4), after = Math.min(w / 2 + px(50), end6 - px(96)), middle = Math.min(w / 2, after - px(48));
@@ -800,9 +803,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             int beside = foldable ? px(26) : 0;
             put(length, right - beside - length.getMeasuredWidth(), times, right - beside, times + high);
             put(fold, right - px(31), times + high / 2 - px(20), right + px(17), times + high / 2 + px(20));
-            below(again, (left + right) / 2, times, right - left, px(36));
-            // Between the times, and down to where the buttons are touched.
-            below(chapter, (left + right) / 2, times, right - left - 2 * (beside + length.getMeasuredWidth() + px(8)), px(32));
+            // Down to where the buttons' signs begin.
+            below(again, (left + right) / 2, times, right - left, px(32));
+            below(chapter, (left + right) / 2, times, Math.max(0, right - left - 2 * (beside + length.getMeasuredWidth() + px(8))), px(32));
         }
         int low = picture.getBottom(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));

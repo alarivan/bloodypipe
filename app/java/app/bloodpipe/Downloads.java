@@ -143,7 +143,6 @@ final class Downloads {
             if (folder.getUsableSpace() < size - had + (here ? size : 0)) throw new Unfetched("space");
             Pictures.keep(fetch.optString("image"));
             long[] got = {had, 0};
-            Brain.it.tell("got", Long.toString(had), id);
             for (int i = 0; i < parts.length(); i++) {
                 range(parts.optJSONObject(i), fetch.optString("agent"), files.get(i), stop, n -> {
                     got[0] += n;

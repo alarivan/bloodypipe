@@ -187,6 +187,13 @@ fn fail_download(mut a: App, i: u64, why: str) {
     a.restock = true
 }
 
+/// Whether the offer is what the download was. Subtitles are named in the language YouTube is asked in, which may be
+/// another now.
+fn same(o: Offer, d: Download) -> bool {
+    if d.mime != SRT || o.mime != SRT { return o.what == d.what }
+    o.language == d.language && o.what.ends_with(", automatic") == d.what.ends_with(", automatic")
+}
+
 /// The answer to the one being fetched: its addresses, which last some hours and on one network. What was fetched is
 /// gone on with when the streams are as large as before.
 fn job_answered(mut a: App, ok: bool, body: [u8]) {
@@ -196,6 +203,9 @@ fn job_answered(mut a: App, ok: bool, body: [u8]) {
         j.lost += 1
         let video = a.stock.list[i].video.clone()
         j.question = inquire(mut a, video, j.question.renewed)
+        // An outage may take a while: 4, 8 and 16 seconds.
+        let last = a.asks.len() - 1
+        a.asks[last].wait = 2 << j.lost
         a.job = .Some(move j)
         return
     }
@@ -205,7 +215,7 @@ fn job_answered(mut a: App, ok: bool, body: [u8]) {
         .Refused { why } => fail_download(mut a, i, why)
         .Found { root } => {
             for o in offers(root) {
-                if o.what != a.stock.list[i].what { continue }
+                if !same(o, a.stock.list[i]) { continue }
                 let size = size_of(o.parts)
                 if size != a.stock.list[i].size {
                     a.stock.list[i].size = size
@@ -288,7 +298,7 @@ fn take_offer(mut a: App, key: str) {
     for i in 0..a.stock.list.len() {
         if a.stock.list[i].video != c.id || a.stock.list[i].what != key { continue }
         // Whether a finished one is still there only the host knows.
-        if a.stock.list[i].state == "done" { hand_over(mut a, i, "check") }
+        if !a.stock.list[i].file.is_empty() { hand_over(mut a, i, "check") }
         else { fetch_again(mut a, i) }
         return
     }
@@ -340,9 +350,10 @@ fn load_downloads(mut a: App, text: str) {
     a.errand = .Some(Errand { what: "sweep", ids: move ids })
 }
 
-/// Pauses one that waits; one paused or failed waits again.
+/// Pauses one that waits; one paused or failed waits again, unless its file is back, as with the card it is on.
 fn toggle(mut a: App, i: u64) {
     if a.stock.list[i].state == "done" { return }
+    if !a.stock.list[i].file.is_empty() { hand_over(mut a, i, "check"); return }
     a.stock.list[i].state = if a.stock.list[i].state == "waiting" { "paused" } else { "waiting" }
     a.restock = true
 }
@@ -381,10 +392,16 @@ fn downloads_event(mut a: App, e: Event) {
             match e.text {
                 "gone" => {
                     a.stock.list[i].got = 0
+                    a.stock.list[i].file = ""
                     fetch_again(mut a, i)
                 }
                 "denied" => a.note = "No access to the folder"
-                _ => a.note = "already on this phone"
+                _ => {
+                    a.stock.list[i].state = "done"
+                    a.stock.list[i].got = a.stock.list[i].size
+                    a.restock = true
+                    a.note = "already on this phone"
+                }
             }
         }
         "unfetched" => {
@@ -409,7 +426,8 @@ fn downloads_event(mut a: App, e: Event) {
         "pause" | "pause_all" => {
             let pause = e.t == "pause" || any_waiting(a)
             for d in mut a.stock.list {
-                if d.state == "done" || (pause && d.state != "waiting") { continue }
+                // One with a file is done, or the file is gone for now.
+                if !d.file.is_empty() || (pause && d.state != "waiting") { continue }
                 d.state = if pause { "paused" } else { "waiting" }
                 a.restock = true
             }
