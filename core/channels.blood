@@ -50,8 +50,8 @@ struct Page {
     id: str = ""
     name: str = ""
     image: str = ""
-    /// Of a YouTube playlist, how many videos it has.
-    subscribers: str = ""
+    /// How many there are: a channel's subscribers, a YouTube playlist's videos.
+    count: str = ""
     /// A YouTube playlist's.
     channel: str = ""
     tabs: Vec<Section> = []
@@ -97,7 +97,7 @@ fn visit(mut a: App, move c: Video) {
     let n = a.pages.len()
     if n > 0 && a.pages[n - 1].id == c.id { return }
     let key = new_key(mut a)
-    a.pages.push(Page { key, kind: "channel", id: c.id.clone(), name: c.title.clone(), image: c.image.clone(), subscribers: c.about.clone(), tab: "Videos" })
+    a.pages.push(Page { key, kind: "channel", id: c.id.clone(), name: c.title.clone(), image: c.image.clone(), count: c.about.clone(), tab: "Videos" })
     load(mut a, n)
 }
 
@@ -210,7 +210,11 @@ fn fill(mut a: App, i: u64, root: std.json.Value) {
             }
         }
         else if a.pages[i].kind == "playlist" { list_heading(mut a, i, root) }
-        if open_tab(root) is .Some(t) { collect(t, mut found) }
+        if open_tab(root) is .Some(t) {
+            // A playlist's videos and their rest are in its first section; beside it, YouTube leads to others' playlists.
+            if a.pages[i].kind == "playlist" && dig(t, "content.sectionListRenderer.contents") is .Some(all) && child(all, 0) is .Some(videos) { collect(videos, mut found) }
+            else { collect(t, mut found) }
+        }
     }
     for v in found.videos {
         let row = v.clone()
@@ -230,7 +234,7 @@ fn heading(mut a: App, i: u64, root: std.json.Value) {
     if image.is_empty() { image = url_at(root, "metadata.channelMetadataRenderer.avatar.thumbnails", false) }
     if !image.is_empty() { a.pages[i].image = image }
     let subscribers = subscribers_in(root, "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows")
-    if !subscribers.is_empty() { a.pages[i].subscribers = subscribers }
+    if !subscribers.is_empty() { a.pages[i].count = subscribers }
     for f in mut a.saved.followed {
         if f.id == a.pages[i].id && (f.name != a.pages[i].name || f.image != a.pages[i].image) {
             f.name = a.pages[i].name.clone()

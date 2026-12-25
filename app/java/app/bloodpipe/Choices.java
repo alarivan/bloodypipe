@@ -2,8 +2,10 @@ package app.bloodpipe;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -15,6 +17,8 @@ import org.json.JSONObject;
 /** The playback choices: rows, or the options of one, resting at the bottom, nearest the thumb; the playlists' lines too. */
 final class Choices extends ScrollView {
     private final LinearLayout rows;
+    /** Only a touch that no line took comes to this view itself. */
+    private final GestureDetector beside;
     /** The lines shown, to know when they are others. */
     private String keys = "";
     /** Whether the chosen line is to be brought into sight. */
@@ -24,6 +28,7 @@ final class Choices extends ScrollView {
 
     public Choices(Context context, AttributeSet attributes) {
         super(context, attributes);
+        beside = Beside.taps(context, e -> true);
         setFillViewport(true);
         rows = new LinearLayout(context);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -60,6 +65,11 @@ final class Choices extends ScrollView {
         keys = now.toString();
         seek = true;
         requestLayout();
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        beside.onTouchEvent(e);
+        return super.onTouchEvent(e);
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {

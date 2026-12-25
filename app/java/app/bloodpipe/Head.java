@@ -5,8 +5,6 @@ import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -20,10 +18,10 @@ import org.json.JSONObject;
 final class Head {
     /** The list's header; it takes no room on other pages. */
     final View view;
-    private final View body, grouping, add, doing;
+    private final View body, grouping, doing;
     private final TabRow groups, words;
-    private final EditText naming;
-    private final Naming renaming;
+    /** The fields for a new group's name and for a playlist's new one. */
+    private final Naming grouped, renaming;
     private final TextView subscribe;
     /** Whether it is a playlist's. */
     private boolean playlist;
@@ -35,15 +33,10 @@ final class Head {
         view = LayoutInflater.from(context).inflate(R.layout.head, list, false);
         body = view.findViewById(R.id.body);
         grouping = view.findViewById(R.id.grouping);
-        add = view.findViewById(R.id.add);
         groups = view.findViewById(R.id.groups);
-        naming = view.findViewById(R.id.naming);
         groups.set(R.style.Word_Small, (i, word, in) -> Brain.it.tell("group", word));
         subscribe = view.findViewById(R.id.subscribe);
-        subscribe.setOnClickListener(v -> {
-            stopNaming();
-            Brain.it.tell(playlist ? "keep" : "subscribe");
-        });
+        subscribe.setOnClickListener(v -> Brain.it.tell(playlist ? "keep" : "subscribe"));
         doing = view.findViewById(R.id.doing);
         words = view.findViewById(R.id.deeds);
         words.set(R.style.Word_Small, (i, word, on) -> {
@@ -52,19 +45,10 @@ final class Head {
             if (now - tapped > ViewConfiguration.getDoubleTapTimeout()) Brain.it.tell("does", Integer.toString(i));
             tapped = now;
         });
-        renaming = new Naming(view.findViewById(R.id.name), view.findViewById(R.id.renaming));
-        add.setOnClickListener(v -> {
-            add.setVisibility(View.GONE);
-            naming.setVisibility(View.VISIBLE);
-            naming.requestFocus();
-            // The keyboard comes only to a field that was laid out.
-            naming.post(() -> context.getSystemService(InputMethodManager.class).showSoftInput(naming, 0));
-        });
-        naming.setOnEditorActionListener((v, action, key) -> {
-            Brain.it.tell("join", naming.getText().toString());
-            stopNaming();
-            return true;
-        });
+        renaming = new Naming(view.findViewById(R.id.name), view.findViewById(R.id.renaming), "named");
+        View add = view.findViewById(R.id.add);
+        add.setOnClickListener(v -> Brain.it.tell("new_group"));
+        grouped = new Naming(add, view.findViewById(R.id.naming), "join");
     }
 
     /** Shows Blood's head of the page; null on a page without one. */
@@ -92,9 +76,10 @@ final class Head {
         words.show(head.optJSONArray("words"));
     }
 
-    /** The field for one's own playlist's new name; null closes it. */
-    void rename(String name) {
-        renaming.show(name);
+    /** The field for a name, a new group's or the playlist's own; null closes it. */
+    void name(String name) {
+        renaming.show(playlist ? name : null);
+        grouped.show(playlist ? null : name);
     }
 
     boolean isList() {
@@ -103,19 +88,5 @@ final class Head {
 
     boolean isShown() {
         return body.getVisibility() == View.VISIBLE;
-    }
-
-    boolean isNaming() {
-        return naming.getVisibility() == View.VISIBLE;
-    }
-
-    /** Puts the field for a new group away: the word stands there again. */
-    void stopNaming() {
-        if (!isNaming()) return;
-        naming.setVisibility(View.GONE);
-        add.setVisibility(View.VISIBLE);
-        naming.setText("");
-        naming.getContext().getSystemService(InputMethodManager.class).hideSoftInputFromWindow(naming.getWindowToken(), 0);
-        naming.clearFocus();
     }
 }

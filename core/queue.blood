@@ -3,6 +3,10 @@ namespace bloodpipe.core
 
 /// The second past which "previous" goes to the video's start.
 const BEGUN: u64 = 5
+/// Videos "play all" takes at most.
+const MOST: u64 = 1000
+/// Videos refused in a row before it stops: YouTube may be refusing them all.
+const REFUSALS: u64 = 5
 
 /// A video as the queue and the playlists keep it.
 @derive(std.Json)
@@ -166,7 +170,9 @@ fn queueing(mut a: App, e: Event) {
         }
         "next" => if after(a) is .Some(i) { go(mut a, i, false) }
         "previous" => {
-            if (std.num.parse_u64(e.text) ?? 0) <= BEGUN && before(a) is .Some(i) { go(mut a, i, false) }
+            // One that failed has no start to go back to.
+            let failed = if a.playing is .Some(p) { p.state == "failed" } else { false }
+            if (failed || (std.num.parse_u64(e.text) ?? 0) <= BEGUN) && before(a) is .Some(i) { go(mut a, i, false) }
             else if std.mem.take(mut a.playing) is .Some(p) {
                 p.rewound += 1
                 a.playing = .Some(move p)
@@ -189,8 +195,8 @@ fn mix(mut a: App, from: u64) {
 /// One the queue came to by itself, which YouTube will not play, is left behind.
 fn pass_over(mut a: App) {
     let by_itself = if a.playing is .Some(p) { p.passing } else { false }
-    // Each one once.
-    if !by_itself || a.queue.passed + 1 >= a.queue.clips.len() { return }
+    // Each one once at most.
+    if !by_itself || a.queue.passed + 1 >= std.num.min(a.queue.clips.len(), REFUSALS) { return }
     let .Some(i) = after(a) else { return }
     if i == a.queue.at { return }
     a.queue.passed += 1
@@ -248,6 +254,7 @@ fn play_all(mut a: App, mixed: bool) {
     leave(mut a)
     a.queue = move q
     if mixed { mix(mut a, 0) }
+    a.queue.clips.truncate(MOST)
     go(mut a, 0, true)
     // On its page, not small.
     let .Some(p) = std.mem.take(mut a.playing) else { return }
@@ -256,7 +263,7 @@ fn play_all(mut a: App, mixed: bool) {
 }
 
 fn fetch_rest(mut a: App) {
-    if a.queue.next.is_empty() { return }
+    if a.queue.next.is_empty() || a.queue.clips.len() >= MOST { return }
     a.queue.asked = new_id(mut a)
     a.asks.push(ask_browse(a.queue.asked, "VL${a.queue.list}", "", a.queue.next))
 }
@@ -268,8 +275,9 @@ fn queue_more(mut a: App, ok: bool, body: [u8]) {
     if !ok { return }
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
     let found = Found {}
-    if dig(root, "onResponseReceivedActions") is .Some(more) { collect(more, mut found) } else { collect(root, mut found) }
+    if dig(root, "onResponseReceivedActions") is .Some(more) { collect(more, mut found) }
     for v in found.videos {
+        if a.queue.clips.len() >= MOST { break }
         if !v.kind.is_empty() || index_of(a.queue.clips, v.id).is_some() { continue }
         let c = clip_of(a, v)
         if !a.queue.mixed { a.queue.clips.push(move c); continue }

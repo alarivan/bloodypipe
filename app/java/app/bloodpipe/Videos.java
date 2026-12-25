@@ -61,6 +61,12 @@ final class Videos extends BaseAdapter {
         return true;
     }
 
+    /** The first row tinted, or the first of all. */
+    int marked() {
+        for (int i = 0; i < all.length(); i++) if (getItem(i).optBoolean("mark")) return i;
+        return 0;
+    }
+
     /** Where the row with this id stands, or -1. */
     int find(String id) {
         for (int i = 0; i < all.length(); i++) if (getItem(i).optString("id").equals(id)) return i;
@@ -119,6 +125,8 @@ final class Videos extends BaseAdapter {
         write(row.findViewById(R.id.about), video.optString("about"));
         Pictures.show(row.findViewById(R.id.image), video.optString("image"));
         row.setActivated(video.optBoolean("mark"));
+        // So a screen reader says it.
+        row.setSelected(video.optBoolean("mark"));
         // One that left the list while a row was dragged may still stand aside.
         row.setTranslationY(0);
         row.setAlpha(1);

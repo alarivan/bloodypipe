@@ -68,7 +68,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private boolean hadKeyboard;
     private final Runnable stopTyping = () -> {
         putKeyboardAway();
-        head.stopNaming();
         if (naming) Brain.it.tell("unname");
     };
     /** Whether a page lies over the search. */
@@ -121,12 +120,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setOnItemLongClickListener((list, row, i, id) -> {
             stopTyping.run();
             return Videos.hold(list.getItemAtPosition(i));
-        });
-        // A tap beside the rows lets a held video go.
-        results.setOnTouchListener((v, e) -> {
-            if (held && e.getActionMasked() == MotionEvent.ACTION_UP
-                    && results.pointToPosition(Math.round(e.getX()), Math.round(e.getY())) == ListView.INVALID_POSITION) Brain.it.tell("let_go");
-            return false;
         });
         results.setOnItemClickListener((list, row, i, id) -> {
             stopTyping.run();
@@ -352,7 +345,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // On the video's page it has its own.
         if (page.isOpen()) picker.show(null, false, null);
         else picker.show(lines, adding, name);
-        head.rename(page.isOpen() || adding ? null : name);
+        head.name(page.isOpen() || adding ? null : name);
         arrange(started);
         if (open != page.isOpen()) opened();
     }
@@ -373,7 +366,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             places.put(shown, new int[] {at, ys[0]});
             shown = next;
             askedAt = 0;
-            head.stopNaming();
+            results.callOff();
         }
         head.show(channel);
         videos.set(rows);
@@ -535,7 +528,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @SuppressWarnings("deprecation") // The manifest keeps this one.
     @Override public void onBackPressed() {
         if (page.isOpen()) page.back();
-        else if (head.isNaming()) head.stopNaming();
         else if (held || naming || picker.isOpen()) Brain.it.tell("let_go");
         else if (field.hasFocus()) putKeyboardAway();
         else if (over) Brain.it.tell("back");

@@ -356,15 +356,20 @@ test "a playlist is made with a held video, joined, left, and saved" {
     send(mut a, "named", "LATER")
     assert a.frame().naming is .Some(_) && a.shelf.own.len() == 1
     send(mut a, "named", "Evening")
-    // The latest used stands last, nearest the thumb.
+    // A new one stands last, nearest the thumb.
     let f = a.frame()
     assert f.lines is .Some(l) && l[0].name == "Later" && l[1].name == "Evening" && l[1].on
     send(mut a, "choose", "1")
     let f = a.frame()
-    assert f.lines is .Some(l) && l[1].name == "Later" && !l[1].on && a.shelf.own[0].clips.is_empty()
+    // Unticked, it stays where it was.
+    assert f.lines is .Some(l) && l[0].name == "Later" && !l[0].on && a.shelf.own[0].clips.is_empty()
     send(mut a, "choices_back", "")
     let f = a.frame()
     assert f.lines.is_none() && !f.add && f.query == "x"
+    // Opened again, the latest used is nearest the thumb.
+    held_do(mut a, "b", "playlist")
+    assert a.frame().lines is .Some(l) && l[1].name == "Later"
+    send(mut a, "choices_back", "")
 
     let b = App {}
     send(mut b, "playlists", file)
@@ -436,10 +441,12 @@ test "one's own playlist opens with its length, reorders, loses rows, is renamed
     send(mut a, "tab", "3")
     let f = a.frame()
     assert marked(f.videos) == "a " && f.note == "removed" && texts(f.tabs) == "*One, "
+    assert !saved_as(f, "playlists.json").is_empty()
     send(mut a, "does", "2")
     assert a.frame().naming is .Some(n) && n == "One"
     send(mut a, "named", "two")
-    assert a.frame().naming is .Some(_) && a.shelf.own[0].name == "One"
+    let f = a.frame()
+    assert f.naming is .Some(_) && a.shelf.own[0].name == "One" && f.note == "that name is taken"
     // Its own name in other letters is no other's.
     send(mut a, "named", "ONE")
     let f = a.frame()
@@ -518,7 +525,7 @@ test "a YouTube playlist has its head and can be kept" {
     assert b.shelf.kept.len() == 1 && b.shelf.kept[0].id == "PLx" && b.shelf.kept[0].title == "Fundamentals"
     assert b.shelf.kept[0].channel == "Blender" && b.shelf.kept[0].count == "43 videos" && texts(b.frame().tabs) == "playlists, "
     send(mut a, "keep", "")
-    assert a.shelf.kept.is_empty()
+    assert saved_as(a.frame(), "playlists.json").contains("\"kept\":[]")
 }
 
 test "play all queues what is listed and fetches the rest into the queue" {
@@ -573,4 +580,146 @@ test "a video on a channel's page is queued with the channel's name" {
     """)
     held_do(mut a, "z", "add to queue")
     assert queued(a) == "*z " && a.queue.clips[0].channel == "The X"
+}
+
+/// A way to more, as playlists have it.
+fn rest(token: str) -> str {
+    "{\"continuationItemViewModel\":{\"continuationCommand\":{\"innertubeCommand\":{\"continuationCommand\":{\"token\":\"$token\"}}}}}"
+}
+
+/// A playlist's first answer as YouTube sends it: the videos' section, and beside it the way to others' playlists.
+fn sectioned(items: str) -> str {
+    """
+    {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"sectionListRenderer":{"contents":[
+    {"itemSectionRenderer":{"contents":[$items]}},${rest("OTHERS")}]}}}}]}}}
+    """
+}
+
+test "a playlist goes on with its own videos, never into the playlists YouTube shows beside them" {
+    for (items, next) in [("${hit("a", "1:00")},${rest("REST")}", "REST"), (hit("a", "1:00"), "")] {
+        let a = found_five()
+        send(mut a, "play", "PLx")
+        reply(mut a, sectioned(items))
+        assert a.pages[0].next == next
+    }
+}
+
+/// An app on the still page with one playlist of `n` videos.
+fn long_list(n: u64) -> App {
+    let one = Playlist { id: 1, name: "Long" }
+    for i in 0..n { one.clips.push(Clip { id: "v$i", title: "V" }) }
+    let a = App {}
+    send(mut a, "playlists", std.json.encode(Shelf { own: [move one] }))
+    to_playlists(mut a)
+    send(mut a, "play", "1")
+    a
+}
+
+test "the queue takes a thousand videos at most, and fetching stops there" {
+    let a = long_list(1001)
+    send(mut a, "does", "0")
+    assert a.queue.clips.len() == 1000
+    let a = on_list(["a", "b"], "P2")
+    send(mut a, "does", "0")
+    for i in 0..997 { a.queue.clips.push(Clip { id: "v$i" }) }
+    let _ = a.frame()
+    let more = "{\"onResponseReceivedActions\":[{\"appendContinuationItemsAction\":{\"continuationItems\":[${hit("c", "1:00")},${hit("d", "1:00")},${rest("P3")}]}}]}"
+    a.event(Event { t: "answer", id: a.queue.asked, ok: true }, more)
+    assert a.queue.clips.len() == 1000 && !a.frame().asks.any({ q => q.body.contains("P3") })
+}
+
+test "five videos refused in a row are enough" {
+    let a = long_list(8)
+    send(mut a, "does", "0")
+    for _ in 0..5 { player(mut a, REFUSED) }
+    assert a.queue.at == 4 && a.frame().asks.is_empty() && now_playing(mut a) == "v4 large failed"
+}
+
+test "previous on a video that failed goes to the one before at once" {
+    let a = queue_of_three()
+    send(mut a, "next", "")
+    player(mut a, REFUSED)
+    send(mut a, "previous", "60")
+    assert queued(a) == "*a b c "
+}
+
+test "the playlists' lines stay where they are while videos are ticked, and each tick is saved" {
+    let a = shelved()
+    send(mut a, "search", "x")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.id, ok: true }, five())
+    held_do(mut a, "b", "playlist")
+    send(mut a, "choose", "1")
+    let f = a.frame()
+    assert f.lines is .Some(l) && l[0].name == "One" && l[0].on && l[1].name == "Two"
+    assert saved_as(f, "playlists.json").contains("\"b\"")
+}
+
+test "a new playlist has an id of its own, and delete removes the one that is open" {
+    let a = shelved()
+    to_playlists(mut a)
+    send(mut a, "new_playlist", "")
+    send(mut a, "named", "Three")
+    assert a.shelf.own[2].id == 3
+    send(mut a, "play", "2")
+    send(mut a, "does", "3")
+    send(mut a, "does", "3")
+    assert a.shelf.own.len() == 2 && a.shelf.own[0].name == "One" && a.shelf.own[1].name == "Three"
+}
+
+test "what comes by itself leaves a video held" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    send(mut a, "small", "")
+    send(mut a, "hold", "b")
+    a.event(Event { t: "at", text: "10 60", id: opening_id(a) }, "")
+    a.event(Event { t: "answer", id: a.opening, ok: false }, "")
+    assert a.frame().held
+}
+
+test "playing an earlier video next leaves the current one its place" {
+    let a = queue_of_three()
+    send(mut a, "next", "")
+    held_do(mut a, "a", "play next")
+    assert queued(a) == "*b a c "
+}
+
+test "a later part of a playlist repeats nothing" {
+    let a = on_list(["a", "b"], "P2")
+    send(mut a, "does", "0")
+    a.event(Event { t: "answer", id: a.queue.asked, ok: true }, more_page("a", ""))
+    assert queued(a) == "*a b "
+}
+
+test "albums and uploads say whose they are; only a leading \"by\" is cut" {
+    for (by, channel) in [
+        ("\"subtitle\":{\"simpleText\":\"Taylor Swift • Album\"}", "Taylor Swift")
+        ("\"ownerText\":{\"runs\":[{\"text\":\"Blender\"}]}", "Blender")
+    ] {
+        let a = found_five()
+        send(mut a, "play", "PLx")
+        reply(mut a, "{\"header\":{\"playlistHeaderRenderer\":{$by,\"numVideosText\":{\"runs\":[{\"text\":\"3\"},{\"text\":\" videos\"}]}}}}")
+        assert a.frame().head is .Some(h) && h.channel == channel && h.about == "3 videos"
+    }
+    let a = found_five()
+    send(mut a, "play", "PLx")
+    reply(mut a, list_page(["a"], "").replace("by Blender", "by Toby by Design"))
+    assert a.frame().head is .Some(h) && h.channel == "Toby by Design"
+}
+
+test "a video opened by link gets its title in the queue" {
+    let a = queue_of_three()
+    send(mut a, "link", "https://youtu.be/dQw4w9WgXcQ")
+    player(mut a, OK_PLAYER)
+    assert a.queue.clips[a.queue.at].title == "Said"
+}
+
+test "the field for a new group closes once the group is named" {
+    let a = found_five()
+    send(mut a, "play", "UCx")
+    send(mut a, "subscribe", "")
+    send(mut a, "new_group", "")
+    assert a.frame().naming is .Some(_)
+    send(mut a, "join", "Science")
+    assert a.frame().naming.is_none() && a.saved.followed[0].groups.contains("Science")
 }

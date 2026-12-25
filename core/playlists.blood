@@ -119,9 +119,9 @@ fn list_head(a: App) -> Option<Head> {
     if n == 0 || a.pages[n - 1].kind != "playlist" { return .None }
     let kept = kept_at(a, a.pages[n - 1].id).is_some()
     // Nothing to keep before YouTube said what it is.
-    let keep: Option<bool> = if kept || !a.pages[n - 1].subscribers.is_empty() { .Some(kept) } else { .None }
+    let keep: Option<bool> = if kept || !a.pages[n - 1].count.is_empty() { .Some(kept) } else { .None }
     .Some(Head {
-        name: a.pages[n - 1].name.clone(), channel: a.pages[n - 1].channel.clone(), about: a.pages[n - 1].subscribers.clone()
+        name: a.pages[n - 1].name.clone(), channel: a.pages[n - 1].channel.clone(), about: a.pages[n - 1].count.clone()
         words: as_tabs(words, 2), keep
     })
 }
@@ -134,7 +134,7 @@ fn keep(mut a: App) {
     else {
         a.shelf.kept.push(Album {
             id: a.pages[n - 1].id.clone(), title: a.pages[n - 1].name.clone(), channel: a.pages[n - 1].channel.clone()
-            image: a.pages[n - 1].image.clone(), count: a.pages[n - 1].subscribers.clone()
+            image: a.pages[n - 1].image.clone(), count: a.pages[n - 1].count.clone()
         })
         a.reshelve = true
     }
@@ -149,6 +149,7 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
         name = words(h, "title")
         let by = words(h, "subtitle")
         channel = by[0..by.find(" • ") ?? by.len()].clone()
+        if channel.is_empty() { channel = words(h, "ownerText") }
         count = words(h, "numVideosText")
     } else if dig(root, "header.pageHeaderRenderer") is .Some(h) {
         name = words(h, "pageTitle")
@@ -157,18 +158,18 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
                 for text in line(rows, r) { if text.ends_with("videos") || text.ends_with("video") || text.ends_with("lessons") || text.ends_with("episodes") { count = text.clone() } }
                 if child(rows, r) is .Some(row) && row.get_view("metadataParts") is .Some(parts) && child(parts, 0) is .Some(part) {
                     let by = words(part, "avatarStack.avatarStackViewModel.text.content")
-                    if !by.is_empty() { channel = by.replace("by ", "") }
+                    if !by.is_empty() { channel = if by.starts_with("by ") { by[3..].clone() } else { by.clone() } }
                 }
             }
         }
     }
     if !name.is_empty() { a.pages[i].name = name }
     if !channel.is_empty() { a.pages[i].channel = channel }
-    if !count.is_empty() { a.pages[i].subscribers = count }
+    if !count.is_empty() { a.pages[i].count = count }
     let .Some(k) = kept_at(a, a.pages[i].id) else { return }
     let title = a.pages[i].name.clone()
     let by = a.pages[i].channel.clone()
-    let videos = a.pages[i].subscribers.clone()
+    let videos = a.pages[i].count.clone()
     if a.shelf.kept[k].title == title && a.shelf.kept[k].channel == by && a.shelf.kept[k].count == videos { return }
     a.shelf.kept[k].title = move title
     a.shelf.kept[k].channel = move by
@@ -179,6 +180,7 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
 /// Asks which playlists the video is to be in.
 fn choose_lines(mut a: App, move c: Clip) {
     a.pick = .Some(move c)
+    a.order = [a.shelf.own[i].id for i in ranked(a, true)]
     a.choosing.level = ""
 }
 
@@ -186,9 +188,10 @@ fn choose_lines(mut a: App, move c: Clip) {
 fn picker_lines(a: App) -> Option<Vec<Choice>> {
     let .Some(c) = a.pick else { return .None }
     let out: Vec<Choice> = []
-    for i in ranked(a, true) {
-        let p: view Playlist = a.shelf.own[i]
-        out.push(Choice { key: "${p.id}", name: p.name.clone(), on: index_of(p.clips, c.id).is_some() })
+    for id in a.order {
+        for p in a.shelf.own {
+            if p.id == id { out.push(Choice { key: "$id", name: p.name.clone(), on: index_of(p.clips, c.id).is_some() }) }
+        }
     }
     .Some(move out)
 }
@@ -211,7 +214,10 @@ fn named(mut a: App, text: str) {
     if name.is_empty() { a.naming = ""; return }
     let renamed: Option<u64> = if a.naming == "rename" { top_mine(a) } else { .None }
     for i in 0..a.shelf.own.len() {
-        if a.shelf.own[i].name.lower() == name.lower() && !(renamed is .Some(r) && r == i) { return }
+        if a.shelf.own[i].name.lower() == name.lower() && !(renamed is .Some(r) && r == i) {
+            a.note = "that name is taken"
+            return
+        }
     }
     let now = stamp(a)
     if renamed is .Some(i) {
@@ -223,6 +229,7 @@ fn named(mut a: App, text: str) {
         let clips: Vec<Clip> = []
         if a.pick is .Some(c) { clips.push(c.clone()) }
         a.shelf.own.push(Playlist { id, name: name.clone(), clips: move clips, changed: now, used: now })
+        a.order.push(id)
     }
     a.naming = ""
     a.reshelve = true

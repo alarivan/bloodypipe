@@ -5,6 +5,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.util.AttributeSet;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ListView;
@@ -16,6 +17,7 @@ import android.widget.ListView;
 public final class DragList extends ListView {
     private final float dp = getResources().getDisplayMetrics().density;
     private final Runnable scroll = this::scroll;
+    private final GestureDetector beside;
     private Videos rows;
     /** The row under the finger; null while nothing is dragged. */
     private View lifted;
@@ -23,9 +25,13 @@ public final class DragList extends ListView {
     private int from, to;
     /** Where the finger is, and how far below the row's top it took hold. */
     private float y, grip;
+    /** Whether the gesture going on took a row, and with which finger. */
+    private boolean taken;
+    private int finger;
 
     public DragList(Context context, AttributeSet attributes) {
         super(context, attributes);
+        beside = Beside.taps(context, e -> pointToPosition(Math.round(e.getX()), Math.round(e.getY())) == INVALID_POSITION);
     }
 
     /** The rows that may be dragged, those after the header. */
@@ -34,7 +40,11 @@ public final class DragList extends ListView {
     }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-        return e.getActionMasked() == MotionEvent.ACTION_DOWN && lift(e.getX(), e.getY()) || super.onInterceptTouchEvent(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            taken = lift(e.getX(), e.getY());
+            finger = e.getPointerId(0);
+        }
+        return taken || super.onInterceptTouchEvent(e);
     }
 
     private boolean lift(float x, float at) {
@@ -62,16 +72,36 @@ public final class DragList extends ListView {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (lifted == null) return super.onTouchEvent(e);
+        if (!taken) {
+            beside.onTouchEvent(e);
+            return super.onTouchEvent(e);
+        }
+        // Dropped or called off: what is left of the gesture moves nothing.
+        if (lifted == null) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_MOVE -> {
-                y = e.getY();
+                int i = e.findPointerIndex(finger);
+                if (i < 0) break;
+                y = e.getY(i);
                 move();
+            }
+            case MotionEvent.ACTION_POINTER_UP -> {
+                if (e.getPointerId(e.getActionIndex()) == finger) drop(to);
             }
             case MotionEvent.ACTION_UP -> drop(to);
             case MotionEvent.ACTION_CANCEL -> drop(from);
         }
         return true;
+    }
+
+    /** The rows are about to be others, or unseen: a dragged one stays where it was. */
+    void callOff() {
+        if (lifted != null) drop(from);
+    }
+
+    @Override protected void onVisibilityChanged(View changed, int visibility) {
+        super.onVisibilityChanged(changed, visibility);
+        if (visibility != VISIBLE) callOff();
     }
 
     /** The row goes where the finger does, and takes the place its middle is over. */

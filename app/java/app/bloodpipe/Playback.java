@@ -89,9 +89,8 @@ final class Playback {
         @Override public void onPlaybackStateChanged(int now) {
             if (failed && now == Player.STATE_BUFFERING) Brain.it.tell("again");
             if (now != Player.STATE_ENDED) return;
-            // The next one is asked for while nothing plays; with the screen off the phone would sleep over it.
-            if (outside.queued()) app.getSystemService(PowerManager.class)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bloodpipe:next").acquire(30_000);
+            // The next one is asked for while nothing plays.
+            if (outside.queued()) stayAwake();
             Brain.it.tell("ended", "", opened);
         }
 
@@ -174,6 +173,8 @@ final class Playback {
         told = "";
         wished = null;
         rewound = 0;
+        // The next of a queue is still to be fetched, and the old player lets the phone sleep.
+        if (id != 0 && !now.isNull("queue")) stayAwake();
         outside = null;
         if (id == 0) Session.end(app);
         else {
@@ -190,6 +191,11 @@ final class Playback {
             watch(app);
         }
         if (old != null) old.release();
+    }
+
+    /** With the screen off the phone would sleep over the step from one video to the next. */
+    private static void stayAwake() {
+        app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bloodpipe:next").acquire(30_000);
     }
 
     /** What of the queue the player and the session act on; null while there is none. */

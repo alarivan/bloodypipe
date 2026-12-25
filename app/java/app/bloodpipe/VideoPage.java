@@ -78,7 +78,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final Naming naming;
     private final ImageButton previous, next;
     /** Whether there is a queue, one in it before this video, and whether playlists' lines stand as the choices. */
-    private boolean queued, behind, picking;
+    private boolean queued, behind, picking, typing;
     private String word = "";
     private final SeekBar line;
     private final ImageButton back, pause, choose, full, popup;
@@ -307,12 +307,18 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             next.setImageAlpha(next.isEnabled() ? 255 : 80);
         }
         String open = playing.optString("word");
-        boolean chosen = lines != null || options.length() > 0;
-        if (choosing != chosen || picking != (lines != null) || queued != (queue != null) || !open.equals(word)) {
+        boolean chosen = lines != null || options.length() > 0, named = lines != null && typed != null;
+        if (choosing != chosen || picking != (lines != null) || typing != named || queued != (queue != null) || !open.equals(word)) {
             choosing = chosen;
             picking = lines != null;
+            typing = named;
             queued = queue != null;
-            if (!open.equals(word)) list.setSelection(0);
+            if (!open.equals(word)) {
+                list.callOff();
+                // The queue opens at the video playing, clear of the faded edge.
+                int at = rows.marked();
+                list.setSelectionFromTop(at, at > 0 ? px(20) : 0);
+            }
             word = open;
             arrange();
         }
@@ -340,6 +346,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (!isOpen()) return;
         detach();
         id = 0;
+        // Back again, the open word starts where it should.
+        word = "";
         removeCallbacks(sink);
         if (isFull) host.full(false, true);
         setVisibility(GONE);
@@ -444,7 +452,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             if (v == shade) seen &= isFull;
             else if (v == again) seen &= offered;
             // On the page it heads the choices or a list; in fullscreen the choices take its room, and the middle.
-            else if (v == name) seen &= isFull ? !choosing : choosing || listing();
+            // While a name is typed its field may stand where the title would.
+            else if (v == name) seen &= !typing && (isFull ? !choosing : choosing || listing());
             else if (v == pause) seen &= !(isFull && choosing);
             else if (v == previous || v == next) seen &= queued && !(isFull && choosing);
             seen &= !isPopup;
@@ -481,7 +490,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (offered && begun && (here < from - 1000 || here > from + AGAIN_MS)) offered = false;
         again.setVisibility(offered && begun && revealed && !isPopup ? VISIBLE : INVISIBLE);
         // Back to the start of one begun, or else to the one before.
-        previous.setEnabled(behind || here >= BEGUN_MS);
+        previous.setEnabled(behind || pause.isEnabled() && here >= BEGUN_MS);
         previous.setImageAlpha(previous.isEnabled() ? 255 : 80);
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);

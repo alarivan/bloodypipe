@@ -75,7 +75,7 @@ fn let_go(mut a: App, t: str) -> bool {
         return only
     }
     if !a.naming.is_empty() {
-        if t == "named" || t == "unname" || t == "new_playlist" { return false }
+        if t == "named" || t == "unname" || t == "new_playlist" || t == "new_group" { return false }
         a.naming = ""
         return only
     }
@@ -102,7 +102,7 @@ fn finish(mut a: App, mut f: Frame) {
     f.lines = picker_lines(a)
     let n = a.pages.len()
     f.add = a.pick.is_some() || (n > 0 && a.pages[n - 1].kind == "playlists")
-    if a.naming == "new" { f.naming = .Some("") }
+    if a.naming == "new" || a.naming == "group" { f.naming = .Some("") }
     else if a.naming == "rename" && top_mine(a) is .Some(i) { f.naming = .Some(a.shelf.own[i].name.clone()) }
     let shown = page_shown(a)
     if std.mem.take(mut f.playing) is .Some(p) {
