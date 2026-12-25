@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -11,6 +12,8 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
@@ -20,20 +23,22 @@ import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * The one player. It belongs to the process, so a screen drawn anew finds its video still playing. It tells Blood what
- * it finds in a video and does as Blood wishes. Main thread only.
+ * The one player. It belongs to the process, so a screen drawn anew finds its video still playing, and sound goes on
+ * without one. It tells Blood what it finds in a video and does as Blood wishes. Main thread only.
  */
 final class Playback {
     /** What YouTube names its qualities by. */
@@ -43,7 +48,10 @@ final class Playback {
     private static final int TELL_MS = 10_000;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Runnable telling = () -> tellPlace(false);
+    private static Context app;
     private static ExoPlayer player;
+    /** Whether a screen is there to see the picture; without one only the sound is fetched. */
+    private static boolean seen;
     /** Which opening of a video is played; 0 for none. */
     private static long opened;
     private static String playing = "";
@@ -53,90 +61,142 @@ final class Playback {
     private static JSONObject wished;
     private static boolean watching;
 
+    private static final Player.Listener listener = new Player.Listener() {
+        @Override public void onEvents(Player p, Player.Events events) {
+            if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) return;
+            tell();
+            apply();
+        }
+
+        // Every ten seconds, and where it stops.
+        @Override public void onIsPlayingChanged(boolean on) {
+            main.removeCallbacks(telling);
+            if (on) main.postDelayed(telling, TELL_MS);
+            else tellPlace(true);
+            // Android may have ended the service while the video rested.
+            if (on && seen) Session.follow(app, player);
+        }
+
+        @Override public void onPlayerError(PlaybackException error) {
+            // Nothing was given to it yet: a button outside the app set it going.
+            if (playing.isEmpty()) return;
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                // Paused for longer than a live stream looks back: on from now.
+                player.seekToDefaultPosition();
+                player.prepare();
+            } else Brain.it.tell("broken");
+        }
+    };
+
     private Playback() {}
 
-    static ExoPlayer get(Context context) {
-        if (player == null) {
-            AudioAttributes film = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
-            // Stops for calls and other apps' sound, and when headphones are pulled out.
-            player = new ExoPlayer.Builder(context.getApplicationContext()).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true).build();
-            player.addListener(new Player.Listener() {
-                @Override public void onEvents(Player p, Player.Events events) {
-                    if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) return;
-                    tell();
-                    apply();
-                }
-
-                // Every ten seconds, and where it stops.
-                @Override public void onIsPlayingChanged(boolean on) {
-                    main.removeCallbacks(telling);
-                    if (on) main.postDelayed(telling, TELL_MS);
-                    else tellPlace(true);
-                }
-
-                @Override public void onPlayerError(PlaybackException error) {
-                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                        // Paused for longer than a live stream looks back: on from now.
-                        player.seekToDefaultPosition();
-                        player.prepare();
-                    } else Brain.it.tell("broken");
-                }
-            });
-            watch(context.getApplicationContext());
-        }
+    /** The player of the video open, or null. */
+    static ExoPlayer player() {
         return player;
     }
 
+    /** Whether it is set to play, as a pause button shows. */
+    static boolean on(Player p) {
+        return p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
+    }
+
+    /** The pause button, or at the end of a video, once more. */
+    static void toggle() {
+        boolean ended = player.getPlaybackState() == Player.STATE_ENDED;
+        if (ended) player.seekTo(0);
+        player.setPlayWhenReady(ended || !player.getPlayWhenReady());
+    }
+
+    /** Whether a screen is there to see the picture. */
+    static void seen(boolean on) {
+        seen = on;
+        if (player != null) apply();
+    }
+
     /** Plays what Blood says is playing, whether a screen shows it or not; null for nothing. */
-    static void follow(Context context, JSONObject playing) {
-        long now = playing == null ? 0 : playing.optLong("id");
-        if (now != opened) stop();
-        opened = now;
-        if (now == 0) return;
+    static void follow(Context context, JSONObject now) {
+        app = context;
+        long id = now == null ? 0 : now.optLong("id");
+        if (id != opened) open(id, now);
+        if (id == 0) return;
         // Before it plays, so it starts as wished.
-        wish(context, playing.optJSONObject("wish"));
-        if (playing.optString("state").equals("ready")) {
-            play(context, playing.optString("url"), playing.optString("agent"), playing.optString("language"), playing.optLong("start") * 1000);
-        }
+        wish(now.optJSONObject("wish"));
+        if (now.optString("state").equals("ready")) play(now);
     }
 
-    /**
-     * Plays a playlist, unless it is the one playing. One opened again goes on where it was, and stays paused if it was.
-     *
-     * @param language the one its sound was made in: without it, the player takes the phone's or any
-     * @param start where to start (ms) when it never began; 0 for its own start
-     */
-    private static void play(Context context, String url, String agent, String language, long start) {
-        if (url.equals(playing)) return;
-        playing = url;
-        told = "";
-        ExoPlayer p = get(context);
-        boolean again = p.getMediaItemCount() > 0;
-        // A live one goes on from now.
-        long from = p.isCurrentMediaItemLive() ? 0 : p.getCurrentPosition() > 0 ? p.getCurrentPosition() : start;
-        p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
-                .setPreferredAudioLanguage(language.isEmpty() ? null : language).build());
-        p.setMediaSource(new HlsMediaSource.Factory(new DefaultHttpDataSource.Factory().setUserAgent(agent))
-                .createMediaSource(MediaItem.fromUri(url)), from > 0 ? from : C.TIME_UNSET);
-        p.prepare();
-        if (!again) p.play();
-    }
-
-    private static void stop() {
-        if (player != null) {
+    /** Lets go of the player of the video before, and makes one for the next; none for 0. */
+    private static void open(long id, JSONObject now) {
+        ExoPlayer old = player;
+        if (old != null) {
             tellPlace(true);
             main.removeCallbacks(telling);
-            player.release();
+            old.removeListener(listener);
         }
+        opened = id;
         player = null;
         playing = "";
         told = "";
         wished = null;
+        if (id == 0) Session.end(app);
+        else {
+            AudioAttributes film = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
+            // Stops for calls and other apps' sound, and when headphones are pulled out. Plays on with the screen off.
+            player = new ExoPlayer.Builder(app).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true)
+                    .setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build();
+            player.addListener(listener);
+            // Named before there is anything to play, so the notification goes from one video to the next without leaving.
+            player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());
+            Session.follow(app, player);
+            watch(app);
+        }
+        if (old != null) old.release();
+    }
+
+    /** What the notification and the lock screen say of it. */
+    private static MediaMetadata about(JSONObject now) {
+        JSONObject video = now.optJSONObject("video");
+        String image = video.optString("image");
+        return new MediaMetadata.Builder().setTitle(video.optString("title")).setArtist(video.optString("channel"))
+                .setArtworkUri(image.isEmpty() ? null : Uri.parse(image)).build();
+    }
+
+    /**
+     * Plays the playlist, unless it is the one playing. One opened again goes on where it was, and stays paused if it
+     * was. The automatic subtitles stand beside it, each fetched only once it is chosen.
+     */
+    private static void play(JSONObject now) {
+        String url = now.optString("url");
+        if (url.equals(playing)) return;
+        boolean again = !playing.isEmpty();
+        playing = url;
+        told = "";
+        // A live one goes on from now.
+        long from = player.isCurrentMediaItemLive() ? 0 : player.getCurrentPosition() > 0 ? player.getCurrentPosition() : now.optLong("start") * 1000;
+        // The language its sound was made in: without it, the player takes the phone's or any.
+        String language = now.optString("language");
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setPreferredAudioLanguage(language.isEmpty() ? null : language).build());
+        List<MediaItem.SubtitleConfiguration> beside = new ArrayList<>();
+        Set<Uri> files = new HashSet<>();
+        JSONArray made = now.optJSONArray("automatic");
+        for (int i = 0; i < made.length(); i++) {
+            JSONObject caption = made.optJSONObject(i);
+            Uri file = Uri.parse(caption.optString("url"));
+            files.add(file);
+            beside.add(new MediaItem.SubtitleConfiguration.Builder(file).setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                    .setLanguage(caption.optString("language")).setLabel(caption.optString("name")).build());
+        }
+        MediaItem item = new MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
+                .setSubtitleConfigurations(beside).setMediaMetadata(about(now)).build();
+        DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
+        player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
+                from > 0 ? from : C.TIME_UNSET);
+        player.prepare();
+        if (!again) player.play();
     }
 
     /** Does as {@code wish} says, from now on. */
-    private static void wish(Context context, JSONObject wish) {
-        get(context);
+    private static void wish(JSONObject wish) {
         if (wished != null && wish.toString().equals(wished.toString())) return;
         wished = wish;
         apply();
@@ -220,9 +280,11 @@ final class Playback {
         String sound = wished.optString("sound"), subtitles = wished.optString("subtitles");
         TrackSelectionParameters now = player.getTrackSelectionParameters();
         TrackSelectionParameters.Builder next = now.buildUpon().clearOverrides().setMaxVideoSize(Integer.MAX_VALUE, Integer.MAX_VALUE)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles.isEmpty());
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !seen);
         // The longest sides among the pictures within `most`.
         int wide = 0, high = 0;
+        // Only the subtitles wished for: the player is never to pick some itself, nor fetch a file not chosen.
+        boolean written = false;
         for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
             List<Integer> chosen = new ArrayList<>();
             // Of one height one codec: a change between them shows.
@@ -231,7 +293,10 @@ final class Playback {
                 if (!group.isTrackSupported(i)) continue;
                 Format f = group.getTrackFormat(i);
                 if (group.getType() != C.TRACK_TYPE_VIDEO) {
-                    if (f.label != null && f.label.equals(group.getType() == C.TRACK_TYPE_AUDIO ? sound : subtitles)) chosen.add(i);
+                    if (f.label != null && f.label.equals(group.getType() == C.TRACK_TYPE_AUDIO ? sound : subtitles)) {
+                        chosen.add(i);
+                        written |= group.getType() == C.TRACK_TYPE_TEXT;
+                    }
                     continue;
                 }
                 int side = height(f.width, f.height);
@@ -248,7 +313,7 @@ final class Playback {
         }
         // Until the pictures are known, as for a 16:9 one either way up.
         if (most > 0) next.setMaxVideoSize(wide > 0 ? wide : most * 16 / 9, high > 0 ? high : most * 16 / 9);
-        TrackSelectionParameters chosen = next.build();
+        TrackSelectionParameters chosen = next.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !written).build();
         if (!chosen.equals(now)) player.setTrackSelectionParameters(chosen);
         PlaybackParameters pace = new PlaybackParameters(wished.optInt("speed", 100) / 100f,
                 (float) Math.pow(2, wished.optInt("pitch") / 12.0));

@@ -3,10 +3,12 @@ package app.bloodpipe;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.Settings;
@@ -39,6 +41,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         /** @param wide whether the picture is wider than high */
         void full(boolean on, boolean wide);
 
+        /** Into Android's popup, shaped as the picture standing at {@code from}. */
+        void popup(float shape, Rect from);
+
         void start(Intent other);
     }
 
@@ -56,7 +61,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** Title, channel and what it is about, scrolling between the picture and the controls. */
     private final ScrollView details;
     private final SeekBar line;
-    private final ImageButton back, pause, choose, full;
+    private final ImageButton back, pause, choose, full, popup;
+    private final boolean popups;
     private final Choices choices;
     private final Captions captions;
     /** Darkens the side the choices stand on in fullscreen. */
@@ -69,7 +75,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private String link = "";
     /** Which opening of a video this shows; 0 while closed. */
     private long id;
-    private boolean isFull, dragging, choosing, revealed = true;
+    private boolean isFull, isPopup, dragging, choosing, revealed = true;
     private float shape = 16 / 9f;
 
     public VideoPage(Context context, AttributeSet attributes) {
@@ -98,6 +104,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         choices = findViewById(R.id.choices);
         captions = findViewById(R.id.captions);
         dim = findViewById(R.id.side);
+        popup = findViewById(R.id.popup);
+        popups = context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+        popup.setOnClickListener(v -> {
+            Rect from = new Rect();
+            picture.getGlobalVisibleRect(from);
+            host.popup(shape, from);
+        });
 
         back.setOnClickListener(v -> back());
         choose.setOnClickListener(v -> Brain.it.tell("choices"));
@@ -120,10 +133,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         findViewById(R.id.by).setOnClickListener(v -> Brain.it.tell("channel"));
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
-            Player p = Playback.get(context);
-            boolean ended = p.getPlaybackState() == Player.STATE_ENDED;
-            if (ended) p.seekTo(0);
-            p.setPlayWhenReady(ended || !p.getPlayWhenReady());
+            Playback.toggle();
             reveal(true);
         });
         line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -131,7 +141,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
                 if (!byHand) return;
                 at.setText(clock(seconds));
                 // A screen reader or a keyboard moves it without dragging.
-                if (!dragging) Playback.get(context).seekTo(seconds * 1000L);
+                if (!dragging) Playback.player().seekTo(seconds * 1000L);
             }
 
             @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -141,7 +151,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
-                Playback.get(context).seekTo(bar.getProgress() * 1000L);
+                Playback.player().seekTo(bar.getProgress() * 1000L);
                 reveal(true);
             }
         });
@@ -190,9 +200,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         findViewById(R.id.browser).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
         String state = playing.optString("state"), reason = playing.optString("why");
         boolean failed = state.equals("failed");
+        popup.setVisibility(!popups ? GONE : failed ? INVISIBLE : VISIBLE);
         if (failed && reason.isEmpty()) why.setText(R.string.failed);
         else if (failed) why.setText(reason);
-        why.setVisibility(failed ? VISIBLE : GONE);
+        why.setVisibility(failed && !isPopup ? VISIBLE : GONE);
         // Read over the still picture, faint.
         still.setImageAlpha(failed ? 50 : 255);
         if (failed) still.setVisibility(VISIBLE);
@@ -226,31 +237,45 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     private void close() {
         if (!isOpen()) return;
+        detach();
         id = 0;
-        removeCallbacks(tick);
         removeCallbacks(sink);
         if (isFull) host.full(false, true);
         setVisibility(GONE);
     }
 
     private void attach() {
-        Player p = Playback.get(getContext());
+        Player p = Playback.player();
         p.removeListener(this);
         p.addListener(this);
+        // The still stays until the picture comes here.
         p.setVideoSurfaceView(picture);
         captions.show(p.getCurrentCues().cues);
-        if (p.getVideoSize().width > 0) {
-            onVideoSizeChanged(p.getVideoSize());
-            still.setVisibility(GONE);
-        }
+        onVideoSizeChanged(p.getVideoSize());
     }
 
-    /** The screen goes away; the player stays. */
+    /** The page or the screen goes away; the player stays, unless the video was closed. */
     void detach() {
         removeCallbacks(tick);
-        if (!isOpen()) return;
-        Playback.get(getContext()).removeListener(this);
-        Playback.get(getContext()).clearVideoSurfaceView(picture);
+        Player p = Playback.player();
+        if (!isOpen() || p == null) return;
+        p.removeListener(this);
+        p.clearVideoSurfaceView(picture);
+    }
+
+    /** The screen is left: what it shows will be gone on the way back. */
+    void unseen() {
+        if (isOpen()) still.setVisibility(VISIBLE);
+    }
+
+    /** In Android's popup the picture is everything, and there is nothing to tap. */
+    void setPopup(boolean on) {
+        if (isPopup == on) return;
+        isPopup = on;
+        // The pause button rests only on a video that failed.
+        why.setVisibility(on || pause.isEnabled() ? GONE : VISIBLE);
+        arrange();
+        invalidate();
     }
 
     void setFull(boolean on) {
@@ -265,9 +290,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** What stands where follows from fullscreen and whether the choices are open. */
     private void arrange() {
-        details.setVisibility(isFull || choosing ? INVISIBLE : VISIBLE);
-        choices.setVisibility(choosing ? VISIBLE : INVISIBLE);
-        dim.setVisibility(isFull && choosing ? VISIBLE : INVISIBLE);
+        details.setVisibility(isFull || choosing || isPopup ? INVISIBLE : VISIBLE);
+        choices.setVisibility(choosing && !isPopup ? VISIBLE : INVISIBLE);
+        dim.setVisibility(isFull && choosing && !isPopup ? VISIBLE : INVISIBLE);
         // Over the picture it is brighter than as the choices' heading.
         name.setTextColor(getContext().getColor(isFull ? R.color.night_firm : R.color.night_text));
         reveal(true);
@@ -282,11 +307,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     void back() {
         if (choosing) Brain.it.tell("choices_back");
         else if (isFull) host.full(false, shape > 1);
-        else Brain.it.tell("close");
+        else Brain.it.tell("small");
     }
 
     private void jump(int seconds) {
-        Player p = Playback.get(getContext());
+        Player p = Playback.player();
         if (!p.isCurrentMediaItemSeekable()) return;
         long to = Math.max(0, p.getCurrentPosition() + seconds * 1000L), end = p.getDuration();
         long now = p.getCurrentTimeline().getWindow(p.getCurrentMediaItemIndex(), new Timeline.Window()).getDefaultPositionMs();
@@ -307,6 +332,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             // On the page it heads the choices; in fullscreen they take its room, and the middle.
             else if (v == name) seen &= isFull != choosing;
             else if (v == pause) seen &= !(isFull && choosing);
+            seen &= !isPopup;
             float to = seen ? 1 : 0;
             // Unseen, it is not there to be tapped.
             if (to > 0) v.setVisibility(VISIBLE);
@@ -315,7 +341,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (revealed && isOpen()) time();
         // The captions make way for the controls.
         if (isFull) requestLayout();
-        if (!isFull || choosing || !revealed || !Playback.get(getContext()).isPlaying()) return;
+        if (!isFull || choosing || !revealed || !Playback.player().isPlaying()) return;
         // Longer for who asked the phone for more time.
         postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
                 .getRecommendedTimeoutMillis(SHOWN_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS));
@@ -324,7 +350,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private void time() {
         removeCallbacks(tick);
         if (!isOpen()) return;
-        Player p = Playback.get(getContext());
+        Player p = Playback.player();
         boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
         int now = (int) (p.getCurrentPosition() / 1000), end = known ? (int) (p.getDuration() / 1000) : 0;
         if (!dragging) {
@@ -338,13 +364,19 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
         boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
         // Idle: not begun, or broken off.
-        boolean on = p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
+        boolean on = Playback.on(p);
         pause.setImageResource(on ? R.drawable.pause : R.drawable.play);
         pause.setContentDescription(getContext().getString(on ? R.string.pause : R.string.play));
         // Faint while there is nothing to pause yet.
         pause.setImageAlpha(waiting ? 80 : 255);
         picture.setKeepScreenOn(on);
-        if (p.isPlaying() && revealed) postDelayed(tick, 500);
+        // The sound goes on without the screen; then there is nothing to move.
+        if (p.isPlaying() && revealed && getWindowVisibility() == VISIBLE) postDelayed(tick, 500);
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) time();
     }
 
     static String clock(int s) {
@@ -382,7 +414,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if (isFull) canvas.drawColor(0xFF000000);
+        if (isFull || isPopup) canvas.drawColor(0xFF000000);
         else canvas.drawPaint(water);
     }
 
@@ -393,6 +425,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int w = r - l, h = b - t, side = px(24);
         int left = edge.left + side, right = w - edge.right - side;
+        if (isPopup) {
+            picture(0, 0, w, h);
+            captions.fit(picture.getWidth(), picture.getHeight());
+            put(captions, picture.getLeft(), picture.getTop(), picture.getRight(), picture.getBottom());
+            return;
+        }
         if (isFull) {
             picture(0, 0, w, h);
             for (View v : new View[] {jump, shade}) put(v, 0, 0, w, h);

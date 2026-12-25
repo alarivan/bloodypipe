@@ -39,6 +39,8 @@ struct Choosing {
     sound: str = ""
     /// The one tapped, among several of a language.
     subtitle: str = ""
+    /// The automatic subtitles chosen, for this video only; empty for none.
+    automatic: str = ""
     speed: u64 = 100
     pitch: i64 = 0
 }
@@ -92,7 +94,12 @@ fn choosing(mut a: App, e: Event) {
             if !options(a).any({ o => o.key == e.text && o.on }) { pick(mut a, e.text) }
             a.choosing.level = "rows"
         }
-        "tracks" => if (try std.json.decode<Tracks>(e.text)).ok() is .Some(found) { a.choosing.found = found.clone() }
+        "tracks" => if (try std.json.decode<Tracks>(e.text)).ok() is .Some(found) {
+            a.choosing.found = found.clone()
+            // The player lists the automatic ones too, which are offered by themselves and never picked by language.
+            let made = automatic_of(a)
+            a.choosing.found.subtitles.retain({ t => !made.any({ c => c.name == t.name }) })
+        }
         "network" => a.metered = e.text == "metered"
         _ => {}
     }
@@ -105,13 +112,20 @@ fn pick(mut a: App, key: str) {
             a.save = true
         }
         "subtitles" => if key.is_empty() {
-            a.saved.subtitles = ""
-            a.save = true
+            // Where only automatic ones showed, what is remembered stays.
+            if subtitle(a).is_some() {
+                a.saved.subtitles = ""
+                a.save = true
+            }
+            a.choosing.automatic = ""
+        } else if automatic_of(a).any({ c => c.name == key }) {
+            a.choosing.automatic = key.clone()
         } else {
             for t in a.choosing.found.subtitles {
                 if t.name != key { continue }
                 a.saved.subtitles = t.language.clone()
                 a.choosing.subtitle = key.clone()
+                a.choosing.automatic = ""
                 a.save = true
             }
         }
@@ -125,7 +139,7 @@ fn pick(mut a: App, key: str) {
 fn wish(a: App) -> Wish {
     let height = height(a)
     let most = if height == 0 && a.metered { METERED } else { 0 }
-    let subtitles = if subtitle(a) is .Some(t) { t.name.clone() } else { "" }
+    let subtitles = shown_subtitles(a)
     let live = a.choosing.found.live
     let speed = if live { 100 } else { a.choosing.speed }
     let pitch = if live { 0 } else { a.choosing.pitch }
@@ -167,6 +181,16 @@ fn subtitle(a: App) -> Option<Track> {
     for t in all { if t.language.lower() == want { return .Some(t.clone()) } }
     for t in all { if main_language(t.language) == main_language(want) { return .Some(t.clone()) } }
     .None
+}
+
+/// The automatic subtitles the video playing has.
+fn automatic_of(a: App) -> Vec<Caption> { if a.playing is .Some(p) { p.automatic.clone() } else { [] } }
+
+/// The name of the subtitles to show: the automatic ones chosen, or those of the language remembered; empty for none.
+fn shown_subtitles(a: App) -> str {
+    if !a.choosing.automatic.is_empty() { a.choosing.automatic.clone() }
+    else if subtitle(a) is .Some(t) { t.name.clone() }
+    else { "" }
 }
 
 /// Each name once: the playlist lists a track once for each of its bit rates.
@@ -219,8 +243,9 @@ fn rows(a: App) -> Vec<Choice> {
     let now = a.choosing.found.now
     let quality = if h > 0 { "${h}p" } else if now > 0 { "Auto, ${now}p" } else { "Auto" }
     let out: Vec<Choice> = [setting("quality", "Quality", quality)]
-    let none = a.choosing.found.subtitles.is_empty()
-    let subtitles = if subtitle(a) is .Some(t) { read_as(t.name, t) } else if none { "None" } else { "Off" }
+    let none = a.choosing.found.subtitles.is_empty() && automatic_of(a).is_empty()
+    let subtitles = if !a.choosing.automatic.is_empty() { a.choosing.automatic.clone() }
+        else if subtitle(a) is .Some(t) { read_as(t.name, t) } else if none { "None" } else { "Off" }
     out.push(Choice { off: none, ..setting("subtitles", "Subtitles", subtitles) })
     let all = once(a.choosing.found.sounds)
     let chosen = sound(a, all)
@@ -243,9 +268,10 @@ fn options(a: App) -> Vec<Choice> {
             out.push(choice("0", if now > 0 { "Auto, now ${now}p" } else { "Auto" }, h == 0))
         }
         "subtitles" => {
-            let chosen = if subtitle(a) is .Some(t) { t.name.clone() } else { "" }
+            let chosen = shown_subtitles(a)
             out.push(choice("", "Off", chosen.is_empty()))
             for t in once(a.choosing.found.subtitles) { out.push(choice(t.name, read_as(t.name, t), t.name == chosen)) }
+            for c in automatic_of(a) { out.push(choice(c.name, c.name, c.name == chosen)) }
             out.push(Choice { phone: true, ..choice("style", "Size and style", false) })
         }
         "sound" => {

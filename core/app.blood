@@ -9,6 +9,7 @@ namespace bloodpipe.core
 /// - `play`: a listed row's id; a video plays, a channel or playlist opens. `link`: an address from another app.
 /// - `at`: how far the video is and how long, in seconds: "31 213", a live one "31 0", with " stopped" after it when it no
 ///   longer plays. `id` is its `Playing.id`, which may just have been closed. `broken`: its stream stopped working. `close`: the video.
+/// - `small`: back from the video's page; it goes on in a strip, one that failed is closed. `large`: the strip was tapped.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.
@@ -154,7 +155,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "group" => join(mut a, e.text, true)
         "join" => join(mut a, e.text, false)
         "link" => if read_link(e.text) is .Some(l) {
-            play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start)
+            // A time in it is jumped to even when the video is the small one.
+            if l.start > 0 || !enlarge(mut a, l.id) { play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start) }
         } else {
             a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a link to a YouTube video." })
         }
@@ -163,8 +165,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => a.playing = .None
+        "small" => shrink(mut a)
+        "large" => if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
         "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
-        "retry" => if a.playing is .Some(p) {
+        // Under a small video it is the list that failed.
+        "retry" => if a.playing is .Some(p) && !p.small {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         } else if !a.pages.is_empty() { again(mut a) }
             else if a.state == "failed" { find(mut a) }

@@ -29,6 +29,33 @@ pub struct Playing {
     /// The playback choices shown, none while closed, and what the player is to do; both made for each frame.
     pub choices: Vec<Choice> = []
     pub wish: Wish = Wish {}
+    /// In the strip under the lists, not on its page.
+    pub small: bool = false
+    pub automatic: Vec<Caption> = []
+}
+
+/// Subtitles YouTube's machine made: they are not in the playlist, each is a file of its own.
+@derive(std.Json)
+pub struct Caption {
+    pub name: str = ""
+    pub language: str = ""
+    pub url: str = ""
+}
+
+/// Back from the video's page, which goes on small; one that failed there is closed.
+fn shrink(mut a: App) {
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    if p.state == "failed" && !p.small { return }
+    a.choosing.level = ""
+    a.playing = .Some(Playing { small: true, ..p })
+}
+
+/// Makes the small video large again when it is `video`, which then needs no new start.
+fn enlarge(mut a: App, video: str) -> bool {
+    let .Some(p) = std.mem.take(mut a.playing) else { return false }
+    let same = p.small && p.state != "failed" && p.video.id == video
+    a.playing = .Some(Playing { small: p.small && !same, ..p })
+    same
 }
 
 /// Starts on `video`, at `start` seconds.
@@ -117,7 +144,9 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     let video = p.video.id.clone()
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
-        a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), ..p })
+        // A file does not follow a live stream.
+        let made = if is_live(root) { [] } else { automatic(root) }
+        a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
         // A live stream's would be the day it was announced.
         if is_live(root) { return }
         a.dating = new_id(mut a)
@@ -144,6 +173,21 @@ fn describe(mut p: Playing, root: std.json.Value) {
 }
 
 fn is_live(root: std.json.Value) -> bool { dig(root, "videoDetails.isLive") is .Some(live) && (live.as_bool() ?? false) }
+
+/// The player's automatic subtitles. As SRT they are whole lines with no looks of their own; VTT builds them up word by
+/// word, and TTML would override the phone's caption settings.
+fn automatic(root: std.json.Value) -> Vec<Caption> {
+    let out: Vec<Caption> = []
+    let .Some(all) = dig(root, "captions.playerCaptionsTracklistRenderer.captionTracks") else { return out }
+    for i in 0..all.len() {
+        let .Some(t) = child(all, i) else { continue }
+        let url = words(t, "baseUrl")
+        if words(t, "kind") != "asr" || url.is_empty() { continue }
+        let name = "${words(t, "name").replace(" (auto-generated)", "")}, automatic"
+        if !out.any({ c => c.name == name }) { out.push(Caption { name, language: words(t, "languageCode"), url: "$url&fmt=srt" }) }
+    }
+    out
+}
 
 /// "23.7M views"
 fn views(n: u64) -> str {
