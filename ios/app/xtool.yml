@@ -1,0 +1,8 @@
+version: 1
+bundleID: app.bloodypipe
+product: Bloodypipe
+infoPath: Info.plist
+iconPath: Resources/AppIcon.png
+extensions:
+  - product: BloodypipeShare
+    infoPath: Support/Share-Info.plist

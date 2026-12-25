@@ -1,0 +1,6 @@
+/// `bloodypipe.core` as a static library for the iPhone.
+Package {
+    name: "bloodypipe.ios"
+    deps: [Dep { name: "bloodypipe.core" }]
+    ffi: Ffi { symbols: ["bloodypipe_*"] }
+}

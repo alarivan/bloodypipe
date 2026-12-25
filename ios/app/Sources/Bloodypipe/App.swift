@@ -1,0 +1,123 @@
+import UIKit
+
+@main final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions how: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // iOS also starts the app without a screen, when what it was downloading is here.
+        _ = Brain.it
+        _ = Downloads.it
+        return true
+    }
+
+    func application(_ app: UIApplication, handleEventsForBackgroundURLSession name: String, completionHandler done: @escaping () -> Void) {
+        Downloads.it.woken(done)
+    }
+
+    /// Swiped away while it plays.
+    func applicationWillTerminate(_ app: UIApplication) {
+        Playback.it.over()
+        Brain.it.settle()
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private static let kept = "app.bloodypipe.search"
+    /// Whether Blood was told how the app begins: iOS may take the screen of an app that goes on, and bring it back.
+    private static var begun = false
+    /// The text's size and the contrast the screen was drawn with.
+    private var size: UIContentSizeCategory?, contrast: UIAccessibilityContrast?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        self.window = window
+        Look.dark = scene.traitCollection.userInterfaceStyle == .dark
+        size = scene.traitCollection.preferredContentSizeCategory
+        contrast = scene.traitCollection.accessibilityContrast
+        scene.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self, UITraitAccessibilityContrast.self]) { [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+            // In the background iOS turns it dark and light for its own pictures of the app.
+            if scene.activationState != .background { self?.compare(scene) }
+        }
+        let searched = session.stateRestorationActivity?.userInfo?["query"] as? String ?? ""
+        let link = options.urlContexts.first.flatMap { SceneDelegate.link($0.url) }
+        // iOS ended the app while it was away: search again. Started by its icon, with no search to come back to: the app
+        // begins where it was asked to.
+        if !SceneDelegate.begun {
+            SceneDelegate.begun = true
+            if !searched.isEmpty { Brain.it.tell("restore", searched) } else if link == nil { Brain.it.tell("opens") }
+        }
+        draw()
+        window.makeKeyAndVisible()
+        if let link { screen?.receive(link) }
+    }
+
+    private var screen: Home? { window?.rootViewController as? Home }
+
+    /// The phone may have turned dark or light, or its text larger: then all is drawn anew.
+    private func compare(_ scene: UIWindowScene) {
+        let dark = scene.traitCollection.userInterfaceStyle == .dark, size = scene.traitCollection.preferredContentSizeCategory
+        let other = size != self.size || (dark != Look.dark && Look.name == "phone") || scene.traitCollection.accessibilityContrast != contrast
+        // Not from under a browser, a folder to choose or a sheet: once that is closed.
+        if other, screen?.presentedViewController != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak scene] in if let scene, scene.activationState != .background { self?.compare(scene) } }
+            return
+        }
+        Look.dark = dark
+        self.size = size
+        contrast = scene.traitCollection.accessibilityContrast
+        if other { draw() }
+    }
+
+    /// The screen anew, in the look's colours.
+    func draw() {
+        let before = screen?.giveWay()
+        window?.overrideUserInterfaceStyle = Look.name == "phone" ? .unspecified : Look.here.light ? .light : .dark
+        window?.rootViewController = Home(before)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NameField.carried = nil }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts all: Set<UIOpenURLContext>) {
+        if let link = all.first.flatMap({ SceneDelegate.link($0.url) }) { screen?.receive(link) }
+    }
+
+    /// The YouTube address in one of ours, "bloodypipe:https://youtu.be/…", or in one meant for YouTube's own app; nil
+    /// for one that only opens the app.
+    static func link(_ url: URL) -> String? {
+        let text = url.absoluteString
+        guard let colon = text.firstIndex(of: ":") else { return nil }
+        let ours = text[..<colon].lowercased() == "bloodypipe"
+        var bare = String(text[text.index(after: colon)...].drop { $0 == "/" })
+        guard !bare.isEmpty else { return nil }
+        if ours { bare = bare.removingPercentEncoding ?? bare }
+        // After "//" a browser takes "https:" for a server without its port, and drops the colon.
+        for web in ["https", "http"] where bare.hasPrefix("\(web)//") { bare = "\(web)://\(bare.dropFirst(web.count + 2))" }
+        if ours || bare.hasPrefix("https://") || bare.hasPrefix("http://") { return bare }
+        // "youtube://www.youtube.com/watch?v=…", "youtube://watch?v=…" or "vnd.youtube:dQw4w9WgXcQ?t=30"
+        let host = bare.prefix { $0 != "/" && $0 != "?" }.lowercased()
+        if host == "youtu.be" || host == "youtube.com" || host.hasSuffix(".youtube.com") { return "https://\(bare)" }
+        return bare.contains("/") || bare.hasPrefix("watch?") || bare.hasPrefix("playlist?") ? "https://www.youtube.com/\(bare)" : "https://youtu.be/\(bare)"
+    }
+
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        guard !Brain.it.query.isEmpty else { return nil }
+        let now = NSUserActivity(activityType: SceneDelegate.kept)
+        now.addUserInfoEntries(from: ["query": Brain.it.query])
+        return now
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        if let scene = scene as? UIWindowScene { compare(scene) }
+        Picture.it.seen(true)
+        // Another day may have begun.
+        Brain.it.tell("shown")
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        // The phone's own brightness again.
+        Levels.full(false)
+        // The sound goes on; the picture is not fetched for no one.
+        Picture.it.seen(false)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) { if Picture.it.superview is Page, screen?.prefersStatusBarHidden == true { Levels.full(true) } }
+}

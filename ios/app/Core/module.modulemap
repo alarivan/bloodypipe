@@ -1,0 +1,4 @@
+module BloodypipeCore {
+    header "bloodypipe.h"
+    export *
+}

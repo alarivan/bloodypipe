@@ -2,3 +2,9 @@
 .gradle/
 build/
 local.properties
+
+# The iPhone app: its library and what xtool builds.
+ios/app/BloodypipeCore.xcframework/
+ios/app/.build/
+ios/app/.bsp/
+ios/app/xtool/
