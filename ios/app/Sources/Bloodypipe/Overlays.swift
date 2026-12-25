@@ -122,6 +122,7 @@ import UIKit
         self.look = look
         super.init(frame: CGRect(x: 0, y: 0, width: 104, height: 104))
         isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
         alpha = 0
         // A dim disk of its own, so it can be read on any picture.
         ground.frame = bounds

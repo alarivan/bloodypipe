@@ -609,9 +609,11 @@ import UIKit
             put(v, x - a / 2, top, x + a / 2, top + 32)
         }
         let line1 = ceil(at.font.lineHeight), long = ceil(length.sizeThatFits(.zero).width), named = ceil(name.font.lineHeight)
+        // Also while it is not seen: a phone turned by hand would let it grow from what it was.
+        put(shade, 0, 0, w, h)
         if isFull {
             film(0, 0, w, h)
-            for v in [jump, shade] as [UIView] { put(v, 0, 0, w, h) }
+            put(jump, 0, 0, w, h)
             put(dim, max(0, w - safe.right - 480), 0, w, h)
             let top = max(safe.top, 0) + 36, foot = h - max(safe.bottom, 12) - 44
             middle(back, left + 8, top)
@@ -686,9 +688,24 @@ import UIKit
         let low = isFull && revealed ? min(p.maxY, h - max(safe.bottom, 12) - 76) : p.maxY
         put(captions, p.minX, p.minY, isFull && choosing ? min(p.maxX, right - 270) : p.maxX, low - 8)
         // In fullscreen as wide as the screen: beside a tall picture there is room as well.
-        let from = isFull ? left + 40 : p.minX + 24, to = isFull ? right - 40 : p.maxX - 24, high = why.high(to - from)
-        // There above the signs for the next and the one before, which a queue has in the middle, and never off the top.
-        let over = isFull ? max(safe.top + 8, now?.queue != nil ? p.midY - 56 - high : p.midY - high / 2) : p.midY - high / 2
+        var from = 0.0, to = 0.0, high = 0.0, over = 0.0
+        func stand(_ side: CGFloat) {
+            from = (isFull ? left : p.minX + 24) + side
+            to = (isFull ? right : p.maxX - 24) - side
+            high = why.high(to - from)
+            // There above the signs for the next and the one before, which a queue has in the middle, and never off the top.
+            over = !isFull ? p.midY - high / 2 : max(safe.top + 8, now?.queue != nil ? p.midY - 56 - high : p.midY - high / 2)
+            // Beside the way back, where it reaches that high.
+            if isFull, side == 0, over < back.center.y + 24 { stand(40) }
+        }
+        why.font = font(16, .light)
+        stand(0)
+        // Large words on a small screen may find no room above the signs or the time line: then they are less large.
+        let floor = now?.queue != nil ? h / 2 - 32 : h - max(safe.bottom, 12) - 72
+        while isFull, !why.isHidden, over + high > floor, why.font.pointSize > 16 {
+            why.font = why.font.withSize(why.font.pointSize - 2)
+            stand(0)
+        }
         put(why, from, over - 24, to, over + high + 24)
         // It has the title's place first.
         name.isHidden = isFull && !why.isHidden && over < name.frame.maxY
