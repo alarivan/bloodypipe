@@ -368,11 +368,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             query = now;
             find = filter;
             field.setHint(find == null ? R.string.search : R.string.search_history);
-            if (!field.hasFocus()) {
-                field.setText(said());
-                // One too long to fit shows its start.
-                field.setSelection(0);
-            }
+        }
+        // A link that was pasted opened, and left the search as it was.
+        if (!field.hasFocus() && !said().contentEquals(field.getText())) {
+            field.setText(said());
+            // One too long to fit shows its start.
+            field.setSelection(0);
         }
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
@@ -431,6 +432,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setSelectionFromTop(videos.line(row) + 1, y);
     }
 
+    /** After a key of a real keyboard a list begins at the first it can select, which the header is not. */
+    private void keyed() {
+        if (!results.isInTouchMode()) results.post(() -> results.scrollListBy(-head.view.getHeight()));
+    }
+
     /**
      * Fills the list. One left comes back where it was, and rows stay under the finger when others come above.
      *
@@ -465,8 +471,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (turned) {
             int[] place = places.getOrDefault(next, new int[] {-1, 0});
             results.setSelectionFromTop(videos.line(place[0]) + 1, place[1]);
+            if (place[0] < 0) keyed();
         } else if (fresh) {
             results.setSelectionFromTop(0, 0);
+            keyed();
         } else if (at > 0) {
             for (int i = 0; i < ids.length; i++) {
                 int row = videos.find(ids[i]);

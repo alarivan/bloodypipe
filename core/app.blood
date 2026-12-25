@@ -5,7 +5,7 @@ namespace bloodypipe.core
 /// - `start`: what was last to be saved in saved.json. `history`: in history.json.
 /// - `typing`: the search field now, which on the history page filters it. `forget`: a search made before.
 /// - `unwatch`: a video, by its id, out of the history. `forget_all`: all of it, asked first. `scrolled`: the list was. `shown`: the app is in front again.
-/// - `search`: what for; empty goes back to the empty page. `restore`: the same, not made by hand.
+/// - `search`: what for, or a link pasted, which opens; empty goes back to the empty page. `restore`: the same, not made by hand.
 /// - `more`: the list's end is near. `retry`: once more what failed last.
 /// - `play`: a listed row's id; a video plays, a channel or playlist opens. `link`: an address from another app.
 /// - `at`: how far the video is and how long, in seconds: "31 213", a live one "31 0", with " stopped" after it when it no
@@ -174,6 +174,7 @@ pub struct App {
     id: u64 = 0
     suggesting: u64 = 0
     searching: u64 = 0
+    guessing: u64 = 0
     opening: u64 = 0
     dating: u64 = 0
     asks: Vec<Ask> = []
@@ -251,6 +252,9 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.save = true
         }
         "search" | "restore" => {
+            if e.t == "search" {
+                if pasted(e.text) is .Some(l) { follow_link(mut a, l); return }
+            }
             a.pages = []
             stop_renewing(mut a)
             a.search_key = new_key(mut a)
@@ -259,9 +263,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.next = ""
             a.state = "ready"
             a.searching = 0
+            a.guessing = 0
             if !a.query.is_empty() {
                 if e.t == "search" { remember(mut a, a.query.clone()) }
                 find(mut a)
+                if e.t == "search" { guess(mut a) }
             }
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
@@ -302,12 +308,9 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "back" => back(mut a)
         "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { choose(mut a, i) } }
         "subscribe" => subscribe(mut a)
-        "link" => if read_link(e.text) is .Some(l) {
-            // A time in it is jumped to even when the video is the small one.
-            if l.start > 0 || !enlarge(mut a, l.id) { play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start) }
-        } else {
+        "link" => if read_link(e.text) is .Some(l) { follow_link(mut a, l) } else {
             leave(mut a)
-            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a link to a YouTube video." })
+            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a YouTube link." })
         }
         "at" => {
             // It works; should it break later, that is another matter.
@@ -338,7 +341,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         } else if !a.pages.is_empty() { again(mut a) }
             else if a.state == "failed" { find(mut a) }
-        "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.opening { opened(mut a, e.ok, body) }
+        "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.guessing { if e.ok { guessed(mut a, body) } } else if e.id == a.opening { opened(mut a, e.ok, body) }
             else if e.id == a.dating { if e.ok { dated(mut a, body) } }
             else if e.id == a.suggesting { if e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) } }
             else if e.id == a.queue.asked { queue_more(mut a, e.ok, body) }
@@ -429,7 +432,7 @@ fn lists(mut a: App) -> Frame {
     } else if top_mine(a) is .Some(i) {
         f.tabs.push(Tab { text: a.shelf.own[i].name.clone(), on: true })
         f.head = list_head(a)
-    } else if a.pages[n - 1].kind == "channel" {
+    } else if a.pages[n - 1].kind == "channel" && a.pages[n - 1].address.is_empty() {
         for s in a.pages[n - 1].tabs { f.tabs.push(Tab { text: s.name.clone(), on: s.name == a.pages[n - 1].tab }) }
         let followed = follows(a, a.pages[n - 1].id)
         f.head = .Some(Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].count.clone(), followed })

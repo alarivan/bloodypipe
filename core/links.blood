@@ -1,13 +1,15 @@
-/// YouTube addresses, as other apps open or share them.
+/// YouTube addresses, as other apps open or share them and as they are pasted into the search; a video's id there too.
 namespace bloodypipe.core
 
-/// The video a link names, and the second to start at.
+/// What a link names: a video and the second to start at, a `playlist`, a `channel`, or one `named` by its address, whose
+/// id YouTube has to be asked for.
 struct Link {
+    kind: str = "video"
     id: str
     start: u64 = 0
 }
 
-/// The first YouTube video named in `text`, which may have words around its address.
+/// The first thing of YouTube's named in `text`, which may have words around its address.
 fn read_link(text: str) -> Option<Link> {
     for word in std.text.split_whitespace(text) {
         let from = if (try word.find("://")).ok() is .Some(at) { at + 3 } else { 0 }
@@ -20,11 +22,22 @@ fn read_link(text: str) -> Option<Link> {
         let host = path[0].lower()
         let first = if path.len() > 1 { path[1].clone() } else { "" }
         let second = if path.len() > 2 { path[2].clone() } else { "" }
-        let named = if host == "youtu.be" { first } else if !HOSTS.any({ h => h == host }) { "" } else {
+        let ours = HOSTS.any({ h => h == host })
+        let named = if host == "youtu.be" { first } else if !ours { "" } else {
             match first { "watch" => parameter(query, "v"), "shorts" | "live" | "embed" | "v" => second, _ => "" }
         }
-        let id = named[0..named.skip_bytes(0, { c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' })].clone()
-        // What follows it may be the sentence's: a bracket, a full stop.
+        let id = id_in(named)
+        if ours && first == "playlist" {
+            let list = id_in(parameter(query, "list"))
+            // A mix is made for whoever asks and has no page.
+            if !list.is_empty() && !list.starts_with("RD") { return .Some(Link { kind: "playlist", id: list }) }
+        }
+        if ours && first == "channel" && !id_in(second).is_empty() { return .Some(Link { kind: "channel", id: id_in(second) }) }
+        if ours && (first.starts_with("@") || first == "c" || first == "user") {
+            let name = if first.starts_with("@") { first } else { "$first/$second" }
+            while [".", ",", ";", ":", "!", "?", ")", ">", "\"", "'"].any({ c => name.ends_with(c) }) { name = name[0..name.len() - 1].clone() }
+            if name.len() > 1 && !name.ends_with("/") { return .Some(Link { kind: "named", id: "https://www.youtube.com/$name" }) }
+        }
         if id.len() != ID { continue }
         let t = parameter(query, "t")
         return .Some(Link { id, start: seconds(if t.is_empty() { parameter(query, "start") } else { t }) })
@@ -36,6 +49,51 @@ const HOSTS: [str; 5] = ["youtube.com", "www.youtube.com", "m.youtube.com", "mus
 
 /// How long a video's id is.
 const ID: u64 = 11
+
+/// As far as `text` can be an id: what follows may be the sentence's.
+fn id_in(text: str) -> str { text[0..text.skip_bytes(0, { c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' })].clone() }
+
+/// The link that `text` is, when it is nothing else.
+fn pasted(text: str) -> Option<Link> { if std.text.split_whitespace(text).len() == 1 { read_link(text) } else { .None } }
+
+fn follow_link(mut a: App, l: Link) {
+    match l.kind {
+        "playlist" => {
+            shrink(mut a)
+            tapped(mut a, Video { kind: "playlist", id: l.id.clone() })
+        }
+        "channel" => visit(mut a, Video { kind: "channel", id: l.id.clone() })
+        "named" => {
+            shrink(mut a)
+            let key = new_key(mut a)
+            a.pages.push(Page { key, kind: "channel", address: l.id.clone(), tab: "Videos" })
+            load(mut a, a.pages.len() - 1)
+        }
+        _ => open_linked(mut a, Video { id: l.id.clone() }, l.start)
+    }
+}
+
+/// A time to start at is jumped to even when the video is the small one.
+fn open_linked(mut a: App, move v: Video, start: u64) {
+    if start == 0 && enlarge(mut a, v.id) { return }
+    v.image = "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg"
+    play(mut a, move v, start)
+}
+
+/// What was searched for may be a video's id, or a word as long: YouTube is asked whether there is such a video.
+fn guess(mut a: App) {
+    if a.query.len() != ID || id_in(a.query) != a.query { return }
+    a.guessing = new_id(mut a)
+    a.asks.push(Ask { id: a.guessing, url: "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fyoutu.be%2F${a.query}" })
+}
+
+/// There is: it opens over the results, unless something was opened from them meanwhile.
+fn guessed(mut a: App, body: [u8]) {
+    if !a.pages.is_empty() || page_shown(a) { return }
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    let video = Video { id: a.query.clone(), title: words(root, "title"), channel: words(root, "author_name") }
+    open_linked(mut a, move video, 0)
+}
 
 fn parameter(query: str, name: str) -> str {
     for part in query.split("&") { if part.starts_with("$name=") { return part[name.len() + 1..].clone() } }

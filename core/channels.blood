@@ -51,6 +51,8 @@ struct Page {
     /// What the history page is filtered by.
     find: str = ""
     id: str = ""
+    /// Of a channel known only by it, until YouTube has said the id.
+    address: str = ""
     name: str = ""
     image: str = ""
     /// How many there are: a channel's subscribers, a YouTube playlist's videos.
@@ -79,6 +81,11 @@ fn load(mut a: App, i: u64) {
     let id = new_id(mut a)
     a.pages[i].asked = id
     a.pages[i].state = "loading"
+    if !a.pages[i].address.is_empty() {
+        let body = "{${web(tongue(a))},\"url\":${std.json.encode(a.pages[i].address)}}"
+        a.asks.push(Ask { id, url: "https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false", body })
+        return
+    }
     let browse = a.pages[i].id.clone()
     let params = ""
     if a.pages[i].kind == "playlist" { browse = "VL$browse" }
@@ -206,6 +213,14 @@ fn arrived(mut a: App, id: u64, ok: bool, body: [u8]) {
         a.pages[i].state = "failed"
         if !ok { return }
         let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+        if !a.pages[i].address.is_empty() {
+            let channel = words(root, "endpoint.browseEndpoint.browseId")
+            if channel.is_empty() { return }
+            a.pages[i].id = channel
+            a.pages[i].address = ""
+            load(mut a, i)
+            return
+        }
         fill(mut a, i, root)
         return
     }
