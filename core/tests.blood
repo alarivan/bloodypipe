@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// A video, a live stream, one to come and the way to more, in the shape YouTube answers.
 const ANSWER: str = """

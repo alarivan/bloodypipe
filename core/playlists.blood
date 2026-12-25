@@ -1,5 +1,5 @@
 /// One's own playlists and the YouTube ones kept: their file, their pages, and the lines to put a video in them.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 @derive(std.Json)
 pub struct Playlist {

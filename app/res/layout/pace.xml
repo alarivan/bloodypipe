@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Speed and pitch, in the place of the playback choices' lines. -->
-<app.bloodpipe.Pace xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+<app.bloodypipe.Pace xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical">
-    <app.bloodpipe.Dial android:layout_width="match_parent" android:layout_height="wrap_content" />
-    <app.bloodpipe.Dial android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
+    <app.bloodypipe.Dial android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <app.bloodypipe.Dial android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
     <TextView android:id="@+id/reset" style="@style/Word.Small" android:layout_gravity="center_horizontal" android:text="@string/reset" />
-</app.bloodpipe.Pace>
+</app.bloodypipe.Pace>

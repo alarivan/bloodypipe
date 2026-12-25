@@ -2,12 +2,12 @@
 <!-- The one way a video or a playlist is shown in a list; in the history, with a button that forgets it, and in the queue
      and one's own playlists with a handle to drag it by. Nothing in it takes focus: a list ignores taps on rows holding
      something that does. -->
-<app.bloodpipe.Row xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+<app.bloodypipe.Row xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
     android:layout_height="wrap_content" android:paddingHorizontal="20dp" android:paddingVertical="4dp"
     android:background="@drawable/marked" android:descendantFocusability="blocksDescendants">
     <!-- A playlist's stands before the edge of the next. -->
     <FrameLayout android:id="@+id/stack" android:layout_width="wrap_content" android:layout_height="wrap_content">
-        <app.bloodpipe.Thumbnail android:id="@+id/image" android:layout_width="128dp" android:layout_height="72dp" android:background="@drawable/round"
+        <app.bloodypipe.Thumbnail android:id="@+id/image" android:layout_width="128dp" android:layout_height="72dp" android:background="@drawable/round"
             android:clipToOutline="true" android:scaleType="centerCrop" android:importantForAccessibility="no" />
     </FrameLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -25,4 +25,4 @@
     <ImageView android:id="@+id/handle" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_vertical"
         android:layout_marginEnd="-12dp" android:scaleType="center" android:src="@drawable/handle" android:importantForAccessibility="no"
         android:visibility="gone" />
-</app.bloodpipe.Row>
+</app.bloodypipe.Row>

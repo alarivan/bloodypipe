@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// A player's answer with automatic subtitles in English, beside the video's own.
 fn made(body: str) -> str {

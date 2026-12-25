@@ -1,5 +1,5 @@
 /// What to search for: the searches made before, and YouTube's suggestions for what is being typed.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Searches remembered, and lines shown: more than fit above a keyboard.
 const PAST: u64 = 100

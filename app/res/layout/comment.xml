@@ -5,7 +5,7 @@
     android:paddingHorizontal="24dp" android:paddingVertical="6dp" android:descendantFocusability="blocksDescendants">
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
         android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
-    <app.bloodpipe.Linked android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
+    <app.bloodypipe.Linked android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_below="@id/title" android:ellipsize="end" android:lineSpacingMultiplier="1.2" android:textColor="@color/text"
         android:textColorLink="@color/text" android:textFontWeight="350" android:textSize="14sp" android:translationZ="1dp"
         android:outlineProvider="none" />

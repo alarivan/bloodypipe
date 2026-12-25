@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// 2026-12-24 as the phone's local time tells it: its midnight, and noon.
 const MIDNIGHT: u64 = 1_798_070_400

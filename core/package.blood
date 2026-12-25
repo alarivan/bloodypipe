@@ -1,2 +1,2 @@
-/// What Bloodpipe knows and decides. No platform code, so `blood test` runs on this machine.
-Package { name: "bloodpipe.core" }
+/// What Bloodypipe knows and decides. No platform code, so `blood test` runs on this machine.
+Package { name: "bloodypipe.core" }

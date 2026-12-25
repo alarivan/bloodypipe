@@ -1,5 +1,5 @@
 /// A held video: its row is marked and the words become what can be done with it. And what any deed by hand takes back.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Whether the video's page is shown, over everything else.
 fn page_shown(a: App) -> bool { if a.playing is .Some(p) { !p.small } else { false } }

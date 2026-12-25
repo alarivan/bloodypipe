@@ -1,5 +1,5 @@
 /// What was watched: kept per video in a file of its own, listed by day, and where a video goes on from.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Videos kept at most.
 const KEPT: u64 = 1000

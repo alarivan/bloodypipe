@@ -1,6 +1,6 @@
 /// Playing a video: YouTube's player is asked as its Vision Pro app does, which gets one playlist (HLS) with every
 /// quality, sound and subtitle, for live streams too, and has no script to run first.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 const AGENT: str = "com.google.visionos.youtube/1.04 (RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)"
 

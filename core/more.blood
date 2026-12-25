@@ -1,6 +1,6 @@
 /// The words on a video's page, what YouTube tells beside the video, and what the open word lists in the place of what
 /// the channel wrote.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Only what is used of what stands beside a video: 20 KB where the whole answer is 630.
 const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer.contents.runs.navigationEndpoint.urlEndpoint.url,itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel(text,badgeStyle)),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel))))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,onTap.watchEndpoint.startTimeSeconds))"

@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// What stands beside a video: its licence, the way to comments, the channel's chapters listed twice over YouTube's
 /// own, and among the suggestions a shelf of Shorts, a mix, a playlist and an ad.

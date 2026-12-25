@@ -1,5 +1,5 @@
 /// Playback choices: what the player found, what was chosen, what the choices show and what the player is to do.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// What Auto stays within where data costs.
 const METERED: u64 = 720

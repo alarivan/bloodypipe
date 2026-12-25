@@ -1,5 +1,5 @@
 /// A video's comments, asked for only once they are looked at, and the replies that open below one of them.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Only what a row shows: 24 KB where the whole answer is 266.
 const SHOWN: str = "onResponseReceivedEndpoints(reloadContinuationItemsCommand.continuationItems(commentThreadRenderer(commentViewModel.commentViewModel.commentKey,replies.commentRepliesRenderer.contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token),continuationItemRenderer.continuationEndpoint.continuationCommand.token),appendContinuationItemsAction.continuationItems(commentThreadRenderer(commentViewModel.commentViewModel.commentKey,replies.commentRepliesRenderer.contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token),commentViewModel.commentKey,continuationItemRenderer(continuationEndpoint.continuationCommand.token,button.buttonRenderer.command.continuationCommand.token))),frameworkUpdates.entityBatchUpdate.mutations(entityKey,payload.commentEntityPayload(author.displayName,properties(publishedTime,content.content),toolbar(likeCountNotliked,replyCount)))"

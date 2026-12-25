@@ -1,5 +1,5 @@
 /// A video's chapters, and the times written in texts about it.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 @derive(std.Json)
 pub struct Chapter {

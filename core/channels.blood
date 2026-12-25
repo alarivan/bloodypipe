@@ -1,6 +1,6 @@
 /// Channels and playlists: the pages that lie over the search, what YouTube is asked for them, and what its newer
 /// shapes hold.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The params of a channel's Videos tab.
 const VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"

@@ -1,5 +1,5 @@
 /// Speed and pitch, set on one panel among the playback choices: what it holds, and what it takes.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// A place a dial can stand.
 @derive(std.Json)

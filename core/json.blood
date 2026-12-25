@@ -1,5 +1,5 @@
 /// Finding things in YouTube's deep answers.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The `i`th element of a list or value of an object.
 fn child(n: std.json.Value, i: u64) -> Option<view std.json.Value> from { n } {

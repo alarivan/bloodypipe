@@ -1,6 +1,6 @@
 /// What YouTube answers in: the language and country chosen, or else the phone's, where they are offered. The app's
 /// own words stay English.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The languages offered, by YouTube's codes, each by its own name.
 const LANGUAGES: [(str, str); 22] = [

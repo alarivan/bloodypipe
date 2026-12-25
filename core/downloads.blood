@@ -1,6 +1,6 @@
 /// What is kept on the phone to watch: the list of it, in downloads.json, the one fetched at a time, its page, and the
 /// lines to choose what to keep of a video. The host fetches, joins and stores; all else is decided here.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Requests for a download that may not get through before it is given up.
 const ASKS_AGAIN: u64 = 3
@@ -48,7 +48,7 @@ pub struct Fetch {
     pub parts: Vec<Part> = []
     /// The user agent to fetch them as.
     pub agent: str = ""
-    /// The file to make of them, and where: a folder chosen, or empty for Download/Bloodpipe.
+    /// The file to make of them, and where: a folder chosen, or empty for Download/Bloodypipe.
     pub name: str = ""
     pub mime: str = ""
     pub folder: str = ""
@@ -565,7 +565,7 @@ fn tapped_download(mut a: App, id: str) {
 
 /// The folder files go to, as it is shown.
 fn folder_words(a: App) -> str {
-    if a.saved.folder.is_empty() { "Download / Bloodpipe" }
+    if a.saved.folder.is_empty() { "Download / Bloodypipe" }
     else if a.saved.folder_name.is_empty() { "Internal storage" }
     else { a.saved.folder_name.replace("/", " / ") }
 }

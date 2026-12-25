@@ -1,5 +1,5 @@
 /// The channels followed, and the feed of their newest videos.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Channels asked at once.
 const AT_ONCE: u64 = 6

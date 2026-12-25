@@ -1,5 +1,5 @@
 /// The queue: what plays after what, as long as the process lives.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The second past which "previous" goes to the video's start.
 const BEGUN: u64 = 5

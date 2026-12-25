@@ -1,5 +1,5 @@
 /// YouTube addresses, as other apps open or share them.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The video a link names, and the second to start at.
 struct Link {

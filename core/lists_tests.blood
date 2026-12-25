@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// A row of search results.
 fn hit(id: str, length: str) -> str {

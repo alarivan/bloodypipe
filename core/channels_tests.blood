@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 const P_VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"
 const P_SHORTS: str = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"

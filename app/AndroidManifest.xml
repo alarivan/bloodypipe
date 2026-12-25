@@ -10,7 +10,7 @@
     <!-- Downloading goes on outside the app, and says how far it is where that is allowed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:label="Bloodpipe" android:icon="@drawable/icon" android:theme="@style/App"
+    <application android:label="Bloodypipe" android:icon="@drawable/icon" android:theme="@style/App"
         android:allowBackup="false" android:enableOnBackInvokedCallback="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"

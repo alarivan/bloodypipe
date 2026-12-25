@@ -1,5 +1,5 @@
 /// The app's state. The host sends one `Event` at a time and shows the `Frame` it gets back.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// What `t` may be, with what is in `text`:
 /// - `start`: what was last to be saved in saved.json. `history`: in history.json.
@@ -135,7 +135,7 @@ pub struct Saved {
     /// What is no longer remembered.
     pub no_searches: bool = false
     pub no_watched: bool = false
-    /// The folder chosen for downloads, its address and name; empty for Download/Bloodpipe.
+    /// The folder chosen for downloads, its address and name; empty for Download/Bloodypipe.
     pub folder: str = ""
     pub folder_name: str = ""
     /// How downloads are named, `title` unless chosen otherwise.

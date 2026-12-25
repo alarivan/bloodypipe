@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// As the player reports them: a landscape video with each height in two codecs, three subtitles and one sound.
 const FILM: str = """

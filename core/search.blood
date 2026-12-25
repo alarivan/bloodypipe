@@ -1,5 +1,5 @@
 /// Searching YouTube: what to ask, and the videos and channels in the answer.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// A row of a list: a video, a channel or a playlist.
 @derive(std.Json)

@@ -1,5 +1,5 @@
 /// The settings: lines over the still page. A line opens its options, or more lines; a switch stays where it is.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// What the app can look like, by the names the host knows, the first unless chosen otherwise.
 const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone"), ("light", "Light"), ("dark", "Dark"), ("black", "Black")]

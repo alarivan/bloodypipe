@@ -1,6 +1,6 @@
 /// What can be kept of a video, chosen from the player's answer: each height it has, its sound alone and each of its
 /// subtitles. And the name the file gets.
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The highest picture kept as H.264 with AAC in an MP4, which everything plays; above it, or where there is none, VP9
 /// with Opus in a WebM.

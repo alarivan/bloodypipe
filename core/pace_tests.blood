@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// Each dial as "name value (said) stop/stops", with "reset" where it is offered.
 fn dials(mut a: App) -> str {

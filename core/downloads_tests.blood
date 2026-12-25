@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 fn stream(itag: u64, mime: str, label: str, size: u64, more: str) -> str {
     "{\"itag\":$itag,\"url\":\"https://v/$itag\",\"mimeType\":${std.json.encode(mime)},\"qualityLabel\":\"$label\",\"contentLength\":\"$size\"$more}"
@@ -344,7 +344,7 @@ test "the folder, the file names and Wi-Fi only are set in the settings, and kep
     let a = App {}
     does_it(mut a, "settings", "")
     does_it(mut a, "choose", "downloads")
-    assert set_lines(mut a) == "Folder Download / Bloodpipe; File names Title; Wi-Fi only ; "
+    assert set_lines(mut a) == "Folder Download / Bloodypipe; File names Title; Wi-Fi only ; "
     does_it(mut a, "choose", "folder")
     assert a.frame().errand is .Some(e) && e.what == "folder"
     does_it(mut a, "folder", "content://tree/primary%3AMovies%2FMine Movies/Mine")

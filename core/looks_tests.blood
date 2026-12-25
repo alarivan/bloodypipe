@@ -1,4 +1,4 @@
-namespace bloodpipe.core
+namespace bloodypipe.core
 
 /// The settings' lines as "key=value", an option or switch that is on starred.
 fn setting_lines(mut a: App) -> str {
