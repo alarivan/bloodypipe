@@ -8,3 +8,6 @@ ios/app/BloodypipeCore.xcframework/
 ios/app/.build/
 ios/app/.bsp/
 ios/app/xtool/
+# What Xcode keeps in its project for one Mac.
+ios/Bloodypipe.xcodeproj/*
+!ios/Bloodypipe.xcodeproj/project.pbxproj

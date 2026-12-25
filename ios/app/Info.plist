@@ -5,6 +5,7 @@
     <key>CFBundleDisplayName</key><string>Bloodypipe</string>
     <key>CFBundleShortVersionString</key><string>1.5</string>
     <key>CFBundleVersion</key><string>6</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <!-- The sound goes on outside the app, and with the screen off. -->
     <key>UIBackgroundModes</key><array><string>audio</string></array>
     <!-- Downloads stand in the Files app, under "On My iPhone". -->
