@@ -12,9 +12,9 @@ pub struct Word {
     pub mine: bool = false
 }
 
-fn ask_words(id: u64, typed: str) -> Ask {
+fn ask_words(id: u64, typed: str, t: Tongue) -> Ask {
     // Without `oe` the answer is not UTF-8.
-    let url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&xhr=t&oe=utf-8&hl=en&gl=US&q="
+    let url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&xhr=t&oe=utf-8&hl=${t.hl}&gl=${t.gl}&q="
     std.enc.push_percent(mut url, typed, .Component)
     Ask { id, url }
 }
@@ -50,6 +50,7 @@ fn words_for(past: Vec<str>, suggestions: Vec<str>, typed: str) -> Vec<Word> {
 
 /// Puts a search first among those remembered.
 fn remember(mut a: App, query: str) {
+    if a.saved.no_searches { return }
     let q = query.lower()
     let kept: Vec<str> = [query.clone()]
     for p in a.saved.searches { if p.lower() != q && kept.len() < PAST { kept.push(p.clone()) } }

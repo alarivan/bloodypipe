@@ -18,7 +18,9 @@ namespace bloodpipe.core
 ///   `chapters`: the chapter's name was tapped. `replies`: of a comment, by its id. `read_back`: from them.
 /// - `hold`: a listed video's id. While one is held, `tab` and `read` tap what can be done with it. `let_go`: taps beside.
 /// - `add`: the playing video to a playlist. `choose`, while the playlists' lines are open: one of them.
-/// - `settings`: opens or closes them; `choose`, while they are open: one of their lines.
+/// - `settings`: opens or closes them; `choose`, while they are open: one of their lines. `raise`: a word of the still page
+///   up a place.
+/// - `locale`: the phone's language tag, such as `de-AT`, once. `opens`: the app was started by its icon.
 /// - `new_playlist`, `new_group`: asks for a name; `named`: a playlist's was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
@@ -60,6 +62,9 @@ pub struct Frame {
     pub head: Option<Head> = .None
     /// The words at the foot.
     pub tabs: Vec<Tab> = []
+    /// How the videos are laid out: `rows`, `grid`, `cards`, or `own` for one's own playlist: always one a line, so that
+    /// its rows can be dragged.
+    pub lists: str = ""
     pub playing: Option<Playing> = .None
     pub asks: Vec<Ask> = []
     /// On the history page, what it is filtered by.
@@ -104,12 +109,27 @@ pub struct Saved {
     pub subtitles: str = ""
     /// Empty until one is chosen.
     pub look: str = ""
+    /// How lists of videos are laid out; empty until chosen.
+    pub lists: str = ""
+    /// The still page's words in the order chosen, and those switched off.
+    pub words: Vec<str> = []
+    pub hidden: Vec<str> = []
+    /// The word whose page the app starts on; empty for search.
+    pub opens: str = ""
+    /// YouTube's codes of what it is to answer in; empty for the phone's.
+    pub language: str = ""
+    pub country: str = ""
+    /// What is no longer remembered.
+    pub no_searches: bool = false
+    pub no_watched: bool = false
 }
 
 pub struct App {
     /// Kept, and whether it changed since the host last got it.
     saved: Saved = Saved {}
     save: bool = false
+    /// The phone's language tag.
+    phone: str = ""
     typed: str = ""
     suggestions: Vec<str> = []
     query: str = ""
@@ -150,7 +170,7 @@ pub struct App {
     /// `new`, `rename`, `group` or empty.
     naming: str = ""
     deleting: bool = false
-    /// Empty while the settings are closed, `rows`, or the one whose options are shown.
+    /// Empty while the settings are closed, `rows`, or the one whose options or lines are shown.
     setting: str = ""
     note: str = ""
     /// The time of the last event.
@@ -168,7 +188,7 @@ fn new_id(mut a: App) -> u64 {
 fn find(mut a: App) {
     a.searching = new_id(mut a)
     a.state = "loading"
-    a.asks.push(ask_search(a.searching, a.query, a.next))
+    a.asks.push(ask_search(a.searching, a.query, a.next, tongue(a)))
 }
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
@@ -192,7 +212,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.suggestions.retain({ s => !t.is_empty() && s.starts_with(t.lower()) })
             if !t.is_empty() {
                 a.suggesting = new_id(mut a)
-                a.asks.push(ask_words(a.suggesting, t))
+                a.asks.push(ask_words(a.suggesting, t, tongue(a)))
             }
         }
         "forget" => {
@@ -220,6 +240,9 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "choose" if a.pick is .Some(_) => put_in(mut a, e.text)
         "choose" if !a.setting.is_empty() => settle(mut a, e.text)
         "settings" => a.setting = if a.setting.is_empty() { "rows" } else { "" }
+        "raise" => raise(mut a, e.text)
+        "locale" => a.phone = e.text.clone()
+        "opens" => if has_word(a, opens(a)) { open_still(mut a, opens(a)) }
         "new_playlist" => a.naming = "new"
         "new_group" => a.naming = "group"
         "named" => named(mut a, e.text)
@@ -336,7 +359,12 @@ fn lists(mut a: App) -> Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
         playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
-    for v in mut f.videos { if v.kind.is_empty() { v.seen = seen(a, v.id) } }
+    f.lists = if top_mine(a).is_some() { "own" } else { lists_as(a) }
+    for v in mut f.videos {
+        if v.kind.is_empty() { v.seen = seen(a, v.id) }
+        // A card is wider than the picture a row has.
+        if f.lists == "cards" && (v.kind.is_empty() || v.kind == "watched") { v.large = "https://i.ytimg.com/vi/${v.id}/hq720.jpg" }
+    }
     let n = a.pages.len()
     if n == 0 {
         f.tabs = still_words(a)

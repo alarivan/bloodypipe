@@ -3,7 +3,7 @@
 namespace bloodpipe.core
 
 /// Only what is used of what stands beside a video: 20 KB where the whole answer is 630.
-const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer(title,contents.runs.text),itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,timeDescription.simpleText))"
+const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer.contents.runs.navigationEndpoint.urlEndpoint.url,itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel(text,badgeStyle)),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts(text.content,accessibilityLabel))))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,onTap.watchEndpoint.startTimeSeconds))"
 
 /// A line at the end of what the channel wrote, such as "Category" and which.
 @derive(std.Json)
@@ -30,7 +30,7 @@ struct More {
 fn ask_beside(mut a: App, video: str) {
     if a.more.asked > 0 { return }
     a.more.asked = new_id(mut a)
-    let body = "{$WEB,\"videoId\":${std.json.encode(video)}}"
+    let body = "{${web(tongue(a))},\"videoId\":${std.json.encode(video)}}"
     a.asks.push(Ask { id: a.more.asked, url: "https://www.youtube.com/youtubei/v1/next?prettyPrint=false&$$fields=$BESIDE", body })
 }
 
@@ -73,13 +73,15 @@ fn related(root: std.json.Value) -> Vec<Video> {
     out
 }
 
-/// The licence among the lines under a video; YouTube says nothing of its standard one.
+/// The licence among the lines under a video; YouTube says nothing of its standard one. The other is known by the page
+/// it links to, as its name differs by the language.
 fn licence(rows: std.json.Value) -> str {
     for i in 0..rows.len() {
         let .Some(row) = child(rows, i) else { continue }
-        if words(row, "metadataRowRenderer.title") != "License" { continue }
-        if dig(row, "metadataRowRenderer.contents") is .Some(all) && child(all, 0) is .Some(text) {
-            return text_of(text).replace(" license (reuse allowed)", "")
+        let .Some(all) = dig(row, "metadataRowRenderer.contents") else { continue }
+        let .Some(first) = child(all, 0) else { continue }
+        if first.get_view("runs") is .Some(runs) && child(runs, 0) is .Some(run) && words(run, "navigationEndpoint.urlEndpoint.url").ends_with("/creative_commons") {
+            return "Creative Commons Attribution"
         }
     }
     ""

@@ -1,30 +1,144 @@
-/// The settings: lines over the still page, each opening its options.
+/// The settings: lines over the still page. A line opens its options, or more lines; a switch stays where it is.
 namespace bloodpipe.core
 
 /// What the app can look like, by the names the host knows, the first unless chosen otherwise.
 const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone"), ("light", "Light"), ("dark", "Dark"), ("black", "Black")]
 
+/// How lists of videos can be laid out.
+const LISTS: [(str, str); 3] = [("rows", "Rows"), ("grid", "Grid"), ("cards", "Cards")]
+
+/// The words of the still page, in the order they stand unless moved.
+const STILL_WORDS: [str; 3] = ["subscriptions", "history", "playlists"]
+
 fn look(a: App) -> str { if LOOKS.any({ l => l.0 == a.saved.look }) { a.saved.look.clone() } else { "blood" } }
 
-/// The lines to show: the settings, or the options of the one opened; none while they are closed.
+fn lists_as(a: App) -> str { if LISTS.any({ l => l.0 == a.saved.lists }) { a.saved.lists.clone() } else { "rows" } }
+
+/// The still page's words as ordered; one not yet placed comes last.
+fn word_order(a: App) -> Vec<str> {
+    let out: Vec<str> = []
+    for w in a.saved.words { if STILL_WORDS.any({ k => k == w }) && !out.contains(w) { out.push(w.clone()) } }
+    for w in STILL_WORDS { if !out.contains(w) { out.push(w.clone()) } }
+    out
+}
+
+/// What the app starts on: one of the words, or empty for search.
+fn opens(a: App) -> str { if STILL_WORDS.any({ w => w == a.saved.opens }) { a.saved.opens.clone() } else { "" } }
+
+/// The settings' own line for where `level` is opened from: back goes there.
+fn above(level: str) -> str {
+    match level {
+        "language" | "country" => "region"
+        "rows" => ""
+        _ => "rows"
+    }
+}
+
+fn name_in(all: [(str, str)], key: str) -> str {
+    for one in all { if one.0 == key { return one.1.clone() } }
+    ""
+}
+
+fn offer(mut out: Vec<Choice>, all: [(str, str)], chosen: str) {
+    for one in all { out.push(choice(one.0, one.1, one.0 == chosen)) }
+}
+
+fn switch_line(key: str, name: str, on: bool) -> Choice { Choice { key: key.clone(), name: name.clone(), on, toggle: true } }
+
+fn words_value(a: App) -> str {
+    let n: u64 = 0
+    for w in STILL_WORDS { if !a.saved.hidden.contains(w) { n += 1 } }
+    if n == STILL_WORDS.len() { "All" } else { "$n of ${STILL_WORDS.len()}" }
+}
+
+fn remember_value(a: App) -> str {
+    if a.saved.no_searches { if a.saved.no_watched { "Nothing" } else { "Videos" } }
+    else if a.saved.no_watched { "Searches" }
+    else { "Searches, videos" }
+}
+
+/// The lines to show: the settings, or those of the one opened; none while they are closed.
 fn settings_lines(a: App) -> Option<Vec<Choice>> {
     let out: Vec<Choice> = []
     match a.setting {
         "" => return .None
-        "look" => for l in LOOKS { out.push(choice(l.0, l.1, l.0 == look(a))) }
-        _ => for l in LOOKS { if l.0 == look(a) { out.push(setting("look", "Look", l.1)) } }
+        "look" => offer(mut out, LOOKS, look(a))
+        "lists" => offer(mut out, LISTS, lists_as(a))
+        "words" => for w in word_order(a) {
+            out.push(Choice { up: !out.is_empty(), ..switch_line(w, w, !a.saved.hidden.contains(w)) })
+        }
+        "opens" => {
+            out.push(choice("", "search", opens(a).is_empty()))
+            for w in word_order(a) { out.push(choice(w, w, w == opens(a))) }
+        }
+        "region" => {
+            let l = name_in(LANGUAGES, a.saved.language)
+            let c = name_in(COUNTRIES, a.saved.country)
+            out.push(setting("language", "Language", if l.is_empty() { "As the phone" } else { l }))
+            out.push(setting("country", "Country", if c.is_empty() { "As the phone" } else { c }))
+        }
+        "language" => {
+            out.push(choice("", "As the phone", name_in(LANGUAGES, a.saved.language).is_empty()))
+            offer(mut out, LANGUAGES, a.saved.language)
+        }
+        "country" => {
+            out.push(choice("", "As the phone", name_in(COUNTRIES, a.saved.country).is_empty()))
+            offer(mut out, COUNTRIES, a.saved.country)
+        }
+        "remember" => {
+            out.push(switch_line("searches", "Searches", !a.saved.no_searches))
+            out.push(switch_line("watched", "Watched videos", !a.saved.no_watched))
+        }
+        _ => {
+            out.push(setting("look", "Look", name_in(LOOKS, look(a))))
+            out.push(setting("lists", "Lists", name_in(LISTS, lists_as(a))))
+            out.push(setting("words", "Words here", words_value(a)))
+            let start = opens(a)
+            out.push(setting("opens", "Opens with", if start.is_empty() { "search" } else { start }))
+            out.push(setting("region", "Language and country", "${name_in(LANGUAGES, language(a))}, ${country(a)}"))
+            out.push(setting("remember", "Remember", remember_value(a)))
+        }
     }
     .Some(move out)
 }
 
-/// A line was tapped: a setting opens, an option is taken.
+/// A line was tapped: a setting opens, an option is taken, a switch turns.
 fn settle(mut a: App, key: str) {
     if !(settings_lines(a) ?? []).any({ l => l.key == key }) { return }
-    if a.setting == "rows" {
-        a.setting = key.clone()
+    match a.setting {
+        "rows" | "region" => { a.setting = key.clone(); return }
+        "words" => {
+            if a.saved.hidden.contains(key) { a.saved.hidden.retain({ w => w != key }) } else { a.saved.hidden.push(key.clone()) }
+            a.save = true
+            return
+        }
+        "remember" => {
+            if key == "searches" { a.saved.no_searches = !a.saved.no_searches } else { a.saved.no_watched = !a.saved.no_watched }
+            a.save = true
+            return
+        }
+        "look" => a.saved.look = key.clone()
+        "lists" => a.saved.lists = key.clone()
+        "opens" => a.saved.opens = key.clone()
+        "language" => a.saved.language = key.clone()
+        "country" => a.saved.country = key.clone()
+        _ => {}
+    }
+    a.save = true
+    a.setting = above(a.setting)
+}
+
+/// Moves a word of the still page one place up.
+fn raise(mut a: App, word: str) {
+    if a.setting != "words" { return }
+    let all = word_order(a)
+    for i in 1..all.len() {
+        if all[i] != word { continue }
+        let w = all[i].clone()
+        all[i] = all[i - 1].clone()
+        all[i - 1] = move w
+        a.saved.words = move all
+        a.save = true
         return
     }
-    if a.setting == "look" { a.saved.look = key.clone() }
-    a.save = true
-    a.setting = "rows"
 }

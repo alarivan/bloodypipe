@@ -265,7 +265,7 @@ fn play_all(mut a: App, mixed: bool) {
 fn fetch_rest(mut a: App) {
     if a.queue.next.is_empty() || a.queue.clips.len() >= MOST { return }
     a.queue.asked = new_id(mut a)
-    a.asks.push(ask_browse(a.queue.asked, "VL${a.queue.list}", "", a.queue.next))
+    a.asks.push(ask_browse(a.queue.asked, "VL${a.queue.list}", "", a.queue.next, tongue(a)))
 }
 
 /// The next part of a playlist played whole.

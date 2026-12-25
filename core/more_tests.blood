@@ -5,25 +5,25 @@ namespace bloodpipe.core
 const BESIDE_ANSWER: str = """
     {"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
     {},
-    {"videoSecondaryInfoRenderer":{"metadataRowContainer":{"metadataRowContainerRenderer":{"rows":[{"metadataRowRenderer":{"title":{"runs":[{"text":"License"}]},"contents":[{"runs":[{"text":"Creative Commons Attribution license (reuse allowed)"}]}]}}]}}}},
+    {"videoSecondaryInfoRenderer":{"metadataRowContainer":{"metadataRowContainerRenderer":{"rows":[{"metadataRowRenderer":{"title":{"runs":[{"text":"Lizenz"}]},"contents":[{"runs":[{"text":"Creative Commons-Lizenz","navigationEndpoint":{"urlEndpoint":{"url":"https://www.youtube.com/t/creative_commons"}}}]}]}}]}}}},
     {"itemSectionRenderer":{"sectionIdentifier":"comment-item-section","contents":[{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"COMMENTS"}}}}]}}]}},
     "secondaryResults":{"secondaryResults":{"results":[
-    {"lockupViewModel":{"contentId":"XTRGahRzIns","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/a.jpg"}]},"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"23:37"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Imposter Syndrome"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Blender"}}]},{"metadataParts":[{"text":{"content":"2M"}},{"text":{"content":"3w ago"}}]},{}]}}}}}},
+    {"lockupViewModel":{"contentId":"XTRGahRzIns","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/a.jpg"}]},"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"23:37"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Imposter Syndrome"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Blender"}}]},{"metadataParts":[{"text":{"content":"2M"},"accessibilityLabel":"2 million views"},{"text":{"content":"3w ago"},"accessibilityLabel":"3 weeks ago"}]},{}]}}}}}},
     {"reelShelfRenderer":{"items":[{"shortsLockupViewModel":{}}]}},
     {"lockupViewModel":{"contentId":"RDmix","contentType":"LOCKUP_CONTENT_TYPE_MIX"}},
     {"lockupViewModel":{"contentId":"PLlist","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"}},
     {"adSlotRenderer":{"fulfillmentContent":{"lockupViewModel":{"contentId":"adadadadada","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"}}}},
-    {"lockupViewModel":{"contentId":"HuP9HDzVJi8","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"LIVE"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Harbour"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Port"}}]},{"metadataParts":[{"text":{"content":"80 watching"}}]}]}}}}}},
+    {"lockupViewModel":{"contentId":"HuP9HDzVJi8","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"LIVE","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Harbour"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Port"}}]},{"metadataParts":[{"text":{"content":"80 watching"}}]}]}}}}}},
     {"continuationItemRenderer":{}}]}}}},
     "engagementPanels":[
-    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-auto-chapters","content":{"macroMarkersListRenderer":{"contents":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Found by YouTube"},"timeDescription":{"simpleText":"0:09"}}}]}}}},
+    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-auto-chapters","content":{"macroMarkersListRenderer":{"contents":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Found by YouTube"},"onTap":{"watchEndpoint":{"startTimeSeconds":9}}}}]}}}},
     {},
     {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-description-chapters","content":{"macroMarkersListRenderer":{"contents":[
-    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"timeDescription":{"simpleText":"0:00"}}},
-    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"timeDescription":{"simpleText":"0:00"}}},
-    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"timeDescription":{"simpleText":"0:15"}}},
-    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Rendering"},"timeDescription":{"simpleText":"1:02:03"}}},
-    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"timeDescription":{"simpleText":"0:15"}}}]}}}}]}
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"onTap":{"watchEndpoint":{"startTimeSeconds":15}}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Rendering"},"onTap":{"watchEndpoint":{"startTimeSeconds":3723}}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"onTap":{"watchEndpoint":{"startTimeSeconds":15}}}}]}}}}]}
     """
 
 /// Two comments, the first with replies, and the way to more.

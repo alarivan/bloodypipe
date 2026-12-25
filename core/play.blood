@@ -98,26 +98,26 @@ fn start_video(mut a: App, move video: Video, start: u64) {
 }
 
 /// What each request to the player starts with.
-fn client(visitor: str) -> str {
+fn client(visitor: str, t: Tongue) -> str {
     let c = "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.04\",\"clientScreen\":\"WATCH\",\"platform\":\"MOBILE\","
     c.push("\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\",\"osVersion\":\"26.6.0.23O770\",")
-    c.push("\"visitorData\":${std.json.encode(visitor)},\"hl\":\"en\",\"gl\":\"US\"}}")
+    c.push("\"visitorData\":${std.json.encode(visitor)},\"hl\":\"${t.hl}\",\"gl\":\"${t.gl}\"}}")
     c
 }
 
 /// A visitor's id: without one, YouTube takes the app for a robot.
-fn ask_visitor(id: u64) -> Ask {
-    Ask { id, url: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", body: "${client("")}}", agent: AGENT }
+fn ask_visitor(id: u64, t: Tongue) -> Ask {
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", body: "${client("", t)}}", agent: AGENT }
 }
 
-fn ask_player(id: u64, visitor: str, video: str) -> Ask {
-    let body = "${client(visitor)},\"videoId\":${std.json.encode(video)},\"contentCheckOk\":true,\"racyCheckOk\":true}"
+fn ask_player(id: u64, visitor: str, video: str, t: Tongue) -> Ask {
+    let body = "${client(visitor, t)},\"videoId\":${std.json.encode(video)},\"contentCheckOk\":true,\"racyCheckOk\":true}"
     Ask { id, url: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false", body, agent: AGENT }
 }
 
 /// The day a video came out is only in the web player's answer.
-fn ask_date(id: u64, video: str) -> Ask {
-    let body = "{$WEB,\"videoId\":${std.json.encode(video)}}"
+fn ask_date(id: u64, video: str, t: Tongue) -> Ask {
+    let body = "{${web(t)},\"videoId\":${std.json.encode(video)}}"
     Ask { id, url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$$fields=microformat", body }
 }
 
@@ -128,7 +128,8 @@ fn open(mut a: App) {
     a.opening = id
     // The date still to come may be another video's.
     a.dating = 0
-    a.asks.push(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
+    let t = tongue(a)
+    a.asks.push(if a.visitor.is_empty() { ask_visitor(id, t) } else { ask_player(id, a.visitor, p.video.id, t) })
     a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
 }
 
@@ -184,7 +185,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         // A live stream's would be the day it was announced.
         if is_live(root) { return }
         a.dating = new_id(mut a)
-        a.asks.push(ask_date(a.dating, video))
+        a.asks.push(ask_date(a.dating, video, tongue(a)))
         return
     }
     a.playing = .Some(move p)
@@ -228,7 +229,10 @@ fn automatic(root: std.json.Value) -> Vec<Caption> {
         let .Some(t) = child(all, i) else { continue }
         let url = words(t, "baseUrl")
         if words(t, "kind") != "asr" || url.is_empty() { continue }
-        let name = "${words(t, "name").replace(" (auto-generated)", "")}, automatic"
+        // "English (auto-generated)", the last part in the language asked for.
+        let said = words(t, "name")
+        let end = if said.ends_with(")") { std.text.rfind(said, " (") ?? said.len() } else { said.len() }
+        let name = "${said[0..end]}, automatic"
         if !out.any({ c => c.name == name }) { out.push(Caption { name, language: words(t, "languageCode"), url: "$url&fmt=srt" }) }
     }
     out

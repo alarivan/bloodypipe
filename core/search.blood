@@ -13,6 +13,8 @@ pub struct Video {
     /// "8:27 · 2.5M views", "Live · 8.2K watching" or "Upcoming"; a channel's subscribers.
     pub about: str = ""
     pub image: str = ""
+    /// A wider picture to show instead, where the video has one; only on cards.
+    pub large: str = ""
     /// How much of it was watched, in percent; 0 for none.
     pub seen: u64 = 0
     /// Tinted: it is held, or it is the queue's current one.
@@ -33,16 +35,18 @@ struct Found {
 }
 
 /// What each request as YouTube's web page starts with.
-const WEB: str = "\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20260805.01.00\",\"hl\":\"en\",\"gl\":\"US\"}}"
+fn web(t: Tongue) -> str {
+    "\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20260805.01.00\",\"hl\":\"${t.hl}\",\"gl\":\"${t.gl}\"}}"
+}
 
 /// The search of `query`; `next` goes on with an earlier one.
-fn ask_search(id: u64, query: str, next: str) -> Ask {
-    Ask { id, url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body: search_body(query, next) }
+fn ask_search(id: u64, query: str, next: str, t: Tongue) -> Ask {
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body: search_body(query, next, t) }
 }
 
 /// The body of a search as YouTube's web page sends it.
-fn search_body(query: str, next: str) -> str {
-    let body = "{$WEB,"
+fn search_body(query: str, next: str, t: Tongue) -> str {
+    let body = "{${web(t)},"
     if next.is_empty() { body.push("\"query\":${std.json.encode(query)}}") }
     else { body.push("\"continuation\":${std.json.encode(next)}}") }
     body
@@ -51,7 +55,7 @@ fn search_body(query: str, next: str) -> str {
 /// Collects every video, channel and playlist under `n`, in order, but no shelf of Shorts.
 fn collect(n: std.json.Value, mut found: Found) {
     if n.get_view("videoRenderer") is .Some(v) {
-        let about = words(v, "lengthText")
+        let about = length_of(words(v, "lengthText"))
         if about.is_empty() { about = if v.get_view("upcomingEventData") is .Some(_) { "Upcoming" } else { "Live" } }
         let views = words(v, "shortViewCountText")
         if !views.is_empty() { about.push(" · $views") }
@@ -85,7 +89,14 @@ fn collect(n: std.json.Value, mut found: Found) {
     for i in 0..n.len() { if child(n, i) is .Some(c) { collect(c, mut found) } }
 }
 
-/// The smallest thumbnail, 360 wide: as large as a list shows it.
+/// A length as YouTube writes it, "8:27" in most languages and "8.27" in some, with colons; empty for other words.
+fn length_of(text: str) -> str {
+    if text.contains(":") { return text.clone() }
+    let t = text.replace(".", ":")
+    if in_seconds(t).is_some() { t } else { "" }
+}
+
+/// The smallest thumbnail, 360 wide: as large as a row shows it.
 fn picture(video: std.json.Value) -> str {
     let .Some(all) = dig(video, "thumbnail.thumbnails") else { return "" }
     if child(all, 0) is .Some(small) { words(small, "url") } else { "" }

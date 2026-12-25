@@ -27,13 +27,14 @@ fn due(c: Comments, state: str) -> bool { c.state == state && !c.next.is_empty()
 fn go_on(mut a: App, state: str) {
     if !(if a.more.inside { due(a.more.replies, state) } else { due(a.more.comments, state) }) { return }
     let id = new_id(mut a)
-    if a.more.inside { fetch(mut a.more.replies, id, mut a.asks) } else { fetch(mut a.more.comments, id, mut a.asks) }
+    let t = tongue(a)
+    if a.more.inside { fetch(mut a.more.replies, id, mut a.asks, t) } else { fetch(mut a.more.comments, id, mut a.asks, t) }
 }
 
-fn fetch(mut c: Comments, id: u64, mut asks: Vec<Ask>) {
+fn fetch(mut c: Comments, id: u64, mut asks: Vec<Ask>, t: Tongue) {
     c.asked = id
     c.state = "loading"
-    let body = "{$WEB,\"continuation\":${std.json.encode(c.next)}}"
+    let body = "{${web(t)},\"continuation\":${std.json.encode(c.next)}}"
     asks.push(Ask { id, url: "https://www.youtube.com/youtubei/v1/next?prettyPrint=false&$$fields=$SHOWN", body })
 }
 

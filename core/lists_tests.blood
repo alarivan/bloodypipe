@@ -495,7 +495,9 @@ fn list_page(ids: Vec<str>, next: str) -> str {
     {"header":{"pageHeaderRenderer":{"pageTitle":"Fundamentals","content":{"pageHeaderViewModel":{"metadata":{"contentMetadataViewModel":{"metadataRows":[
     {"metadataParts":[{"avatarStack":{"avatarStackViewModel":{"text":{"content":"by Blender"}}}}]},
     {"metadataParts":[{"text":{"content":"Playlist"}},{"text":{"content":"43 videos"}},{"text":{"content":"17M views"}}]}]}}}}}},
-    "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"items":[$items{}]}}}]}}}
+    "contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"items":[$items{}]}}}]}},
+    "sidebar":{"playlistSidebarRenderer":{"items":[{"playlistSidebarPrimaryInfoRenderer":{"stats":[{"runs":[{"text":"43"},{"text":" videos"}]}]}},
+    {"playlistSidebarSecondaryInfoRenderer":{"videoOwner":{"videoOwnerRenderer":{"title":{"runs":[{"text":"Blender"}]}}}}}]}}}
     """
 }
 
@@ -691,7 +693,7 @@ test "a later part of a playlist repeats nothing" {
     assert queued(a) == "*a b "
 }
 
-test "albums and uploads say whose they are; only a leading \"by\" is cut" {
+test "albums and uploads say whose they are" {
     for (by, channel) in [
         ("\"subtitle\":{\"simpleText\":\"Taylor Swift • Album\"}", "Taylor Swift")
         ("\"ownerText\":{\"runs\":[{\"text\":\"Blender\"}]}", "Blender")
@@ -701,10 +703,6 @@ test "albums and uploads say whose they are; only a leading \"by\" is cut" {
         reply(mut a, "{\"header\":{\"playlistHeaderRenderer\":{$by,\"numVideosText\":{\"runs\":[{\"text\":\"3\"},{\"text\":\" videos\"}]}}}}")
         assert a.frame().head is .Some(h) && h.channel == channel && h.about == "3 videos"
     }
-    let a = found_five()
-    send(mut a, "play", "PLx")
-    reply(mut a, list_page(["a"], "").replace("by Blender", "by Toby by Design"))
-    assert a.frame().head is .Some(h) && h.channel == "Toby by Design"
 }
 
 test "a video opened by link gets its title in the queue" {

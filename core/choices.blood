@@ -58,6 +58,9 @@ pub struct Choice {
     pub off: bool = false
     /// Opens the phone's own caption settings.
     pub phone: bool = false
+    /// A switch, which is on or off and stays where it is when tapped; and whether it can be moved up.
+    pub toggle: bool = false
+    pub up: bool = false
 }
 
 /// What the player is to do.

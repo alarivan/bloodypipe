@@ -4,6 +4,7 @@ const P_VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"
 const P_SHORTS: str = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"
 const P_PLAYLISTS: str = "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"
 const P_HOME: str = "EghmZWF0dXJlZPIGBAoCMgA%3D"
+const P_RELEASES: str = "EghyZWxlYXNlc_IGBQoDsgEA"
 
 /// A video as a channel's tab has it.
 fn lockup_json(id: str, length: str, age: str) -> str {
@@ -114,7 +115,7 @@ fn feed_answer(items: str) -> str {
 fn on_channel(mut a: App) {
     tell(mut a, "search", "ch")
     answered(mut a, """
-    {"contents":[{"channelRenderer":{"channelId":"UCch","title":{"simpleText":"Ch"},"videoCountText":{"simpleText":"21.5M subscribers"}}}]}
+    {"contents":[{"channelRenderer":{"channelId":"UCch","title":{"simpleText":"Ch"},"subscriberCountText":{"simpleText":"@Ch"},"videoCountText":{"simpleText":"21.5M subscribers"}}}]}
     """)
     let _ = a.frame()
     tell(mut a, "play", "UCch")
@@ -189,7 +190,7 @@ test "live and upcoming ones say so on a channel" {
     let a = App {}
     on_channel(mut a)
     let _ = a.frame()
-    let live = lockup_json("l", "LIVE", "").replace("10M views", "122 watching")
+    let live = lockup_json("l", "LIVE", "").replace("10M views", "122 watching").replace("\"LIVE\"", "\"LIVE\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"")
     let soon = lockup_json("u", "Upcoming", "Scheduled for 12/28/26").replace("10M views", "6 waiting")
     answered(mut a, videos_page("Ch", "$live,$soon"))
     assert listed(a.frame()) == "l(Live · 122 watching) u(Upcoming) "
@@ -267,10 +268,10 @@ test "an artist's releases are albums, which open as lists" {
     {"richItemRenderer":{"content":{"playlistRenderer":{"playlistId":"OLAK","title":{"simpleText":"Patient Zero"},"videoCount":"3",
         "shortBylineText":{"runs":[{"text":"Taylor Swift"},{"text":" · "},{"text":"Album"}]},"thumbnails":[{"thumbnails":[{"url":"https://i.ytimg.com/a.jpg"}]}]}}}}
     """
-    answered(mut a, page_json("TS", "${tab_json("Releases", "ALBUMS", release)}"))
+    answered(mut a, page_json("TS", "${tab_json("Veröffentlichungen", P_RELEASES, release)}"))
     let _ = a.frame()
     // Asked for Videos, which it has not: now for its releases.
-    answered(mut a, page_json("TS", "${tab_json("Releases", "ALBUMS", release)}"))
+    answered(mut a, page_json("TS", "${tab_json("Veröffentlichungen", P_RELEASES, release)}"))
     let f = a.frame()
     assert foot(f) == "*Albums " && listed(f) == "OLAK(Album · 3 videos) " && f.videos[0].kind == "playlist"
     tell(mut a, "play", "OLAK")

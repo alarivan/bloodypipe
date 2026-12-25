@@ -153,15 +153,13 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
         count = words(h, "numVideosText")
     } else if dig(root, "header.pageHeaderRenderer") is .Some(h) {
         name = words(h, "pageTitle")
-        if dig(h, "content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) {
-            for r in 0..rows.len() {
-                for text in line(rows, r) { if text.ends_with("videos") || text.ends_with("video") || text.ends_with("lessons") || text.ends_with("episodes") { count = text.clone() } }
-                if child(rows, r) is .Some(row) && row.get_view("metadataParts") is .Some(parts) && child(parts, 0) is .Some(part) {
-                    let by = words(part, "avatarStack.avatarStackViewModel.text.content")
-                    if !by.is_empty() { channel = if by.starts_with("by ") { by[3..].clone() } else { by.clone() } }
-                }
-            }
+    }
+    // The newer head says these only in the language's words; beside the list they stand apart, the count first.
+    if dig(root, "sidebar.playlistSidebarRenderer.items") is .Some(side) {
+        if count.is_empty() && child(side, 0) is .Some(first) && dig(first, "playlistSidebarPrimaryInfoRenderer.stats") is .Some(stats) && child(stats, 0) is .Some(videos) {
+            count = text_of(videos)
         }
+        if channel.is_empty() && child(side, 1) is .Some(second) { channel = words(second, "playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer.title") }
     }
     if !name.is_empty() { a.pages[i].name = name }
     if !channel.is_empty() { a.pages[i].channel = channel }

@@ -1,0 +1,69 @@
+/// What YouTube answers in: the language and country chosen, or else the phone's, where they are offered. The app's
+/// own words stay English.
+namespace bloodpipe.core
+
+/// The languages offered, by YouTube's codes, each by its own name.
+const LANGUAGES: [(str, str); 22] = [
+    ("id", "Bahasa Indonesia"), ("de", "Deutsch"), ("en", "English"), ("es", "Español"), ("fr", "Français")
+    ("it", "Italiano"), ("nl", "Nederlands"), ("pl", "Polski"), ("pt-BR", "Português (Brasil)")
+    ("pt-PT", "Português (Portugal)"), ("sv", "Svenska"), ("vi", "Tiếng Việt"), ("tr", "Türkçe"), ("ru", "Русский")
+    ("uk", "Українська"), ("ar", "العربية"), ("hi", "हिन्दी"), ("th", "ไทย"), ("ko", "한국어"), ("ja", "日本語")
+    ("zh-CN", "中文（简体）"), ("zh-TW", "中文（繁體）")
+]
+
+const COUNTRIES: [(str, str); 39] = [
+    ("AR", "Argentina"), ("AU", "Australia"), ("AT", "Austria"), ("BE", "Belgium"), ("BR", "Brazil"), ("CA", "Canada")
+    ("CL", "Chile"), ("CO", "Colombia"), ("CZ", "Czechia"), ("DK", "Denmark"), ("EG", "Egypt"), ("FI", "Finland")
+    ("FR", "France"), ("DE", "Germany"), ("IN", "India"), ("ID", "Indonesia"), ("IE", "Ireland"), ("IT", "Italy")
+    ("JP", "Japan"), ("MX", "Mexico"), ("NL", "Netherlands"), ("NZ", "New Zealand"), ("NO", "Norway"), ("PL", "Poland")
+    ("PT", "Portugal"), ("RU", "Russia"), ("SA", "Saudi Arabia"), ("ZA", "South Africa"), ("KR", "South Korea")
+    ("ES", "Spain"), ("SE", "Sweden"), ("CH", "Switzerland"), ("TW", "Taiwan"), ("TH", "Thailand"), ("TR", "Turkey")
+    ("UA", "Ukraine"), ("GB", "United Kingdom"), ("US", "United States"), ("VN", "Vietnam")
+]
+
+/// YouTube's `hl` and `gl`.
+struct Tongue {
+    hl: str
+    gl: str
+}
+
+fn tongue(a: App) -> Tongue { Tongue { hl: language(a), gl: country(a) } }
+
+fn language(a: App) -> str {
+    if LANGUAGES.any({ l => l.0 == a.saved.language }) { a.saved.language.clone() } else { phone_language(a.phone) }
+}
+
+fn country(a: App) -> str {
+    if COUNTRIES.any({ c => c.0 == a.saved.country }) { a.saved.country.clone() } else { phone_country(a.phone) }
+}
+
+/// The region of a tag such as `zh-Hant-TW`; empty without one.
+fn region_of(tag: str) -> str {
+    let parts = tag.split("-")
+    for i in 1..parts.len() {
+        // What follows a single letter is about something else.
+        if parts[i].len() == 1 { break }
+        if parts[i].len() == 2 { return parts[i].clone() }
+    }
+    ""
+}
+
+/// The phone's language as one offered: that of its region, or else the first of the language; English where none is.
+fn phone_language(tag: str) -> str {
+    let parts = tag.split("-")
+    let main = parts[0].lower()
+    // Chinese is told apart by its script, which the region stands for.
+    if main == "zh" {
+        let old = !parts.contains("Hans") && ["Hant", "TW", "HK", "MO"].any({ t => parts.contains(t) })
+        return if old { "zh-TW" } else { "zh-CN" }
+    }
+    let whole = "$main-${region_of(tag)}"
+    for l in LANGUAGES { if l.0 == whole { return l.0.clone() } }
+    for l in LANGUAGES { if l.0 == main || l.0.starts_with("$main-") { return l.0.clone() } }
+    "en"
+}
+
+fn phone_country(tag: str) -> str {
+    let r = region_of(tag)
+    if COUNTRIES.any({ c => c.0 == r }) { r } else { "US" }
+}

@@ -1,0 +1,204 @@
+namespace bloodpipe.core
+
+/// The settings' lines as "key=value", an option or switch that is on starred.
+fn set_lines(mut a: App) -> str {
+    let out = ""
+    for l in a.frame().lines ?? [] {
+        out.push(if l.value.is_empty() { l.key.clone() } else { "${l.key}=${l.value}" })
+        out.push(if l.on { "* " } else { " " })
+    }
+    out
+}
+
+fn set_do(mut a: App, t: str, text: str) {
+    let _ = a.frame()
+    a.event(Event { t: t.clone(), text: text.clone(), now: NOON }, "")
+}
+
+/// One with something behind each word of the still page, started with what `saved` holds.
+fn with_all_words(saved: str) -> App {
+    let a = App {}
+    set_do(mut a, "start", saved)
+    a.saved.followed.push(Followed { id: "UCx", name: "X" })
+    set_do(mut a, "history", history_file([entry(FILM_ID, 500, 150, NOON)]))
+    set_do(mut a, "playlists", std.json.encode(Shelf { own: [Playlist { id: 1, name: "Mine" }] }))
+    a
+}
+
+fn still(mut a: App) -> str { texts(a.frame().tabs) }
+
+fn parsed(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+test "words of the still page are switched off and moved, and come back" {
+    let a = with_all_words("{}")
+    set_do(mut a, "settings", "")
+    assert set_lines(mut a).contains("words=All")
+    set_do(mut a, "choose", "words")
+    assert set_lines(mut a) == "subscriptions* history* playlists* "
+    set_do(mut a, "choose", "history")
+    set_do(mut a, "raise", "playlists")
+    set_do(mut a, "raise", "subscriptions")
+    assert set_lines(mut a) == "subscriptions* playlists* history "
+    assert (a.frame().lines ?? []).all({ l => l.toggle && l.up == (l.key != "subscriptions") })
+    set_do(mut a, "raise", "playlists")
+    set_do(mut a, "let_go", "")
+    assert set_lines(mut a).contains("words=2 of 3")
+    set_do(mut a, "settings", "")
+    assert still(mut a) == "playlists, subscriptions, "
+
+    let b = with_all_words(std.json.encode(a.saved))
+    assert still(mut b) == "playlists, subscriptions, "
+    set_do(mut b, "settings", "")
+    set_do(mut b, "choose", "words")
+    set_do(mut b, "choose", "history")
+    set_do(mut b, "settings", "")
+    assert still(mut b) == "playlists, subscriptions, history, "
+}
+
+test "the app opens with the page chosen, and back leads to the still page" {
+    let a = with_all_words("{}")
+    set_do(mut a, "opens", "")
+    assert !a.frame().over
+    set_do(mut a, "settings", "")
+    set_do(mut a, "choose", "opens")
+    assert set_lines(mut a) == "* subscriptions history playlists "
+    set_do(mut a, "choose", "history")
+    assert set_lines(mut a).contains("opens=history")
+
+    let b = with_all_words(std.json.encode(a.saved))
+    set_do(mut b, "opens", "")
+    let f = b.frame()
+    assert f.over && f.find.is_some() && f.videos.len() == 2
+    set_do(mut b, "back", "")
+    assert !b.frame().over && still(mut b) == "subscriptions, history, playlists, "
+
+    // With nothing behind it the still page stays.
+    let c = App {}
+    set_do(mut c, "start", std.json.encode(a.saved))
+    set_do(mut c, "opens", "")
+    assert !c.frame().over
+}
+
+test "what is switched off is not remembered any more, what was stays" {
+    let a = with_all_words("{\"searches\":[\"old\"]}")
+    set_do(mut a, "settings", "")
+    assert set_lines(mut a).contains("remember=Searches, videos")
+    set_do(mut a, "choose", "remember")
+    set_do(mut a, "choose", "searches")
+    set_do(mut a, "choose", "watched")
+    assert set_lines(mut a) == "searches watched "
+    set_do(mut a, "let_go", "")
+    assert set_lines(mut a).contains("remember=Nothing")
+    set_do(mut a, "settings", "")
+
+    set_do(mut a, "search", "new")
+    assert a.saved.searches == ["old"]
+    // Where it was left before still holds, and is not moved.
+    set_do(mut a, "link", "https://youtu.be/$FILM_ID")
+    let opening = opening_id(a)
+    assert a.playing is .Some(p) && p.start == 150
+    reach(mut a, opening, "300 500 stopped", 100)
+    assert resume_at(a, FILM_ID) == 150 && a.history.all.len() == 1
+}
+
+test "back goes up one level of the settings at a time" {
+    let a = App {}
+    set_do(mut a, "settings", "")
+    set_do(mut a, "choose", "region")
+    set_do(mut a, "choose", "country")
+    set_do(mut a, "let_go", "")
+    assert set_lines(mut a) == "language=As the phone country=As the phone "
+    set_do(mut a, "let_go", "")
+    assert set_lines(mut a).contains("look=")
+    set_do(mut a, "let_go", "")
+    assert a.frame().lines.is_none()
+}
+
+test "YouTube is asked in the phone's language and country where offered, else in those chosen or English" {
+    for (tag, hl, gl) in [
+        ("de-AT", "de", "AT"), ("zh-Hant-HK", "zh-TW", "US"), ("zh-Hans-SG", "zh-CN", "US"), ("pt-AO", "pt-BR", "US")
+        ("pt-PT", "pt-PT", "PT"), ("fil-PH", "en", "US"), ("es-419", "es", "US"), ("en-GB-u-ca-buddhist", "en", "GB"), ("", "en", "US")
+    ] {
+        assert phone_language(tag) == hl && phone_country(tag) == gl
+    }
+    let a = App {}
+    set_do(mut a, "locale", "de-AT")
+    set_do(mut a, "search", "x")
+    assert request(a.frame(), "\"hl\":\"de\",\"gl\":\"AT\"") > 0
+    set_do(mut a, "search", "")
+    set_do(mut a, "settings", "")
+    assert set_lines(mut a).contains("region=Deutsch, AT")
+    set_do(mut a, "choose", "region")
+    set_do(mut a, "choose", "language")
+    set_do(mut a, "choose", "ja")
+    assert set_lines(mut a) == "language=日本語 country=As the phone "
+    set_do(mut a, "settings", "")
+    set_do(mut a, "search", "y")
+    assert request(a.frame(), "\"hl\":\"ja\",\"gl\":\"AT\"") > 0
+    set_do(mut a, "typing", "bl")
+    assert request(a.frame(), "&hl=ja&gl=AT&") > 0
+}
+
+test "the feed's ages are asked for in English, whatever the language" {
+    let a = following(["UCa"])
+    set_do(mut a, "locale", "de-DE")
+    set_do(mut a, "tab", "0")
+    assert request(a.frame(), "\"hl\":\"en\",\"gl\":\"DE\"") > 0
+}
+
+test "lengths, live and upcoming are read in any language" {
+    // Cut from answers in Danish and German.
+    let found = Found {}
+    collect(parsed("""
+        {"videoRenderer":{"videoId":"a","lengthText":{"simpleText":"4.19.10"},"shortViewCountText":{"simpleText":"6,2 mio. visninger"}}}
+        """), mut found)
+    assert found.videos[0].about == "4:19:10 · 6,2 mio. visninger"
+    let under = "\"metadata\":{\"lockupMetadataViewModel\":{\"metadata\":{\"contentMetadataViewModel\":{\"metadataRows\":[{\"metadataParts\":"
+    for (badge, parts, about) in [
+        ("{\"text\":\"2.25\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT\"}", "[{\"text\":{\"content\":\"145.779 visninger\"}}]", "2:25 · 145.779 visninger")
+        ("{\"text\":\"Anstehend\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT\"}", "[{\"text\":{\"content\":\"Geplant für: 28.12.26, 03:00\"}}]", "Upcoming")
+        ("{\"text\":\"ライブ\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"}", "[{\"text\":{\"content\":\"5813 人が視聴中\"}}]", "Live · 5813 人が視聴中")
+        // Beside a playing video, a bare count.
+        ("{\"text\":\"16:43\"}", "[{\"text\":{\"content\":\"20 Mio.\"},\"accessibilityLabel\":\"20 Millionen Aufrufe\"},{\"text\":{\"content\":\"vor 5 Jahren\"},\"accessibilityLabel\":\"vor 5 Jahren\"}]", "16:43 · 20 Mio. views · vor 5 Jahren")
+    ] {
+        let json = "{\"contentId\":\"v\",\"contentImage\":{\"thumbnailViewModel\":{\"overlays\":[{\"thumbnailBadgeViewModel\":$badge}]}},$under$parts}]}}}}}"
+        assert lockup(parsed(json)) is .Some(v) && v.about == about
+    }
+}
+
+test "a channel's subscribers are found in any language, and a hidden number is not the videos" {
+    for (rows, subscribers) in [
+        ("[{\"metadataParts\":[{\"text\":{\"content\":\"@NASA\"}}]},{\"metadataParts\":[{\"text\":{\"content\":\"15,2 Mio. Abonnenten\"},\"accessibilityLabel\":\"15,2 Millionen Abonnenten\"},{\"text\":{\"content\":\"6221 Videos\"}}]}]", "15,2 Mio. Abonnenten")
+        // An artist's card says neither in full.
+        ("[{\"metadataParts\":[{\"text\":{\"content\":\"@TaylorSwift\"}}]},{\"metadataParts\":[{\"text\":{\"content\":\"チャンネル登録者数 6360万人\"}},{\"text\":{\"content\":\"668 本の動画\"}}]}]", "チャンネル登録者数 6360万人")
+        ("[{\"metadataParts\":[{\"text\":{\"content\":\"@MyVlog\"}}]},{\"metadataParts\":[{\"text\":{\"content\":\"2 Videos\"}}]}]", "")
+    ] {
+        assert subscribers_in(parsed("{\"rows\":$rows}"), "rows") == subscribers
+    }
+    assert channel_row(parsed("{\"subscriberCountText\":{\"simpleText\":\"@MyVlog\"}}")).about == ""
+    assert channel_row(parsed("{\"subscriberCountText\":{\"simpleText\":\"715 Abonnenten\"},\"videoCountText\":{\"simpleText\":\"9 Videos\"}}")).about == "715 Abonnenten"
+}
+
+test "automatic subtitles lose what says so in any language" {
+    let root = parsed("""
+        {"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[
+        {"baseUrl":"https://c?a","kind":"asr","languageCode":"en","name":{"runs":[{"text":"英語 (自動生成)"}]}},
+        {"baseUrl":"https://c?b","kind":"asr","languageCode":"zh","name":{"runs":[{"text":"Chinesisch (China) (automatisch erzeugt)"}]}}]}}}
+        """)
+    let made = automatic(root)
+    assert made[0].name == "英語, automatic" && made[1].name == "Chinesisch (China), automatic"
+}
+
+test "videos are laid out as chosen, one's own playlist one a line, and cards take a wider picture" {
+    let a = searched()
+    let f = a.frame()
+    assert f.lists == "rows" && f.videos[0].large == ""
+    a.saved.lists = "cards"
+    f = a.frame()
+    assert f.lists == "cards" && f.videos[0].large == "https://i.ytimg.com/vi/$FILM_ID/hq720.jpg"
+    let b = with_all_words("{\"lists\":\"grid\"}")
+    set_do(mut b, "tab", "2")
+    assert b.frame().lists == "grid"
+    set_do(mut b, "play", "1")
+    assert b.frame().lists == "own"
+}

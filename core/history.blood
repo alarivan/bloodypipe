@@ -59,6 +59,8 @@ fn opening(a: App, id: u64) -> Option<Playing> {
 
 /// The `at` event of the opening `id`: "31 213", how far and how long, " stopped" after it when it no longer plays.
 fn watched(mut a: App, id: u64, text: str) {
+    // What was kept before stays, and videos still go on from there.
+    if a.saved.no_watched { return }
     let parts = std.text.split_whitespace(text)
     if parts.len() < 2 { return }
     let at = std.num.parse_u64(parts[0]) ?? 0

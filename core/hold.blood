@@ -75,8 +75,8 @@ fn let_go(mut a: App, t: str) -> bool {
         return only
     }
     if !a.setting.is_empty() {
-        if t == "choose" || t == "settings" { return false }
-        a.setting = if only && a.setting != "rows" { "rows" } else { "" }
+        if t == "choose" || t == "settings" || t == "raise" { return false }
+        a.setting = if only { above(a.setting) } else { "" }
         return only
     }
     if !a.naming.is_empty() {

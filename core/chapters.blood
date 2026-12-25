@@ -34,7 +34,9 @@ fn markers(root: std.json.Value, name: str) -> Vec<Chapter> {
         for j in 0..all.len() {
             let .Some(c) = child(all, j) else { continue }
             let .Some(m) = c.get_view("macroMarkersListItemRenderer") else { continue }
-            let .Some(at) = in_seconds(words(m, "timeDescription")) else { continue }
+            // As a number: the time written beside it differs by the language.
+            let .Some(second) = dig(m, "onTap.watchEndpoint.startTimeSeconds") else { continue }
+            let .Some(at) = second.as_u64() else { continue }
             if out.is_empty() || at > out[out.len() - 1].at { out.push(Chapter { at, title: words(m, "title") }) }
         }
     }

@@ -5,8 +5,12 @@ namespace bloodpipe.core
 /// The params of a channel's Videos tab.
 const VIDEOS: str = "EgZ2aWRlb3PyBgQKAjoA"
 
-/// The tabs shown of those a channel has, in this order.
-const TABS: [str; 5] = ["Videos", "Shorts", "Live", "Playlists", "Albums"]
+/// The tabs shown of those a channel has, in this order: what each is called here, and how its params begin, which is
+/// the same in every language. Albums are YouTube's "Albums" or its "Releases".
+const TABS: [(str, str); 6] = [
+    ("Videos", "EgZ2aWRlb3"), ("Shorts", "EgZzaG9ydH"), ("Live", "EgdzdHJlYW1z"), ("Playlists", "EglwbGF5bGlzdH")
+    ("Albums", "EgZhbGJ1bX"), ("Albums", "EghyZWxlYXNlc")
+]
 
 /// A word at the foot or under a channel's name.
 @derive(std.Json)
@@ -64,8 +68,8 @@ struct Page {
     asked: u64 = 0
 }
 
-fn ask_browse(id: u64, browse: str, params: str, next: str) -> Ask {
-    let body = "{$WEB,"
+fn ask_browse(id: u64, browse: str, params: str, next: str, t: Tongue) -> Ask {
+    let body = "{${web(t)},"
     if !next.is_empty() { body.push("\"continuation\":${std.json.encode(next)}}") }
     else { body.push("\"browseId\":${std.json.encode(browse)},\"params\":${std.json.encode(params)}}") }
     Ask { id, url: "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", body }
@@ -83,7 +87,7 @@ fn load(mut a: App, i: u64) {
         params = VIDEOS.clone()
         for s in a.pages[i].tabs { if s.name == a.pages[i].tab { params = s.params.clone() } }
     }
-    a.asks.push(ask_browse(id, browse, params, a.pages[i].next))
+    a.asks.push(ask_browse(id, browse, params, a.pages[i].next, tongue(a)))
 }
 
 fn new_key(mut a: App) -> u64 {
@@ -131,14 +135,32 @@ fn back(mut a: App) {
     if (try a.pages.pop()).ok() is .Some(p) && p.kind == "feed" { stop_renewing(mut a) }
 }
 
+/// Whether there is something behind a word of the empty page.
+fn has_word(a: App, word: str) -> bool {
+    match word {
+        "subscriptions" => !a.saved.followed.is_empty()
+        "history" => !a.history.all.is_empty()
+        "playlists" => !a.shelf.own.is_empty() || !a.shelf.kept.is_empty()
+        _ => false
+    }
+}
+
 /// The words on the empty page.
 fn still_words(a: App) -> Vec<Tab> {
     let out: Vec<Tab> = []
     if !a.query.is_empty() { return out }
-    if !a.saved.followed.is_empty() { out.push(Tab { text: "subscriptions" }) }
-    if !a.history.all.is_empty() { out.push(Tab { text: "history" }) }
-    if !a.shelf.own.is_empty() || !a.shelf.kept.is_empty() { out.push(Tab { text: "playlists" }) }
+    for w in word_order(a) { if !a.saved.hidden.contains(w) && has_word(a, w) { out.push(Tab { text: w.clone() }) } }
     out
+}
+
+/// The page behind a word of the empty page.
+fn open_still(mut a: App, word: str) {
+    match word {
+        "subscriptions" => open_feed(mut a)
+        "history" => open_history(mut a)
+        "playlists" => open_playlists(mut a)
+        _ => {}
+    }
 }
 
 /// A word at the foot: a channel's tab, one of the feed's, or on the empty page the way to the feed or the history.
@@ -146,9 +168,7 @@ fn choose(mut a: App, i: u64) {
     let n = a.pages.len()
     if n == 0 {
         let words = still_words(a)
-        if i < words.len() {
-            match words[i].text { "history" => open_history(mut a), "playlists" => open_playlists(mut a), _ => open_feed(mut a) }
-        }
+        if i < words.len() { open_still(mut a, words[i].text) }
         return
     }
     if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }
@@ -263,12 +283,12 @@ fn open_tab(root: std.json.Value) -> Option<view std.json.Value> from { root } {
 
 fn sections(root: std.json.Value) -> Vec<Section> {
     let out: Vec<Section> = []
-    for name in TABS {
+    for (name, start) in TABS {
         let i: u64 = 0
         while tab_at(root, i) is .Some(t) {
-            let title = words(t, "title")
-            if title == name || (name == "Albums" && title == "Releases") {
-                out.push(Section { name: name.clone(), params: words(t, "endpoint.browseEndpoint.params") })
+            let params = words(t, "endpoint.browseEndpoint.params")
+            if params.starts_with(start) && !out.any({ s => s.name == name }) {
+                out.push(Section { name: name.clone(), params: move params })
                 break
             }
             i += 1
@@ -300,20 +320,49 @@ fn line(rows: std.json.Value, i: u64) -> Vec<str> {
     out
 }
 
+/// The subscribers among the lines under a channel's name, "21.5M subscribers": the count YouTube also says in full, or
+/// else the first of two, before the videos. Their words differ by the language.
 fn subscribers_in(n: std.json.Value, path: str) -> str {
     let .Some(rows) = dig(n, path) else { return "" }
-    for i in 0..rows.len() { for text in line(rows, i) { if text.contains("subscriber") { return text.clone() } } }
+    for i in 0..rows.len() {
+        let .Some(row) = child(rows, i) else { continue }
+        let .Some(parts) = row.get_view("metadataParts") else { continue }
+        for j in 0..parts.len() {
+            if child(parts, j) is .Some(part) && part.get_view("accessibilityLabel").is_some() { return words(part, "text.content") }
+        }
+    }
+    for i in 0..rows.len() {
+        let texts = line(rows, i)
+        if texts.len() == 2 { return texts[0].clone() }
+    }
     ""
 }
 
-/// The words on a thumbnail: a length, "LIVE", "13 videos".
-fn badges(n: std.json.Value, mut out: Vec<str>) {
+/// The words on a thumbnail: a length, "LIVE", "13 videos". `live` when one is YouTube's mark of a live stream.
+fn badges(n: std.json.Value, mut out: Vec<str>, mut live: bool) {
     if n.get_view("thumbnailBadgeViewModel") is .Some(badge) {
+        if words(badge, "badgeStyle").ends_with("_LIVE") { live = true }
         let text = words(badge, "text")
         if !text.is_empty() { out.push(text) }
         return
     }
-    for i in 0..n.len() { if child(n, i) is .Some(c) { badges(c, mut out) } }
+    for i in 0..n.len() { if child(n, i) is .Some(c) { badges(c, mut out, mut live) } }
+}
+
+/// Whether the part under a video that reads `text` is also said in full: "20M" for "20 million views".
+fn said_in_full(v: std.json.Value, text: str) -> bool {
+    let .Some(rows) = dig(v, "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows") else { return false }
+    for i in 0..rows.len() {
+        let .Some(row) = child(rows, i) else { continue }
+        let .Some(parts) = row.get_view("metadataParts") else { continue }
+        for j in 0..parts.len() {
+            if child(parts, j) is .Some(part) && words(part, "text.content") == text {
+                let full = words(part, "accessibilityLabel")
+                return !full.is_empty() && full != text
+            }
+        }
+    }
+    false
 }
 
 /// A video, playlist or album as channels, playlists and artists' cards show it.
@@ -324,7 +373,8 @@ fn lockup(v: std.json.Value) -> Option<Video> {
     if !list && !kind.is_empty() && !kind.ends_with("VIDEO") { return .None }
     let out = Video { id: words(v, "contentId"), title: words(v, "metadata.lockupMetadataViewModel.title.content") }
     let marks: Vec<str> = []
-    if v.get_view("contentImage") is .Some(c) { badges(c, mut marks) }
+    let live = false
+    if v.get_view("contentImage") is .Some(c) { badges(c, mut marks, mut live) }
     if list {
         out.kind = "playlist"
         // "Blender · Playlist"; a channel's own tab names nobody.
@@ -358,13 +408,16 @@ fn lockup(v: std.json.Value) -> Option<Video> {
         }
     }
     // Beside a playing video YouTube writes the views as a bare number.
-    if under.len() > 1 && under[1].ends_with(" ago") && std.text.is_ascii_digit(under[0].byte(0)) && !under[0].contains(" ") {
-        under[0].push(" views")
+    if under.len() > 1 && std.text.is_ascii_digit(under[0].byte(0)) && said_in_full(v, under[0]) { under[0].push(" views") }
+    let times: Vec<str> = []
+    for m in marks {
+        let time = length_of(m)
+        if !time.is_empty() { times.push(move time) }
     }
-    if marks.any({ m => m.lower() == "upcoming" }) { out.about = "Upcoming"; return .Some(move out) }
-    if marks.any({ m => m.lower() == "live" }) { about.push("Live") }
-    for m in marks { if m.contains(":") { about.push(m.clone()) } }
-    // Too long for its line with "Streamed" before it.
+    // A video's picture says how long it is, that it is live, or else, in the language's words, that it is to come.
+    if live { about.push("Live") } else if times.is_empty() && !marks.is_empty() { out.about = "Upcoming"; return .Some(move out) }
+    for t in times { about.push(t.clone()) }
+    // Too long for its line with "Streamed" before it; other languages keep theirs.
     for text in under { about.push(text.replace("Streamed ", "")) }
     out.about = std.text.join(about, " · ")
     .Some(move out)
@@ -382,10 +435,9 @@ fn short(v: std.json.Value) -> Video {
 
 /// A channel among search results.
 fn channel_row(v: std.json.Value) -> Video {
-    // Where there is a handle, YouTube writes the subscribers in the place of the video count.
-    let about = words(v, "videoCountText")
-    if !about.contains("subscriber") { about = words(v, "subscriberCountText") }
-    if !about.contains("subscriber") { about = "" }
+    // Where there is a handle, it stands in the subscribers' place, and they in the video count's.
+    let about = words(v, "subscriberCountText")
+    if about.starts_with("@") { about = words(v, "videoCountText") }
     Video { kind: "channel", id: words(v, "channelId"), title: words(v, "title"), about, image: url_at(v, "thumbnail.thumbnails", true) }
 }
 

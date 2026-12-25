@@ -7,7 +7,7 @@ const AT_ONCE: u64 = 6
 const FEED: u64 = 500
 
 /// Only what a row needs of a channel's Videos tab: 15 KB where the whole answer is 450.
-const FIELDS: str = "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(selected,endpoint.browseEndpoint.params,content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text,metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))"
+const FIELDS: str = "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(selected,endpoint.browseEndpoint.params,content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel(text,badgeStyle),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))"
 
 @derive(std.Json)
 pub struct Followed {
@@ -76,7 +76,8 @@ fn send_more(mut a: App) {
     while a.feed.out.len() < AT_ONCE {
         let .Some(channel) = (try a.feed.waiting.pop()).ok() else { return }
         let id = new_id(mut a)
-        let ask = ask_browse(id, channel, VIDEOS, "")
+        // How old a video is stands only in words, which `age` reads: they are asked for in English.
+        let ask = ask_browse(id, channel, VIDEOS, "", Tongue { hl: "en", gl: country(a) })
         ask.url.push("&$$fields=$FIELDS")
         a.asks.push(move ask)
         a.feed.out.push(Out { id, channel: move channel })
