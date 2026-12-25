@@ -3,6 +3,8 @@ namespace bloodpipe.core
 
 /// Channels asked at once.
 const AT_ONCE: u64 = 6
+/// Videos shown at most; the host gets all of them with every frame.
+const FEED: u64 = 500
 
 /// Only what a row needs of a channel's Videos tab: 15 KB where the whole answer is 450.
 const FIELDS: str = "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer(selected,endpoint.browseEndpoint.params,content.richGridRenderer.contents.richItemRenderer.content.lockupViewModel(contentId,contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text,metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))"
@@ -96,6 +98,9 @@ fn gather(mut a: App, id: u64, ok: bool, body: [u8]) {
             collect(t, mut found)
             for v in found.videos { a.feed.came.push(New { channel: channel.clone(), video: v.clone() }) }
         }
+    } else {
+        // What it had stays.
+        for n in a.feed.videos { if n.channel == channel { a.feed.came.push(New { channel: channel.clone(), video: n.video.clone() }) } }
     }
     send_more(mut a)
     if !a.feed.out.is_empty() { return }
@@ -167,7 +172,8 @@ fn subscribe(mut a: App) {
 fn join(mut a: App, text: str, leave: bool) {
     let n = a.pages.len()
     let name = text.trim()
-    if n == 0 || name.is_empty() { return }
+    // Two words at the feed's foot are taken.
+    if n == 0 || name.is_empty() || name.lower() == "all" || name.lower() == "channels" { return }
     // As it is written already.
     for g in groups(a.saved.followed) { if g.lower() == name.lower() { name = g.clone() } }
     for f in mut a.saved.followed {
@@ -214,6 +220,7 @@ fn feed_rows(a: App) -> Vec<Video> {
         return out
     }
     for n in a.feed.videos {
+        if out.len() >= FEED { break }
         for f in a.saved.followed {
             if f.id != n.channel || (a.feed.shown is .Group { name } && !in_group(f, name)) { continue }
             let v = n.video.clone()

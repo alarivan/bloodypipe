@@ -60,9 +60,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     };
     /** Whether a page lies over the search. */
     private boolean over;
-    /** The list shown, as Blood counts them, and where each one left was scrolled to. */
+    /** The list shown, as Blood counts them, and where each one left was scrolled to, on a screen drawn anew too. */
     private long shown;
-    private final Map<Long, int[]> places = new HashMap<>();
+    private static final Map<Long, int[]> places = new HashMap<>();
     /** The line under the finger. */
     private String touched;
     /** Where the search stands: 0 in the middle of the water, 1 at the bottom. */
@@ -99,14 +99,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         results.setItemsCanFocus(true);
         results.setAdapter(videos);
         results.setOnItemClickListener((list, row, i, id) -> {
-            putKeyboardAway();
-            head.stopNaming();
+            stopTyping.run();
             Brain.it.tell("play", ((JSONObject) list.getItemAtPosition(i)).optString("id"));
         });
         results.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView list, int now) {
                 if (now == SCROLL_STATE_IDLE) return;
-                putKeyboardAway();
+                stopTyping.run();
                 // The rest of the list did not come: a new scroll asks again.
                 if (state.equals("failed")) Brain.it.tell("retry");
             }
@@ -201,8 +200,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // Shared text may be styled.
         CharSequence text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : intent.getDataString();
         if (text == null) return;
-        putKeyboardAway();
-        head.stopNaming();
+        stopTyping.run();
         Brain.it.tell("link", text.toString());
     }
 
@@ -258,8 +256,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         }
         // Every new search passes through an empty list, one for the same words too.
         if (count == 0) askedAt = 0;
+        boolean other = frame.getLong("page") != shown;
         list(frame.getLong("page"), frame.optJSONObject("head"), frame.getJSONArray("videos"));
         tabs.show(frame.getJSONArray("tabs"));
+        if (other) tabs.post(tabs::seeOpen);
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
         arrange(started);
         boolean open = page.isOpen();

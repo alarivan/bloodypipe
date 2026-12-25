@@ -585,3 +585,64 @@ test "from results to a channel and back keeps the search, and a video's own cha
     let f = a.frame()
     assert !f.over && f.query == "ch" && f.videos[0].id == "UCch" && f.page == results
 }
+
+fn ids_of(f: Frame) -> str {
+    let out = ""
+    for v in f.videos { out.push("${v.id} ") }
+    out
+}
+
+test "a badge under a video does not take the place of its age" {
+    let a = following(["a"])
+    tell(mut a, "tab", "0")
+    let badged = lockup_json("old", "1:00", "10 years ago").replace("ago\"}}]}]", "ago\"}}]},{\"badges\":[{\"badgeViewModel\":{\"badgeText\":\"Members only\"}}]}]")
+    assert badged.contains("Members only")
+    answer(mut a, a.frame().asks[0], feed_answer("$badged,${lockup_json("minutes", "1:00", "5 minutes ago")},${lockup_json("hour", "1:00", "1 hour ago")}"))
+    assert listed(a.frame()) == "minutes(1:00 · 10M views · 5 minutes ago) hour(1:00 · 10M views · 1 hour ago) old(1:00 · 10M views · 10 years ago) "
+}
+
+test "results that hold nothing to show are passed over" {
+    let a = App {}
+    tell(mut a, "search", "cats")
+    answer(mut a, a.frame().asks[0], "[${short_json("s1").replace("shortsLockupViewModel", "ignored")},${token_json("SECOND")}]")
+    let f = a.frame()
+    assert f.state == "loading" && f.asks.len() == 1 && f.asks[0].body.contains("\"continuation\":\"SECOND\"")
+    answer(mut a, f.asks[0], "[${lockup_json("v1", "1:00", "1 day ago")},${token_json("THIRD")}]")
+    let f = a.frame()
+    assert f.state == "ready" && f.asks.is_empty() && ids_of(f) == "v1 "
+}
+
+test "a channel that fails to renew keeps what it had in the feed" {
+    let a = following(["a", "b"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer(mut a, asks[0], feed_answer(lockup_json("a1", "1:00", "2 days ago")))
+    answer(mut a, asks[1], feed_answer(lockup_json("b1", "1:00", "1 day ago")))
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer(mut a, asks[0], feed_answer(lockup_json("a2", "1:00", "1 hour ago")))
+    a.event(Event { t: "answer", id: asks[1].id, ok: false }, "")
+    let f = a.frame()
+    assert f.state == "ready" && ids_of(f) == "a2 b1 "
+}
+
+test "leaving a group's last channel shows all again, and a group cannot be named as the feed's own words" {
+    let a = App {}
+    tell(mut a, "start", "{\"followed\":[{\"id\":\"UCa\",\"name\":\"a\",\"groups\":[\"Art\"]},{\"id\":\"UCb\",\"name\":\"b\"}]}")
+    tell(mut a, "tab", "0")
+    tell(mut a, "tab", "2")
+    tell(mut a, "play", "UCa")
+    tell(mut a, "join", " all ")
+    assert grouped(a.frame()) == "*Art "
+    tell(mut a, "back", "")
+    tell(mut a, "tab", "1")
+    assert foot(a.frame()) == "All *Art Channels "
+    tell(mut a, "tab", "2")
+    tell(mut a, "play", "UCa")
+    tell(mut a, "subscribe", "")
+    tell(mut a, "back", "")
+    assert foot(a.frame()) == "All *Channels "
+    tell(mut a, "back", "")
+    tell(mut a, "tab", "0")
+    assert foot(a.frame()) == "*All Channels "
+}

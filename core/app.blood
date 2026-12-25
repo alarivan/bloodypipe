@@ -168,12 +168,16 @@ fn found(mut a: App, ok: bool, body: [u8]) {
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
     let found = Found {}
     collect(root, mut found)
+    let had = a.videos.len()
+    let was = a.next.clone()
     for v in found.videos {
         // Playlists come later. YouTube repeats a video now and then.
         if v.kind != "playlist" && !a.videos.any({ had => had.id == v.id }) { a.videos.push(v.clone()) }
     }
     a.next = found.next.clone()
     a.state = "ready"
+    // Only Shorts and playlists here: on to the next.
+    if a.videos.len() == had && !a.next.is_empty() && a.next != was { find(mut a) }
 }
 
 /// The rows of the list shown.

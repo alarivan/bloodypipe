@@ -2,7 +2,9 @@ package app.bloodpipe;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.util.AttributeSet;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -40,6 +42,14 @@ public final class TabRow extends LinearLayout {
             word.setText(text);
             word.setSelected(open);
             word.setOnClickListener(v -> click.on(at, text, open));
+        }
+    }
+
+    /** Scrolls the open word into sight. */
+    void seeOpen() {
+        for (int i = 0; i < getChildCount(); i++) {
+            View word = getChildAt(i);
+            if (word.isSelected()) word.requestRectangleOnScreen(new Rect(0, 0, word.getWidth(), word.getHeight()), true);
         }
     }
 

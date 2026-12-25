@@ -281,7 +281,7 @@ fn badges(n: std.json.Value, mut out: Vec<str>) {
 /// A video, playlist or album as channels, playlists and artists' cards show it.
 fn lockup(v: std.json.Value) -> Option<Video> {
     let kind = words(v, "contentType")
-    let list = kind.ends_with("PLAYLIST") || kind.ends_with("ALBUM")
+    let list = ["PLAYLIST", "ALBUM", "PODCAST", "SHOW", "COURSE"].any({ k => kind.ends_with(k) })
     // A trimmed answer does not say, and holds videos only.
     if !list && !kind.is_empty() && !kind.ends_with("VIDEO") { return .None }
     let out = Video { id: words(v, "contentId"), title: words(v, "metadata.lockupMetadataViewModel.title.content") }
@@ -297,10 +297,18 @@ fn lockup(v: std.json.Value) -> Option<Video> {
     if out.image.is_empty() { out.image = "https://i.ytimg.com/vi/${out.id}/mqdefault.jpg" }
     let about: Vec<str> = []
     let under: Vec<str> = []
-    if dig(v, "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) && rows.len() > 0 {
-        under = line(rows, rows.len() - 1)
+    // Lines of badges, such as "Members only", have no text.
+    let lines: Vec<Vec<str>> = []
+    if dig(v, "metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows") is .Some(rows) {
+        for i in 0..rows.len() {
+            let texts = line(rows, i)
+            if !texts.is_empty() { lines.push(move texts) }
+        }
+    }
+    if lines.len() > 0 {
+        under = lines[lines.len() - 1].clone()
         // The channel is named on a line of its own, or before the views and the age.
-        if rows.len() > 1 { for text in line(rows, 0) { if out.channel.is_empty() { out.channel = text.clone() } } }
+        if lines.len() > 1 { out.channel = lines[0][0].clone() }
         else if under.len() > 2 {
             out.channel = under[0].clone()
             under = under.slice(1, under.len())
@@ -309,7 +317,8 @@ fn lockup(v: std.json.Value) -> Option<Video> {
     if marks.any({ m => m.lower() == "upcoming" }) { out.about = "Upcoming"; return .Some(move out) }
     if marks.any({ m => m.lower() == "live" }) { about.push("Live") }
     for m in marks { if m.contains(":") { about.push(m.clone()) } }
-    for text in under { about.push(text.clone()) }
+    // Too long for its line with "Streamed" before it.
+    for text in under { about.push(text.replace("Streamed ", "")) }
     out.about = std.text.join(about, " · ")
     .Some(move out)
 }
