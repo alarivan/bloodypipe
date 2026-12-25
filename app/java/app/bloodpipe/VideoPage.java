@@ -13,6 +13,7 @@ import android.graphics.Rect;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.Settings;
+import android.text.method.LinkMovementMethod;
 import android.util.AttributeSet;
 import android.view.ContextThemeWrapper;
 import android.view.GestureDetector;
@@ -22,8 +23,10 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
+import android.widget.AbsListView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -71,7 +74,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final ListView list;
     private final Videos rows = new Videos();
     private String word = "";
-    private final SeekBar line;
+    /** Whether the list shows the replies to a comment, and where the comments were left for them. */
+    private boolean inside;
+    private int leftAt, leftTop;
+    /** How long the comments were when more was asked for: once for each length. */
+    private int askedAt;
+    private final Line line;
+    /** The lines at the end of what the channel wrote. */
+    private final LinearLayout facts;
+    /** The name of the chapter now playing, under the time line. */
+    private final TextView chapter;
+    private JSONArray chapters = new JSONArray();
     private final ImageButton back, pause, choose, full, popup;
     private final boolean popups;
     private final Choices choices;
@@ -109,6 +122,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         details = findViewById(R.id.details);
         why = findViewById(R.id.why);
         line = findViewById(R.id.line);
+        facts = findViewById(R.id.facts);
+        chapter = findViewById(R.id.chapter);
+        chapter.setOnClickListener(v -> Brain.it.tell("chapters"));
         at = findViewById(R.id.at);
         length = findViewById(R.id.length);
         again = findViewById(R.id.again);
@@ -132,7 +148,21 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         words.set(R.style.Word_Small, (i, text, open) -> Brain.it.tell("read", Integer.toString(i)));
         list = findViewById(R.id.page_list);
         list.setAdapter(rows);
-        list.setOnItemClickListener((l, row, i, id) -> Brain.it.tell("take", rows.getItem(i).optString("id")));
+        list.setOnItemClickListener((l, row, i, id) -> {
+            JSONObject item = rows.getItem(i);
+            // A chapter is only a place in what plays.
+            if (item.optString("kind").equals("chapter")) Playback.player().seekTo(item.optLong("id") * 1000);
+            else Brain.it.tell("take", item.optString("id"));
+        });
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView list, int now) {}
+
+            @Override public void onScroll(AbsListView list, int first, int shown, int total) {
+                if (!word.equals("comments") || total == askedAt || first + shown < total - 6) return;
+                askedAt = total;
+                Brain.it.tell("read_on");
+            }
+        });
 
         back.setOnClickListener(v -> back());
         choose.setOnClickListener(v -> Brain.it.tell("choices"));
@@ -167,6 +197,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             @Override public void onProgressChanged(SeekBar bar, int seconds, boolean byHand) {
                 if (!byHand) return;
                 at.setText(clock(seconds));
+                mark(seconds);
                 // A screen reader or a keyboard moves it without dragging.
                 if (!dragging) Playback.player().seekTo(seconds * 1000L);
             }
@@ -236,7 +267,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         write(name, video.optString("title"));
         write(findViewById(R.id.channel), video.optString("channel"));
         write(findViewById(R.id.about), video.optString("about"));
-        write(findViewById(R.id.text), playing.optString("text"));
+        describe(playing.optString("text"), playing.optJSONArray("times"));
+        footnotes(playing.optJSONArray("facts"));
+        chapters = playing.optJSONArray("chapters");
+        line.gaps(chapters);
         // Nothing to share before there is an address.
         findViewById(R.id.share).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
         findViewById(R.id.browser).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
@@ -252,18 +286,56 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         pause.setEnabled(!failed);
         choose.setEnabled(!failed);
         choose.setImageAlpha(failed ? 80 : 255);
-        rows.set(playing.optJSONArray("rows"));
         words.show(playing.optJSONArray("tabs"));
+        String open = words.open();
+        boolean turned = !open.equals(word), replies = playing.optBoolean("inside"), opened = replies && !inside, shut = inside && !replies;
+        if (opened) {
+            View top = list.getChildAt(0);
+            leftAt = list.getFirstVisiblePosition();
+            leftTop = top == null ? 0 : top.getTop() - list.getPaddingTop();
+        }
+        inside = replies;
+        rows.set(playing.optJSONArray("rows"));
+        if (turned || opened || shut) {
+            askedAt = 0;
+            if (shut && !turned) list.setSelectionFromTop(leftAt, leftTop);
+            else list.setSelection(0);
+        }
         JSONArray options = playing.optJSONArray("choices");
         choices.show(options);
-        String open = words.open();
-        if (choosing != options.length() > 0 || !open.equals(word)) {
+        if (choosing != options.length() > 0 || turned) {
             choosing = options.length() > 0;
-            if (!open.equals(word)) list.setSelection(0);
             word = open;
             arrange();
         }
         time();
+    }
+
+    /** What the channel wrote, the times in it underlined to jump there; addresses are links by themselves. */
+    private void describe(String words, JSONArray times) {
+        TextView text = findViewById(R.id.text);
+        if (words.contentEquals(text.getText())) return;
+        text.setText(Linked.timed(words, times));
+        text.setMovementMethod(LinkMovementMethod.getInstance());
+    }
+
+    /** Writes the facts into the lines standing there. */
+    private void footnotes(JSONArray all) {
+        while (facts.getChildCount() > all.length()) facts.removeViewAt(facts.getChildCount() - 1);
+        while (facts.getChildCount() < all.length()) LayoutInflater.from(getContext()).inflate(R.layout.fact, facts);
+        for (int i = 0; i < all.length(); i++) {
+            View row = facts.getChildAt(i);
+            write(row.findViewById(R.id.title), all.optJSONObject(i).optString("name"));
+            write(row.findViewById(R.id.about), all.optJSONObject(i).optString("value"));
+        }
+    }
+
+    /** Names the chapter playing at this second, under the line and in the list. */
+    private void mark(int second) {
+        int i = -1;
+        while (i + 1 < chapters.length() && chapters.optJSONObject(i + 1).optLong("at") <= second) i++;
+        write(chapter, i < 0 ? "" : chapters.optJSONObject(i).optString("title"));
+        rows.here(i);
     }
 
     /** Writes words where they changed, so what is being read or scrolled stays put. */
@@ -273,6 +345,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     private void open(long id, String image) {
         this.id = id;
+        inside = false;
+        askedAt = 0;
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
         Pictures.show(still, image);
@@ -330,7 +404,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         isFull = on;
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
-        for (TextView v : new TextView[] {at, length}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+        for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.night_firm : R.color.night_soft));
+        // There it only says where one is.
+        chapter.setClickable(!on);
         arrange();
         invalidate();
     }
@@ -362,6 +438,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     void back() {
         if (choosing) Brain.it.tell("choices_back");
+        else if (inside) Brain.it.tell("read_back");
         else if (isFull) host.full(false, shape > 1);
         else Brain.it.tell("small");
     }
@@ -382,7 +459,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private void reveal(boolean show) {
         removeCallbacks(sink);
         revealed = show || !isFull || choosing;
-        for (View v : new View[] {shade, name, line, at, length, again, back, pause, choose, full}) {
+        for (View v : new View[] {shade, name, line, at, length, chapter, again, back, pause, choose, full}) {
             boolean seen = revealed;
             if (v == shade) seen &= isFull;
             else if (v == again) seen &= offered;
@@ -414,7 +491,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             line.setMax(Math.max(1, end));
             line.setProgress(known ? now : 0);
             write(at, live ? getContext().getString(R.string.live) : clock(now));
-            line.setStateDescription(live ? at.getText() : clock(now) + " / " + clock(end));
+            mark(now);
+            CharSequence named = chapter.getText();
+            line.setStateDescription(live ? at.getText() : clock(now) + " / " + clock(end) + (named.length() == 0 ? "" : ", " + named));
         }
         write(length, known ? clock(end) : "");
         // Gone once the video is past its first moments here, however it got there.
@@ -422,6 +501,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         boolean begun = p.getPlaybackState() != Player.STATE_IDLE;
         if (offered && begun && (here < from - 1000 || here > from + AGAIN_MS)) offered = false;
         again.setVisibility(offered && begun && revealed && !isPopup ? VISIBLE : INVISIBLE);
+        // "start over" has the place first.
+        chapter.setVisibility(chapter.length() > 0 && again.getVisibility() != VISIBLE && revealed && !isPopup ? VISIBLE : INVISIBLE);
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
         boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
@@ -510,7 +591,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             height(length, a);
             put(length, right - px(100) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(100), foot + atHigh / 2);
             put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
-            placeAgain((left + px(44) + right - px(152)) / 2, foot + px(16), right - left);
+            int middle = (left + px(44) + right - px(152)) / 2;
+            below(again, middle, foot + px(16), right - left, px(36));
+            below(chapter, middle, foot + px(16), right - left - px(196), px(36));
             put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
             // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
@@ -539,7 +622,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(at, left, times, right, times + high);
             height(length, right - left);
             put(length, right - length.getMeasuredWidth(), times, right, times + high);
-            placeAgain((left + right) / 2, times, right - left);
+            below(again, (left + right) / 2, times, right - left, px(36));
+            // Between the times; 52dp, of which the line takes the top 8.
+            below(chapter, (left + right) / 2, times, right - left - 2 * (length.getMeasuredWidth() + px(8)), px(52));
         }
         int low = picture.getBottom(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));
@@ -565,11 +650,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     /** Below the line, whose dot is held with a finger that reaches further down than it. */
-    private void placeAgain(int middle, int top, int room) {
-        int high = px(36);
-        again.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
-        int w = again.getMeasuredWidth();
-        put(again, middle - w / 2, top, middle - w / 2 + w, top + high);
+    private static void below(View v, int middle, int top, int room, int high) {
+        v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
+        int w = v.getMeasuredWidth();
+        put(v, middle - w / 2, top, middle - w / 2 + w, top + high);
     }
 
     private static void put(View v, int l, int t, int r, int b) {

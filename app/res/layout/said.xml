@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What there is to say in a list's place, or at its end: loading, none, or failed. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/title" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:minHeight="48dp" android:padding="24dp" android:gravity="center"
+    android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/text" android:textFontWeight="300"
+    android:textSize="16sp" />

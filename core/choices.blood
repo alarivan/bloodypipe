@@ -81,7 +81,10 @@ fn shown_playing(a: App) -> Option<Playing> {
     let open = page_open(a)
     let tabs: Vec<Tab> = []
     for w in page_words(a) { tabs.push(Tab { text: w.clone(), on: w == open }) }
-    .Some(Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: page_rows(a), ..p })
+    // Under the lists nothing of the page is seen.
+    let rows = if p.small { [] } else { page_rows(a) }
+    let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, ..p }
+    .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), inside: a.more.inside, ..shown })
 }
 
 /// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:

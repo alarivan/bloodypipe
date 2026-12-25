@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A line at the end of what the channel wrote: "Category" and which. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:paddingTop="8dp">
+    <TextView android:id="@+id/title" android:layout_width="78dp" android:layout_height="wrap_content" android:textColor="@color/night_soft"
+        android:textFontWeight="350" android:textSize="13sp" />
+    <TextView android:id="@+id/about" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:textColor="@color/night_text" android:textFontWeight="350" android:textSize="13sp" />
+</LinearLayout>

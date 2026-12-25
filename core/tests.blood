@@ -100,7 +100,8 @@ fn answered(mut a: App, body: str) {
 fn playing(mut a: App) -> str {
     let f = a.frame()
     let out = if f.playing is .Some(p) { "${p.state} ${p.url}${p.why}" } else { "none" }
-    if (try f.asks.get(0)).ok() is .Some(ask) { out.push(if ask.url.contains("microformat") { " asks date" } else if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
+    // What stands beside the video is asked for first, its date after that.
+    if !f.asks.is_empty() && (try f.asks.get(f.asks.len() - 1)).ok() is .Some(ask) { out.push(if ask.url.contains("microformat") { " asks date" } else if ask.body.contains("\"videoId\":\"peSv5IT5Ve4\"") && ask.body.contains("\"visitorData\":\"ME\"") { " asks video" } else { " asks visitor" }) }
     out
 }
 
@@ -261,7 +262,7 @@ test "a live stream says so, without a date, however often it breaks" {
     answered(mut a, VISITOR)
     for _ in 0..3 {
         answered(mut a, live)
-        assert a.frame().asks.is_empty()
+        assert !a.frame().asks.any({ ask => ask.url.contains("microformat") })
         assert about(mut a) == "Live"
         a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 } }, "")
         a.event(Event { t: "broken" }, "")

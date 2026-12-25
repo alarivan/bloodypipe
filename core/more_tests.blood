@@ -1,0 +1,319 @@
+namespace bloodpipe.core
+
+/// What stands beside a video: its licence, the way to comments, the channel's chapters listed twice over YouTube's
+/// own, and among the suggestions a shelf of Shorts, a mix, a playlist and an ad.
+const BESIDE_ANSWER: str = """
+    {"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+    {},
+    {"videoSecondaryInfoRenderer":{"metadataRowContainer":{"metadataRowContainerRenderer":{"rows":[{"metadataRowRenderer":{"title":{"runs":[{"text":"License"}]},"contents":[{"runs":[{"text":"Creative Commons Attribution license (reuse allowed)"}]}]}}]}}}},
+    {"itemSectionRenderer":{"sectionIdentifier":"comment-item-section","contents":[{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"COMMENTS"}}}}]}}]}},
+    "secondaryResults":{"secondaryResults":{"results":[
+    {"lockupViewModel":{"contentId":"XTRGahRzIns","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/a.jpg"}]},"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"23:37"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Imposter Syndrome"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Blender"}}]},{"metadataParts":[{"text":{"content":"2M"}},{"text":{"content":"3w ago"}}]},{}]}}}}}},
+    {"reelShelfRenderer":{"items":[{"shortsLockupViewModel":{}}]}},
+    {"lockupViewModel":{"contentId":"RDmix","contentType":"LOCKUP_CONTENT_TYPE_MIX"}},
+    {"lockupViewModel":{"contentId":"PLlist","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"}},
+    {"adSlotRenderer":{"fulfillmentContent":{"lockupViewModel":{"contentId":"adadadadada","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"}}}},
+    {"lockupViewModel":{"contentId":"HuP9HDzVJi8","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"LIVE"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Harbour"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Port"}}]},{"metadataParts":[{"text":{"content":"80 watching"}}]}]}}}}}},
+    {"continuationItemRenderer":{}}]}}}},
+    "engagementPanels":[
+    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-auto-chapters","content":{"macroMarkersListRenderer":{"contents":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Found by YouTube"},"timeDescription":{"simpleText":"0:09"}}}]}}}},
+    {},
+    {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-macro-markers-description-chapters","content":{"macroMarkersListRenderer":{"contents":[
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"timeDescription":{"simpleText":"0:00"}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Intro"},"timeDescription":{"simpleText":"0:00"}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"timeDescription":{"simpleText":"0:15"}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Rendering"},"timeDescription":{"simpleText":"1:02:03"}}},
+    {"macroMarkersListItemRenderer":{"title":{"simpleText":"Modeling"},"timeDescription":{"simpleText":"0:15"}}}]}}}}]}
+    """
+
+/// Two comments, the first with replies, and the way to more.
+const COMMENTS_ANSWER: str = """
+    {"onResponseReceivedEndpoints":[{"reloadContinuationItemsCommand":{"continuationItems":[{}]}},{"reloadContinuationItemsCommand":{"continuationItems":[
+    {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"one"}},"replies":{"commentRepliesRenderer":{"contents":[{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"REPLIES"}}}}]}}}},
+    {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"two"}}}},
+    {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"PAGE2"}}}}]}}],
+    "frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+    {"entityKey":"two","payload":{"commentEntityPayload":{"author":{"displayName":"@second"},"properties":{"publishedTime":"1 day ago","content":{"content":"Short"}},"toolbar":{"likeCountNotliked":"1","replyCount":""}}}},
+    {"entityKey":"x","payload":{"commentSurfaceEntityPayload":{}}},
+    {"entityKey":"one","payload":{"commentEntityPayload":{"author":{"displayName":"@Windkind0"},"properties":{"publishedTime":"1 month ago","content":{"content":"\u{a0}25:00 and 29:00 "}},"toolbar":{"likeCountNotliked":"297","replyCount":"6"}}}}]}}}
+    """
+
+const NEXT_PAGE: str = """
+    {"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[{"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"three"}}}}]}}],
+    "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"entityKey":"three","payload":{"commentEntityPayload":{"author":{"displayName":"@third"},"properties":{"publishedTime":"1h ago","content":{"content":"Later"}},"toolbar":{"likeCountNotliked":" ","replyCount":""}}}}]}}}
+    """
+
+/// A reply, and the way to more of them.
+const REPLIES_ANSWER: str = """
+    {"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[{"commentViewModel":{"commentKey":"r"}},
+    {"continuationItemRenderer":{"button":{"buttonRenderer":{"command":{"continuationCommand":{"token":"REPLIES2"}}}}}}]}}],
+    "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"entityKey":"r","payload":{"commentEntityPayload":{"author":{"displayName":"@reply"},"properties":{"publishedTime":"2d ago","content":{"content":"Agreed"}},"toolbar":{"likeCountNotliked":"1.2K"}}}}]}}}
+    """
+
+fn does(mut a: App, t: str, text: str) {
+    let _ = a.frame()
+    a.event(Event { t: t.clone(), text: text.clone() }, "")
+}
+
+fn answers(mut a: App, id: u64, body: str) { a.event(Event { t: "answer", id, ok: !body.is_empty() }, body) }
+
+/// The request a frame holds whose body or address has `part`; 0 for none.
+fn request(f: Frame, part: str) -> u64 {
+    for x in f.asks { if x.url.contains(part) || x.body.contains(part) { return x.id } }
+    0
+}
+
+/// A video from the list, playing; says which request asks what stands beside it.
+fn on_page(mut a: App, video: str, player: str) -> u64 {
+    does(mut a, "play", video)
+    if a.visitor.is_empty() { answered(mut a, VISITOR) }
+    answered(mut a, player)
+    request(a.frame(), "/next?")
+}
+
+fn with_beside(mut a: App) {
+    let id = on_page(mut a, FILM_ID, PLAYER.replace("\"title\"", "\"lengthSeconds\":\"1681\",\"keywords\":[\"blender\",\"b3d\"],\"title\""))
+    answers(mut a, id, BESIDE_ANSWER)
+}
+
+/// The words on the page, the open one starred.
+fn page_line(mut a: App) -> str {
+    let out = ""
+    if a.frame().playing is .Some(p) { for t in p.tabs { out.push(if t.on { "${t.text}* " } else { "${t.text} " }) } }
+    out
+}
+
+/// Opens a word by its name.
+fn open_page_word(mut a: App, name: str) {
+    let _ = a.frame()
+    let all = page_words(a)
+    for i in 0..all.len() { if all[i] == name { does(mut a, "read", "$i") } }
+}
+
+/// The rows of the open word as the page has them.
+fn page_list(mut a: App) -> Vec<Video> { if a.frame().playing is .Some(p) { p.rows.clone() } else { [] } }
+
+/// Comments as "id(about replies)", what is said instead in brackets.
+fn comments_line(mut a: App) -> str {
+    let out = ""
+    for v in page_list(mut a) {
+        out.push(if v.kind == "said" { "[${v.id}] " } else { "${v.id}(${v.about}${v.replies}) " })
+    }
+    out
+}
+
+/// Opens the comments; says which request asks for them.
+fn look_at_comments(mut a: App) -> u64 {
+    let _ = a.frame()
+    open_page_word(mut a, "comments")
+    request(a.frame(), "continuation")
+}
+
+test "the words are those there is something for" {
+    let a = searched()
+    let id = on_page(mut a, FILM_ID, PLAYER)
+    assert page_line(mut a) == "about* "
+    answers(mut a, id, BESIDE_ANSWER)
+    assert page_line(mut a) == "about* chapters related comments "
+    // Comments turned off: a message where the way to them would be.
+    let other = on_page(mut a, LIVE_ID, PLAYER)
+    answers(mut a, other, BESIDE_ANSWER.replace("continuationItemRenderer\":{\"continuationEndpoint", "messageRenderer\":{\"continuationEndpoint").replace("macro-markers", "other"))
+    assert page_line(mut a) == "about* related "
+    let failed = on_page(mut a, FILM_ID, PLAYER)
+    answers(mut a, failed, "")
+    assert page_line(mut a) == "about* "
+}
+
+test "related videos are videos only, say their views, show what was watched and play when tapped" {
+    let a = searched()
+    a.event(Event { t: "history", text: history_file([entry("XTRGahRzIns", 100, 50, NOON)]) }, "")
+    with_beside(mut a)
+    open_page_word(mut a, "related")
+    let rows = page_list(mut a)
+    assert rows.len() == 2
+    assert rows[0].id == "XTRGahRzIns" && rows[0].title == "Imposter Syndrome" && rows[0].channel == "Blender"
+    assert rows[0].about == "23:37 · 2M views · 3w ago" && rows[0].seen == 50 && rows[0].image == "https://i.ytimg.com/a.jpg"
+    assert rows[1].about == "Live · 80 watching" && rows[1].channel == "Port"
+    does(mut a, "take", "XTRGahRzIns")
+    let f = a.frame()
+    assert f.playing is .Some(p) && p.video.id == "XTRGahRzIns" && p.state == "loading" && p.start == 50
+    // A new video starts at about, and knows nothing of the last one.
+    assert f.playing is .Some(p) && p.rows.is_empty() && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 1
+}
+
+test "the channel's chapters come once each and in order, YouTube's only without them" {
+    let a = searched()
+    with_beside(mut a)
+    open_page_word(mut a, "chapters")
+    let rows = page_list(mut a)
+    let out = ""
+    for v in rows { out.push("${v.id} ${v.about} ${v.title}; ") }
+    assert out == "0 0:00 Intro; 15 0:15 Modeling; 3723 1:02:03 Rendering; "
+    // Chapters are told whichever word is open, for the time line.
+    open_page_word(mut a, "about")
+    assert a.frame().playing is .Some(p) && p.chapters.len() == 3 && p.chapters[1].at == 15 && p.rows.is_empty()
+    let auto = on_page(mut a, LIVE_ID, PLAYER)
+    answers(mut a, auto, BESIDE_ANSWER.replace("description-chapters", "other"))
+    assert a.frame().playing is .Some(p) && p.chapters.len() == 1 && p.chapters[0].title == "Found by YouTube"
+}
+
+test "the chapter's name opens the chapters, over the choices too" {
+    let a = searched()
+    with_beside(mut a)
+    does(mut a, "choices", "")
+    does(mut a, "chapters", "")
+    assert a.frame().playing is .Some(p) && p.choices.is_empty() && p.rows.len() == 3
+}
+
+test "comments are asked for once, when first looked at, and go on where they ended" {
+    let a = searched()
+    with_beside(mut a)
+    assert a.frame().asks.is_empty()
+    does(mut a, "read_on", "")
+    assert a.frame().asks.is_empty()
+    let first = look_at_comments(mut a)
+    assert first > 0 && comments_line(mut a) == "[loading] "
+    open_page_word(mut a, "about")
+    open_page_word(mut a, "comments")
+    does(mut a, "read_on", "")
+    assert a.frame().asks.is_empty()
+    answers(mut a, first, COMMENTS_ANSWER)
+    let rows = page_list(mut a)
+    assert rows.len() == 2 && rows[0].title == "@Windkind0 · 1 month ago" && rows[0].text == "25:00 and 29:00"
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) "
+    // 29:00 is past the end of the 28:01 video.
+    assert rows[0].times.len() == 1 && rows[0].times[0].at == 1500
+    does(mut a, "read_on", "")
+    let more = request(a.frame(), "PAGE2")
+    assert more > 0
+    answers(mut a, more, NEXT_PAGE)
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) three() "
+    does(mut a, "read_on", "")
+    assert a.frame().asks.is_empty()
+    // A tap shows the whole of a long one.
+    does(mut a, "take", "two")
+    let shown = page_list(mut a)
+    assert !shown[0].whole && shown[1].whole
+}
+
+test "the replies open in the comments' place, under the comment, and back returns" {
+    let a = searched()
+    with_beside(mut a)
+    let first = look_at_comments(mut a)
+    answers(mut a, first, COMMENTS_ANSWER)
+    does(mut a, "replies", "two")
+    assert a.frame().playing is .Some(p) && !p.inside
+    does(mut a, "replies", "one")
+    let f = a.frame()
+    let id = request(f, "REPLIES")
+    assert id > 0 && f.playing is .Some(p) && p.inside
+    assert comments_line(mut a) == "one(297 likes · 6 replies) [loading] "
+    answers(mut a, id, REPLIES_ANSWER)
+    assert comments_line(mut a) == "one(297 likes · 6 replies) r(1.2K likes) "
+    does(mut a, "read_on", "")
+    assert request(a.frame(), "REPLIES2") > 0
+    does(mut a, "read_back", "")
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) "
+    assert a.frame().playing is .Some(p) && !p.inside
+    // A word tapped leaves them too.
+    does(mut a, "replies", "one")
+    open_page_word(mut a, "comments")
+    assert a.frame().playing is .Some(p) && !p.inside
+}
+
+test "comments that did not come can be tried again, and none are said" {
+    let a = searched()
+    with_beside(mut a)
+    let first = look_at_comments(mut a)
+    answers(mut a, first, "")
+    assert comments_line(mut a) == "[failed] "
+    does(mut a, "read_on", "")
+    assert a.frame().asks.is_empty()
+    does(mut a, "take", "failed")
+    let again = request(a.frame(), "COMMENTS")
+    assert again > 0 && comments_line(mut a) == "[loading] "
+    answers(mut a, again, "{\"onResponseReceivedEndpoints\":[{}]}")
+    assert comments_line(mut a) == "[none] "
+    assert page_line(mut a).contains("comments*")
+}
+
+test "a later page that failed keeps what came and goes on from the same place" {
+    let a = searched()
+    with_beside(mut a)
+    let first = look_at_comments(mut a)
+    answers(mut a, first, COMMENTS_ANSWER)
+    does(mut a, "read_on", "")
+    answers(mut a, a.id, "<html>")
+    assert comments_line(mut a) == "one(297 likes · 6 replies) two(1 like) [failed] "
+    does(mut a, "take", "failed")
+    assert request(a.frame(), "PAGE2") > 0
+}
+
+test "what was asked for an earlier video is not the next one's" {
+    let a = searched()
+    let old = on_page(mut a, FILM_ID, PLAYER)
+    does(mut a, "play", LIVE_ID)
+    answers(mut a, old, BESIDE_ANSWER)
+    assert page_line(mut a) == "about* "
+    with_beside(mut a)
+    let comments = look_at_comments(mut a)
+    with_beside(mut a)
+    answers(mut a, comments, COMMENTS_ANSWER)
+    assert page_line(mut a) == "about* chapters related comments "
+    let now = look_at_comments(mut a)
+    answers(mut a, comments, COMMENTS_ANSWER)
+    assert now > 0 && comments_line(mut a) == "[loading] "
+}
+
+test "category, tags and licence are said when known" {
+    let a = searched()
+    with_beside(mut a)
+    answers(mut a, a.id, "")
+    does(mut a, "play", LIVE_ID)
+    does(mut a, "play", FILM_ID)
+    answered(mut a, PLAYER.replace("\"title\"", "\"keywords\":[\"blender\",\"b3d\"],\"title\""))
+    let f = a.frame()
+    let beside = request(f, "/next?")
+    let date = request(f, "microformat")
+    answers(mut a, date, "{\"microformat\":{\"playerMicroformatRenderer\":{\"category\":\"Film & Animation\",\"publishDate\":\"2026-11-10\"}}}")
+    answers(mut a, beside, BESIDE_ANSWER)
+    let out = ""
+    if a.frame().playing is .Some(p) { for x in p.facts { out.push("${x.name}: ${x.value}; ") } }
+    assert out == "Category: Film & Animation; Tags: blender, b3d; Licence: Creative Commons Attribution; "
+}
+
+test "a stream opened anew asks nothing beside it again and keeps the open word" {
+    let a = searched()
+    with_beside(mut a)
+    open_page_word(mut a, "related")
+    let _ = a.frame()
+    a.event(Event { t: "broken" }, "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    let f = a.frame()
+    assert request(f, "/next?") == 0
+    assert f.playing is .Some(p) && p.state == "ready" && p.rows.len() == 2
+    // The small video sends no lists along.
+    does(mut a, "small", "")
+    assert a.frame().playing is .Some(p) && p.rows.is_empty()
+    does(mut a, "large", "")
+    assert a.frame().playing is .Some(p) && p.rows.len() == 2
+}
+
+/// "from-to=at" of each time found.
+fn found_times(text: str, length: u64) -> str {
+    let out = ""
+    for t in times(text, length) { out.push("${t.from}-${t.to}=${t.at} ") }
+    out
+}
+
+test "times are found where they are written, counted as the phone counts" {
+    assert found_times("00:00 Intro\n(0:15), 12:07: 1:02:03.", 4000) == "0-5=0 13-17=15 20-25=727 27-34=3723 "
+    // A heart is one of the phone's characters, an emoji of the higher planes two.
+    assert found_times("é 🧡 1:00", 100) == "5-9=60 "
+    assert found_times("75:30", 5000) == "0-5=4530 "
+    assert found_times("16:9, 4:75, 1:2:3, v2:00, 12:345, 1:00:00:00, 2026", 100_000) == ""
+    // Only within the video.
+    assert found_times("1:00 2:00", 90) == "0-4=60 "
+    assert found_times("0:00", 0) == ""
+}

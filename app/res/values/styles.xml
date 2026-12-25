@@ -45,6 +45,7 @@
     <string name="clear">Clear search</string>
     <string name="forget">Forget %s</string>
     <string name="nothing">Nothing found</string>
+    <string name="loading">Loading…</string>
     <string name="back">Back</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>

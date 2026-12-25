@@ -26,6 +26,10 @@ fn dig(n: std.json.Value, path: str) -> Option<view std.json.Value> from { n } {
 /// The text at a path, in any of the ways YouTube writes it: a string, `simpleText` or `runs`.
 fn words(n: std.json.Value, path: str) -> str {
     let .Some(v) = dig(n, path) else { return "" }
+    text_of(v)
+}
+
+fn text_of(v: std.json.Value) -> str {
     if v.as_str() is .Some(s) { return s }
     if v.get_view("simpleText") is .Some(s) { return s.as_str() ?? "" }
     let out = ""

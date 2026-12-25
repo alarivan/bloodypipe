@@ -1,24 +1,164 @@
-/// The words on a video's page, and the rows of the open one: they stand where what the channel wrote does.
+/// The words on a video's page, what YouTube tells beside the video, and what the open word lists in the place of what
+/// the channel wrote.
 namespace bloodpipe.core
 
+/// Only what is used of what stands beside a video: 20 KB where the whole answer is 630.
+const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer(title,contents.runs.text),itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)),itemSectionRenderer.contents.lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,timeDescription.simpleText))"
+
+/// A line at the end of what the channel wrote, such as "Category" and which.
+@derive(std.Json)
+pub struct Fact {
+    pub name: str = ""
+    pub value: str = ""
+}
+
+/// What is known and chosen of the video open, beyond what plays it.
+struct More {
+    /// The request for what stands beside the video, made once for each opening; 0 before.
+    asked: u64 = 0
+    related: Vec<Video> = []
+    chapters: Vec<Chapter> = []
+    category: str = ""
+    tags: str = ""
+    licence: str = ""
+    comments: Comments = Comments {}
+    /// The replies to one of them, and whether they are shown in the comments' place.
+    replies: Comments = Comments {}
+    inside: bool = false
+}
+
+fn ask_beside(mut a: App, video: str) {
+    if a.more.asked > 0 { return }
+    a.more.asked = new_id(mut a)
+    let body = "{$WEB,\"videoId\":${std.json.encode(video)}}"
+    a.asks.push(Ask { id: a.more.asked, url: "https://www.youtube.com/youtubei/v1/next?prettyPrint=false&$$fields=$BESIDE", body })
+}
+
+/// Takes the answer if it is one of these; false when it is not.
+fn more_answered(mut a: App, id: u64, ok: bool, body: [u8]) -> bool {
+    let length = if a.playing is .Some(p) { p.length } else { 0 }
+    if id == a.more.asked { if ok { beside(mut a, body) } }
+    else if id == a.more.comments.asked { came(mut a.more.comments, ok, body, length) }
+    else if id == a.more.replies.asked { came(mut a.more.replies, ok, body, length) }
+    else { return false }
+    true
+}
+
+fn beside(mut a: App, body: [u8]) {
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    a.more.related = related(root)
+    a.more.chapters = chapters(root)
+    let .Some(all) = dig(root, "contents.twoColumnWatchNextResults.results.results.contents") else { return }
+    for i in 0..all.len() {
+        let .Some(part) = child(all, i) else { continue }
+        // Where comments are off there is a message, and no way to them.
+        if words(part, "itemSectionRenderer.sectionIdentifier") == "comment-item-section" && dig(part, "itemSectionRenderer.contents") is .Some(c) && child(c, 0) is .Some(first) {
+            a.more.comments.next = words(first, "continuationItemRenderer.continuationEndpoint.continuationCommand.token")
+        }
+        if dig(part, "videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows") is .Some(rows) {
+            a.more.licence = licence(rows)
+        }
+    }
+}
+
+/// The videos YouTube suggests: no mixes, playlists, shelves of Shorts or ads.
+fn related(root: std.json.Value) -> Vec<Video> {
+    let out: Vec<Video> = []
+    let .Some(all) = dig(root, "contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results") else { return out }
+    for i in 0..all.len() {
+        let .Some(one) = child(all, i) else { continue }
+        suggestion(one, mut out)
+        // Some answers hold them one level down.
+        if dig(one, "itemSectionRenderer.contents") is .Some(inner) {
+            for j in 0..inner.len() { if child(inner, j) is .Some(c) { suggestion(c, mut out) } }
+        }
+    }
+    out
+}
+
+fn suggestion(n: std.json.Value, mut out: Vec<Video>) {
+    if n.get_view("lockupViewModel") is .Some(v) && lockup(v) is .Some(one) && one.kind.is_empty() { out.push(one.clone()) }
+}
+
+/// The licence among the lines under a video; YouTube says nothing of its standard one.
+fn licence(rows: std.json.Value) -> str {
+    for i in 0..rows.len() {
+        let .Some(row) = child(rows, i) else { continue }
+        if words(row, "metadataRowRenderer.title") != "License" { continue }
+        if dig(row, "metadataRowRenderer.contents") is .Some(all) && child(all, 0) is .Some(text) {
+            return text_of(text).replace(" license (reuse allowed)", "")
+        }
+    }
+    ""
+}
+
+fn facts(a: App) -> Vec<Fact> {
+    let out: Vec<Fact> = []
+    for (name, value) in [("Category", a.more.category.clone()), ("Tags", a.more.tags.clone()), ("Licence", a.more.licence.clone())] {
+        if !value.is_empty() { out.push(Fact { name: name.clone(), value: value.clone() }) }
+    }
+    out
+}
+
 /// What there is to read, `about` always first.
-fn page_words(_a: App) -> Vec<str> { ["about"] }
+fn page_words(a: App) -> Vec<str> {
+    let out: Vec<str> = ["about"]
+    if !a.more.chapters.is_empty() { out.push("chapters") }
+    if !a.more.related.is_empty() { out.push("related") }
+    // A way to them, or gone that way already.
+    if !a.more.comments.next.is_empty() || !a.more.comments.state.is_empty() { out.push("comments") }
+    out
+}
 
 /// The open word; `about` too when the one chosen is gone.
 fn page_open(a: App) -> str { if page_words(a).contains(a.reading) { a.reading.clone() } else { "about" } }
 
 /// The rows of the open word; none for `about`.
-fn page_rows(_a: App) -> Vec<Video> { [] }
+fn page_rows(a: App) -> Vec<Video> {
+    match page_open(a) {
+        "related" => {
+            let out = a.more.related.clone()
+            for v in mut out { v.seen = seen(a, v.id) }
+            out
+        }
+        "chapters" => {
+            let out: Vec<Video> = []
+            for c in a.more.chapters { out.push(Video { kind: "chapter", id: "${c.at}", title: c.title.clone(), about: clock(c.at) }) }
+            out
+        }
+        "comments" => if a.more.inside { comment_rows(a.more.replies, 1) } else { comment_rows(a.more.comments, 0) }
+        _ => []
+    }
+}
 
 /// A tap on a word, by its place.
 fn read(mut a: App, i: u64) {
     let all = page_words(a)
-    if i < all.len() { a.reading = all[i].clone() }
+    if i < all.len() { open_word(mut a, all[i]) }
 }
 
-/// A tap on a row of the open word.
+fn open_word(mut a: App, word: str) {
+    a.reading = word.clone()
+    a.more.inside = false
+    // The first look at the comments asks for them.
+    if page_open(a) == "comments" { go_on(mut a, "") }
+}
+
+/// A tap on the chapter's name under the time line.
+fn read_chapters(mut a: App) {
+    a.choosing.level = ""
+    open_word(mut a, "chapters")
+}
+
+/// A tap on a row of the open word: a related video plays, a long comment shows the rest. A chapter is the player's.
 fn take(mut a: App, id: str) {
-    for v in page_rows(a) {
-        if v.id == id { play(mut a, v.clone(), 0); return }
+    match page_open(a) {
+        "related" => for v in a.more.related {
+            if v.id == id { play(mut a, v.clone(), 0); return }
+        }
+        "comments" => if id == "failed" { go_on(mut a, "failed") } else {
+            if a.more.inside { whole(mut a.more.replies, id) } else { whole(mut a.more.comments, id) }
+        }
+        _ => {}
     }
 }

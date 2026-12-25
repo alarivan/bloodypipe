@@ -1,0 +1,132 @@
+/// A video's comments, asked for only once they are looked at, and the replies to one of them.
+namespace bloodpipe.core
+
+/// Only what a row shows: 24 KB where the whole answer is 266.
+const SHOWN: str = "onResponseReceivedEndpoints(reloadContinuationItemsCommand.continuationItems(commentThreadRenderer(commentViewModel.commentViewModel.commentKey,replies.commentRepliesRenderer.contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token),continuationItemRenderer.continuationEndpoint.continuationCommand.token),appendContinuationItemsAction.continuationItems(commentThreadRenderer(commentViewModel.commentViewModel.commentKey,replies.commentRepliesRenderer.contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token),commentViewModel.commentKey,continuationItemRenderer(continuationEndpoint.continuationCommand.token,button.buttonRenderer.command.continuationCommand.token))),frameworkUpdates.entityBatchUpdate.mutations(entityKey,payload.commentEntityPayload(author.displayName,properties(publishedTime,content.content),toolbar(likeCountNotliked,replyCount)))"
+
+struct Comment {
+    row: Video
+    /// Asks for the replies; empty with none.
+    replies: str = ""
+}
+
+/// Comments, or the replies under one of them, as far as they came.
+struct Comments {
+    all: Vec<Comment> = []
+    /// Asks for what comes next; empty at the end.
+    next: str = ""
+    /// Empty before they are asked for, then `loading`, `ready` or `failed`.
+    state: str = ""
+    asked: u64 = 0
+}
+
+/// Whether there is something to ask for, the list being as `state` says.
+fn due(c: Comments, state: str) -> bool { c.state == state && !c.next.is_empty() }
+
+/// Asks for the next part of what is shown, if it is as `state` says: not yet asked, `ready` for more, or `failed`.
+fn go_on(mut a: App, state: str) {
+    if !(if a.more.inside { due(a.more.replies, state) } else { due(a.more.comments, state) }) { return }
+    let id = new_id(mut a)
+    if a.more.inside { fetch(mut a.more.replies, id, mut a.asks) } else { fetch(mut a.more.comments, id, mut a.asks) }
+}
+
+fn fetch(mut c: Comments, id: u64, mut asks: Vec<Ask>) {
+    c.asked = id
+    c.state = "loading"
+    let body = "{$WEB,\"continuation\":${std.json.encode(c.next)}}"
+    asks.push(Ask { id, url: "https://www.youtube.com/youtubei/v1/next?prettyPrint=false&$$fields=$SHOWN", body })
+}
+
+/// Adds an answer's comments, for a video `length` seconds long.
+fn came(mut c: Comments, ok: bool, body: [u8], length: u64) {
+    c.asked = 0
+    c.state = "failed"
+    if !ok { return }
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    let .Some(all) = root.get_view("onResponseReceivedEndpoints") else { return }
+    // What each comment says stands apart from the list of them, under its key.
+    let said: Map<str, u64> = Map.new()
+    if dig(root, "frameworkUpdates.entityBatchUpdate.mutations") is .Some(changes) {
+        for i in 0..changes.len() {
+            if child(changes, i) is .Some(m) && dig(m, "payload.commentEntityPayload") is .Some(_) { said.insert(words(m, "entityKey"), i) }
+        }
+    }
+    let next = ""
+    for i in 0..all.len() {
+        let .Some(one) = child(all, i) else { continue }
+        for path in ["reloadContinuationItemsCommand.continuationItems", "appendContinuationItemsAction.continuationItems"] {
+            let .Some(items) = dig(one, path) else { continue }
+            for j in 0..items.len() {
+                let .Some(item) = child(items, j) else { continue }
+                if item.get_view("continuationItemRenderer") is .Some(m) {
+                    next = words(m, "continuationEndpoint.continuationCommand.token")
+                    if next.is_empty() { next = words(m, "button.buttonRenderer.command.continuationCommand.token") }
+                    continue
+                }
+                // A comment with its replies, or a reply by itself.
+                let key = words(item, "commentThreadRenderer.commentViewModel.commentViewModel.commentKey")
+                if key.is_empty() { key = words(item, "commentViewModel.commentKey") }
+                let .Some(at) = said.lookup(key) else { continue }
+                let .Some(changes) = dig(root, "frameworkUpdates.entityBatchUpdate.mutations") else { continue }
+                let .Some(m) = child(changes, at) else { continue }
+                let .Some(payload) = dig(m, "payload.commentEntityPayload") else { continue }
+                let replies = ""
+                if dig(item, "commentThreadRenderer.replies.commentRepliesRenderer.contents") is .Some(r) && child(r, 0) is .Some(first) {
+                    replies = words(first, "continuationItemRenderer.continuationEndpoint.continuationCommand.token")
+                }
+                c.all.push(comment(payload, key, move replies, length))
+            }
+        }
+    }
+    c.next = move next
+    c.state = "ready"
+}
+
+fn comment(payload: std.json.Value, key: str, move replies: str, length: u64) -> Comment {
+    // YouTube pads a name called with spaces that do not break.
+    let text = words(payload, "properties.content.content").replace("\u{a0}", " ").trim()
+    let about = counted(words(payload, "toolbar.likeCountNotliked").trim(), "like", "likes")
+    let answers = if replies.is_empty() { "" } else { counted(words(payload, "toolbar.replyCount").trim(), "reply", "replies") }
+    if !about.is_empty() && !answers.is_empty() { about.push(" · ") }
+    let title = "${words(payload, "author.displayName")} · ${words(payload, "properties.publishedTime")}"
+    let times = times(text, length)
+    Comment { row: Video { kind: "comment", id: key.clone(), title, text: move text, about, replies: answers, times }, replies }
+}
+
+/// "1 like", "1.2K likes"; nothing for none.
+fn counted(n: str, one: str, many: str) -> str {
+    if n.is_empty() || n == "0" { "" } else if n == "1" { "1 $one" } else { "$n $many" }
+}
+
+/// Opens the replies to a comment in the comments' place, itself on top.
+fn open_replies(mut a: App, id: str) {
+    if page_open(a) != "comments" || a.more.inside { return }
+    for c in a.more.comments.all {
+        if c.row.id != id || c.replies.is_empty() { continue }
+        let top = c.row.clone()
+        // There its replies are not tapped.
+        top.about.push(top.replies)
+        top.replies = ""
+        a.more.replies = Comments { all: [Comment { row: move top }], next: c.replies.clone() }
+        a.more.inside = true
+        break
+    }
+    if a.more.inside { go_on(mut a, "") }
+}
+
+/// Shows all of a long comment.
+fn whole(mut c: Comments, id: str) {
+    for one in mut c.all { if one.row.id == id { one.row.whole = true } }
+}
+
+/// The rows of comments, of which `own` were there before any came, and after them what there is to say.
+fn comment_rows(c: Comments, own: u64) -> Vec<Video> {
+    let out: Vec<Video> = []
+    for one in c.all { out.push(one.row.clone()) }
+    let said = if c.state == "failed" { "failed" }
+        else if c.all.len() > own { "" }
+        else if c.state == "ready" && c.next.is_empty() { "none" }
+        else { "loading" }
+    if !said.is_empty() { out.push(Video { kind: "said", id: said.clone() }) }
+    out
+}

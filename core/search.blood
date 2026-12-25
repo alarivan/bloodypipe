@@ -14,6 +14,11 @@ pub struct Video {
     pub image: str = ""
     /// How much of it was watched, in percent; 0 for none.
     pub seen: u64 = 0
+    /// Of a comment: what it says, the times in that, "6 replies" to tap, and whether all of a long one is shown.
+    pub text: str = ""
+    pub times: Vec<Time> = []
+    pub replies: str = ""
+    pub whole: bool = false
 }
 
 struct Found {

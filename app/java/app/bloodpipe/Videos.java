@@ -1,6 +1,8 @@
 package app.bloodpipe;
 
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -11,11 +13,22 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** A list of videos, channels and playlists; the history's has its days' headings between them. */
+/**
+ * A list of videos, channels and playlists; the history's has its days' headings between them. On the video's page also
+ * of its chapters or comments.
+ */
 final class Videos extends BaseAdapter {
     private JSONArray all = new JSONArray();
     /** When "forget all" was tapped last. */
     private long tapped;
+    /** Which chapter is playing, or -1. */
+    private int here = -1;
+
+    void here(int i) {
+        if (i == here) return;
+        here = i;
+        notifyDataSetChanged();
+    }
 
     void set(JSONArray videos) {
         all = videos;
@@ -29,21 +42,28 @@ final class Videos extends BaseAdapter {
     }
 
     @Override public int getViewTypeCount() {
-        return 3;
+        return 6;
     }
 
     @Override public int getItemViewType(int i) {
-        String kind = getItem(i).optString("kind");
-        return kind.equals("channel") ? 1 : kind.equals("day") ? 2 : 0;
+        switch (getItem(i).optString("kind")) {
+            case "channel": return 1;
+            case "day": return 2;
+            case "chapter": return 3;
+            case "comment": return 4;
+            case "said": return 5;
+            default: return 0;
+        }
     }
 
     @Override public boolean areAllItemsEnabled() {
         return false;
     }
 
-    /** A heading is not tapped. */
+    /** A heading is not tapped, and of what is said only a failure, to try again. */
     @Override public boolean isEnabled(int i) {
-        return getItemViewType(i) != 2;
+        int type = getItemViewType(i);
+        return type != 2 && (type != 5 || getItem(i).optString("id").equals("failed"));
     }
 
     @Override public int getCount() {
@@ -60,11 +80,28 @@ final class Videos extends BaseAdapter {
 
     @Override public View getView(int i, View row, ViewGroup list) {
         int type = getItemViewType(i);
-        int layout = type == 2 ? R.layout.day : type == 1 ? R.layout.channel : R.layout.video;
-        if (row == null) row = LayoutInflater.from(list.getContext()).inflate(layout, list, false);
+        int[] layouts = {R.layout.video, R.layout.channel, R.layout.day, R.layout.chapter, R.layout.comment, R.layout.said};
+        if (row == null) row = LayoutInflater.from(list.getContext()).inflate(layouts[type], list, false);
         JSONObject video = getItem(i);
         String title = video.optString("title");
         ((TextView) row.findViewById(R.id.title)).setText(title);
+        if (type == 3) {
+            TextView about = row.findViewById(R.id.about);
+            about.setText(video.optString("about"));
+            int color = list.getContext().getColor(i == here ? R.color.night_firm : R.color.night_soft);
+            ((TextView) row.findViewById(R.id.title)).setTextColor(color);
+            about.setTextColor(color);
+            return row;
+        }
+        if (type == 4) {
+            comment(row, video);
+            return row;
+        }
+        if (type == 5) {
+            String said = video.optString("id");
+            ((TextView) row).setText(said.equals("loading") ? R.string.loading : said.equals("none") ? R.string.nothing : R.string.failed);
+            return row;
+        }
         if (type == 2) {
             TextView all = row.findViewById(R.id.all);
             write(all, video.optString("about"));
@@ -88,6 +125,19 @@ final class Videos extends BaseAdapter {
             forget.setOnClickListener(v -> Brain.it.tell("unwatch", id));
         }
         return row;
+    }
+
+    private static void comment(View row, JSONObject comment) {
+        Linked text = row.findViewById(R.id.text);
+        SpannableString words = Linked.timed(comment.optString("text"), comment.optJSONArray("times"));
+        Linkify.addLinks(words, Linkify.WEB_URLS);
+        text.setMaxLines(comment.optBoolean("whole") ? Integer.MAX_VALUE : 6);
+        text.setText(words);
+        ((TextView) row.findViewById(R.id.about)).setText(comment.optString("about"));
+        TextView replies = row.findViewById(R.id.replies);
+        write(replies, comment.optString("replies"));
+        String id = comment.optString("id");
+        replies.setOnClickListener(v -> Brain.it.tell("replies", id));
     }
 
     /** A line with nothing to say takes no room. */
