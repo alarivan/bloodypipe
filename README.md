@@ -46,7 +46,7 @@ export JAVA_21_HOME=/path/to/jdk-21
 ./build.sh run    # builds, installs and opens it on the connected phone or emulator
 ```
 
-For your phone, turn on USB debugging first. An APK you built is signed with your own key, so uninstall the released app before installing it.
+For your phone, turn on USB debugging first. An APK you built is signed with your own key, so the released app has to be uninstalled first, which deletes its data.
 
 The tests of `core/` need no phone:
 
