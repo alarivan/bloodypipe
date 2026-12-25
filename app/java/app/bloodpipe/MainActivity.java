@@ -577,8 +577,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         clear.setTranslationY(y - clear.getHeight() / 2f);
         clear.setAlpha(down);
         clear.setVisibility(!held && !adding && !picker.isOpen() && (!over || find != null) && field.length() > 0 ? View.VISIBLE : View.GONE);
-        // On the still page only.
-        boolean still = down == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
+        // On the still page only, and at once: not when the search has risen back to its place.
+        boolean still = sinksTo == 0 && !over && (query == null || query.isEmpty()) && !field.hasFocus() && !held;
         settings.setTranslationY(low - settings.getHeight() / 2f);
         settings.setVisibility(still ? View.VISIBLE : View.INVISIBLE);
         // The sliders end where the settings' lines do. The words stand beside them; on a wide screen, in the middle.
