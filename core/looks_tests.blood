@@ -141,7 +141,7 @@ test "back goes up one level of the settings at a time" {
 test "YouTube is asked in the phone's language and country where offered, else in those chosen or English" {
     for (tag, hl, gl) in [
         ("de-AT", "de", "AT"), ("zh-Hant-HK", "zh-TW", "US"), ("zh-Hans-SG", "zh-CN", "US"), ("pt-AO", "pt-BR", "US")
-        ("pt-PT", "pt-PT", "PT"), ("fil-PH", "en", "US"), ("es-419", "es", "US"), ("en-GB-u-ca-buddhist", "en", "GB"), ("", "en", "US")
+        ("pt-PT", "pt-PT", "PT"), ("fil-PH", "en", "US"), ("es-419", "es", "US"), ("en-GB-u-ca-buddhist", "en", "GB"), ("en-GB-u-rg-dezzzz", "en", "DE"), ("de-u-rg-atzzzz", "de", "AT"), ("en-GB-u-ca-gregory-rg-dezzzz", "en", "DE"), ("en-GB-u-fw-mon-rg-", "en", "GB"), ("", "en", "US")
     ] {
         assert phone_language(tag) == hl && phone_country(tag) == gl
     }
@@ -231,4 +231,13 @@ test "videos are laid out as chosen, one's own playlist one a line, and cards ta
     assert b.frame().lists == "own"
     set_do(mut b, "play", "1")
     assert b.frame().lists == "own"
+}
+
+test "what the phone cannot do, said while the settings are open, leaves them open" {
+    let a = with_all_words("{}")
+    set_do(mut a, "host", "iphone")
+    set_do(mut a, "settings", "")
+    let before = setting_lines(mut a)
+    set_do(mut a, "host", "iphone pitchless")
+    assert !before.is_empty() && setting_lines(mut a) == before
 }

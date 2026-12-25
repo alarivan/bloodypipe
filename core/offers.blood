@@ -49,8 +49,8 @@ fn better(mut held: Option<Part>, move part: Part) {
     held = .Some(move part)
 }
 
-/// The videos from the highest down, the sound alone, the subtitles.
-fn offers(root: std.json.Value) -> Vec<Offer> {
+/// The videos from the highest down, the sound alone, the subtitles; no WebM where the phone does not play it.
+fn offers(root: std.json.Value, webm: bool) -> Vec<Offer> {
     let aac: Option<Part> = .None
     let opus: Option<Part> = .None
     let pictures: Vec<Picture> = []
@@ -73,7 +73,7 @@ fn offers(root: std.json.Value) -> Vec<Offer> {
             }
             let h264 = mime.contains("avc1")
             // VP9 of the ordinary kind: HDR would look washed out on most screens.
-            if !h264 && !mime.contains("\"vp9\"") && !mime.contains("vp09.00") { continue }
+            if !h264 && !(webm && (mime.contains("\"vp9\"") || mime.contains("vp09.00"))) { continue }
             let label = words(f, "qualityLabel")
             let height = std.num.parse_u64(label[0..label.find("p") ?? 0]) ?? 0
             if height == 0 || label.contains(" ") { continue }

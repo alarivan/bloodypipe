@@ -1,4 +1,4 @@
 Workspace {
-    members: ["core", "android"]
+    members: ["core", "android", "ios"]
     toolchain: "0.0.22"
 }

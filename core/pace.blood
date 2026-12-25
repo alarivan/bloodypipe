@@ -35,7 +35,7 @@ pub struct Pace {
 /// 0.25× to 3× in steps of 0.05, and an octave down to an octave up.
 fn pace(a: App) -> Pace {
     let speeds: Vec<Stop> = []
-    for i in 5..=60 {
+    for i in 5..=fastest(a) / 5 {
         let percent = i * 5
         let said = if percent == 100 { "Normal" } else { "${speed_digits(percent)} times" }
         speeds.push(Stop { value: percent.to_i64(), name: speed_name(percent), said })
@@ -45,14 +45,15 @@ fn pace(a: App) -> Pace {
         let steps = i.to_i64() - 12
         pitches.push(Stop { value: steps, name: pitch_sign(steps), said: pitch_name(steps) })
     }
-    let speed = Dial { key: "speed", name: "Speed", less: "Slower", more: "Faster", stops: speeds, at: (a.choosing.speed - 25) / 5, normal: 15 }
+    let speed = Dial { key: "speed", name: "Speed", less: "Slower", more: "Faster", stops: speeds, at: (speed_here(a) - 25) / 5, normal: 15 }
+    if pitchless(a) { return Pace { dials: [speed], reset: speed_here(a) != 100 } }
     let at: u64 = 0
     for s in pitches {
         if s.value == a.choosing.pitch { break }
         at += 1
     }
     let pitch = Dial { key: "pitch", name: "Pitch", less: "Lower pitch", more: "Higher pitch", stops: pitches, at, normal: 12 }
-    Pace { dials: [speed, pitch], reset: a.choosing.speed != 100 || a.choosing.pitch != 0 }
+    Pace { dials: [speed, pitch], reset: speed_here(a) != 100 || a.choosing.pitch != 0 }
 }
 
 /// What the panel sends: `speed 125`, `pitch -2` or `reset`.
@@ -65,16 +66,25 @@ fn turn_dial(mut a: App, text: str) {
     let words = text.split(" ")
     if words.len() != 2 { return }
     match words[0] {
-        "speed" => if (try std.num.parse_u64(words[1])).ok() is .Some(s) { a.choosing.speed = (std.num.clamp(s, 25, 300) + 2) / 5 * 5 }
+        "speed" => if (try std.num.parse_u64(words[1])).ok() is .Some(s) { a.choosing.speed = (std.num.clamp(s, 25, fastest(a)) + 2) / 5 * 5 }
         "pitch" => if (try std.num.parse_i64(words[1])).ok() is .Some(p) { a.choosing.pitch = std.num.clamp(p, -12, 12) }
         _ => {}
     }
 }
 
+/// The most the speed can be set to here, in percent.
+fn fastest(a: App) -> u64 { if a.twice && !from_file(a) { 200 } else { 300 } }
+
+/// The speed set, as far as it goes here: a phone may say only afterwards that a stream plays at `twice` at most.
+pub fn speed_here(a: App) -> u64 { std.num.min(a.choosing.speed, fastest(a)) }
+
+/// Whether the pitch cannot be changed here: that of a stream on some iPhones, never that of a file.
+pub fn pitchless(a: App) -> bool { a.pitchless && !from_file(a) }
+
 /// What the line of the choices is set to; the pitch only where it is not natural.
 fn pace_words(a: App) -> str {
-    let speed = speed_name(a.choosing.speed)
-    if a.choosing.pitch == 0 { speed } else { "$speed · ${pitch_sign(a.choosing.pitch)}" }
+    let speed = speed_name(speed_here(a))
+    if a.choosing.pitch == 0 || pitchless(a) { speed } else { "$speed · ${pitch_sign(a.choosing.pitch)}" }
 }
 
 /// 25 as "0.25", 100 as "1", 150 as "1.5".

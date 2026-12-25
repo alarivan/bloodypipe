@@ -90,3 +90,62 @@ test "a live stream offers no speed or pitch" {
     hear(mut a, "choose", "pace")
     assert menu(mut a).starts_with("Quality ")
 }
+
+test "a phone that cannot change the pitch is offered the speed alone" {
+    let a = searched()
+    hear(mut a, "host", "iphone pitchless")
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    assert dials(mut a) == "Speed 1× (Normal) 15/56; "
+    hear(mut a, "choose", "speed 150")
+    assert dials(mut a) == "Speed 1.5× (1.5 times) 25/56; reset"
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).ends_with("; Speed 1.5×; ")
+}
+
+test "a phone that finds out late cannot shift a stream goes back to its natural pitch" {
+    let a = searched()
+    hear(mut a, "host", "iphone")
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "pitch 3")
+    assert wished(mut a) == "0/0 | 100 3"
+    hear(mut a, "host", "iphone pitchless")
+    assert wished(mut a) == "0/0 | 100 0"
+    assert dials(mut a) == "Speed 1× (Normal) 15/56; "
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).ends_with("; Speed 1×; ")
+}
+
+test "a phone that plays a stream at double speed at most is offered no more" {
+    let a = searched()
+    hear(mut a, "host", "iphone pitchless twice")
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    assert dials(mut a) == "Speed 1× (Normal) 15/36; "
+    hear(mut a, "choose", "speed 300")
+    assert dials(mut a) == "Speed 2× (2 times) 35/36; reset"
+}
+
+test "a phone that finds out late a stream plays no faster than double is held to that" {
+    let a = searched()
+    hear(mut a, "host", "iphone")
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 300")
+    assert wished(mut a) == "0/0 | 300 0"
+    hear(mut a, "host", "iphone twice")
+    assert wished(mut a) == "0/0 | 200 0"
+    assert dials(mut a).starts_with("Speed 2× (2 times) 35/36; ")
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).ends_with("; Speed and pitch 2×; ")
+}
+
+test "a file has every speed and pitch, whatever the phone does with streams" {
+    let a = with_file()
+    hear(mut a, "host", "iphone pitchless twice")
+    hear(mut a, "play", "${id_of(a, 0)}")
+    hear(mut a, "choices", "")
+    hear(mut a, "choose", "pace")
+    assert dials(mut a).contains("15/56; Pitch")
+}

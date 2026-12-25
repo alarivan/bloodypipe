@@ -101,7 +101,7 @@ test "what can be kept: each height once, from the highest, then sound and subti
     if f.lines is .Some(all) { for l in all { lines.push("${l.name} ${l.value}; ") } }
     assert lines == "2160p60 842 MB; 1080p60 290 MB; 720p 62 MB; Sound only 10 MB; Subtitles, English ; Subtitles, English, automatic ; "
     assert !f.add && !f.download
-    let all = offers(std.json.Value.parse(formats(280_000_000)) ?? .Null)
+    let all = offers(std.json.Value.parse(formats(280_000_000)) ?? .Null, true)
     let made = ""
     for o in all {
         made.push("${o.mime}:")
@@ -194,7 +194,7 @@ test "nothing is fetched without a network, nor with Wi-Fi only while data costs
     a.saved.wifi_only = true
     does_it(mut a, "network", "metered ")
     assert a.job.is_none() && download_line(a, a.stock.list[0]) == "Waiting for Wi-Fi · 10 MB"
-    assert a.frame().fetch is .Some(x) && x.id == 0 && x.line == "Waiting for Wi-Fi"
+    assert a.frame().fetch is .Some(x) && x.id == 0 && x.line == "Waiting for Wi-Fi" && x.free && x.next == id_of(a, 0)
     does_it(mut a, "network", "")
     job_hears(mut a, formats(1))
     assert wanted(mut a) == "140 "
@@ -558,4 +558,21 @@ test "subtitles are known by their language when YouTube names them in another" 
     download(mut a, FILM_ID, "Subtitles, English")
     job_hears(mut a, formats(280_000_000).replace("English", "Englisch"))
     assert a.frame().fetch is .Some(x) && x.parts.len() == 1
+}
+
+test "an iPhone is offered no WebM, has its files elsewhere, and is told when only Wi-Fi will do" {
+    let a = online()
+    assert folder_words(a) == "Download / Bloodypipe"
+    does_it(mut a, "host", "iphone")
+    assert folder_words(a) == "On My iPhone / Bloodypipe"
+    a.ipad = true
+    assert folder_words(a) == "On My iPad / Bloodypipe"
+    opened_offers(mut a, FILM_ID)
+    let kinds = ""
+    if a.offering is .Some(o) { for x in o.offers { kinds.push("${x.what} ${x.mime}; ") } }
+    assert kinds == "1080p60 video/mp4; Sound only audio/mp4; Subtitles, English application/x-subrip; Subtitles, English, automatic application/x-subrip; "
+    a.saved.wifi_only = true
+    does_it(mut a, "choose", "1080p60")
+    job_hears(mut a, formats(280_000_000))
+    assert a.frame().fetch is .Some(f) && f.free && f.parts.len() == 2
 }

@@ -63,7 +63,10 @@ fn phone_language(tag: str) -> str {
     "en"
 }
 
+/// The country set beside the language, as an iPhone has it: `en-GB-u-rg-dezzzz` for English (UK) in Germany; else the tag's own.
 fn phone_country(tag: str) -> str {
-    let r = region_of(tag)
+    // Other settings may stand before it.
+    let set = tag.find("-rg-") ?? tag.len()
+    let r = if set + 6 <= tag.len() { tag[set + 4..set + 6].upper() } else { region_of(tag) }
     if COUNTRIES.any({ c => c.0 == r }) { r } else { "US" }
 }

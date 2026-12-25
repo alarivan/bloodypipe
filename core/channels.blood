@@ -180,7 +180,7 @@ fn choose(mut a: App, i: u64) {
         if i < words.len() { open_still(mut a, words[i].text) }
         return
     }
-    if a.pages[n - 1].kind == "downloads" { a.errand = .Some(Errand { what: "folder" }); return }
+    if a.pages[n - 1].kind == "downloads" { a.errand = .Some(Errand { what: "folder", uri: a.saved.folder.clone() }); return }
     if a.pages[n - 1].kind == "feed" { choose_shown(mut a, i); return }
     if a.pages[n - 1].kind != "channel" || i >= a.pages[n - 1].tabs.len() || a.pages[n - 1].tabs[i].name == a.pages[n - 1].tab { return }
     a.pages[n - 1].tab = a.pages[n - 1].tabs[i].name.clone()

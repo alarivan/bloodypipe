@@ -132,7 +132,7 @@ fn settle(mut a: App, key: str) {
         }
         "downloads" => {
             match key {
-                "folder" => a.errand = .Some(Errand { what: "folder" })
+                "folder" => a.errand = .Some(Errand { what: "folder", uri: a.saved.folder.clone() })
                 "names" => a.setting = "names"
                 _ => { a.saved.wifi_only = !a.saved.wifi_only; a.save = true }
             }

@@ -23,6 +23,9 @@ namespace bloodypipe.core
 /// - `settings`: opens or closes them; `choose`, while they are open: one of their lines. `raise`: a word of the still page
 ///   up a place.
 /// - `locale`: the phone's language tag, such as `de-AT`, at the start and with every screen drawn anew. `opens`: the app was started by its icon.
+/// - `host`: what the phone is or cannot do, before the downloads are handed over: `iphone`, which plays no WebM and has
+///   its files elsewhere, `ipad` for a large one, and `pitchless`, which cannot change the pitch of a stream, and
+///   `twice`, which plays one at double speed at most. An Android phone says nothing.
 /// - `new_playlist`: asks for a name; `named`: it was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
@@ -149,6 +152,11 @@ pub struct App {
     save: bool = false
     /// The phone's language tag.
     phone: str = ""
+    /// It is an iPhone, cannot change the pitch of a stream, and plays one at double speed at most.
+    iphone: bool = false
+    ipad: bool = false
+    pitchless: bool = false
+    twice: bool = false
     typed: str = ""
     suggestions: Vec<str> = []
     query: str = ""
@@ -227,7 +235,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
     match e.t {
         // What comes by itself leaves a question standing.
-        "at" | "answer" | "tracks" | "network" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
+        "at" | "answer" | "tracks" | "network" | "host" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
         _ => a.history.asking = false
     }
     if let_go(mut a, e.t) { return }
@@ -267,6 +275,12 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "settings" => a.setting = if a.setting.is_empty() { "rows" } else { "" }
         "raise" => raise(mut a, e.text)
         "locale" => a.phone = e.text.clone()
+        "host" => {
+            a.iphone = e.text.contains("iphone")
+            a.ipad = e.text.contains("ipad")
+            a.pitchless = e.text.contains("pitchless")
+            a.twice = e.text.contains("twice")
+        }
         "opens" => if has_word(a, opens(a)) { open_still(mut a, opens(a)) }
         "new_playlist" => a.naming = "new"
         "named" => named(mut a, e.text)

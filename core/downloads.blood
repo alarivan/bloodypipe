@@ -59,6 +59,10 @@ pub struct Fetch {
     pub line: str = ""
     pub got: u64 = 0
     pub size: u64 = 0
+    /// For a host that goes on fetching when nothing asks Blood: only where data costs nothing, and, of one without
+    /// an id, the download that waits.
+    pub free: bool = false
+    pub next: u64 = 0
 }
 
 /// Something for the host to do once: `notify` (ask to show notifications), `folder` (choose one), `open`, `share` or
@@ -161,6 +165,11 @@ fn joining(a: App) -> bool {
     !j.parts.is_empty() && a.stock.list[i].size > 0 && a.stock.list[i].got >= a.stock.list[i].size
 }
 
+fn first_waiting(a: App) -> Option<u64> {
+    for d in a.stock.list { if d.state == "waiting" { return .Some(d.id) } }
+    .None
+}
+
 /// Keeps one download going: the first that waits, until it no longer does or the network will not have it.
 fn schedule(mut a: App) {
     if a.job is .Some(j) {
@@ -168,15 +177,9 @@ fn schedule(mut a: App) {
         if !waits || !(may_fetch(a) || joining(a)) { a.job = .None }
     }
     if a.job.is_some() || !may_fetch(a) { return }
-    let id: u64 = 0
-    let video = ""
-    for d in a.stock.list {
-        if d.state != "waiting" { continue }
-        id = d.id
-        video = d.video.clone()
-        break
-    }
-    if id == 0 { return }
+    let .Some(id) = first_waiting(a) else { return }
+    let .Some(i) = download_at(a, id) else { return }
+    let video = a.stock.list[i].video.clone()
     let question = inquire(mut a, video, false)
     a.job = .Some(Job { id, question })
 }
@@ -214,7 +217,7 @@ fn job_answered(mut a: App, ok: bool, body: [u8]) {
         .Asked => a.job = .Some(move j)
         .Refused { why } => fail_download(mut a, i, why)
         .Found { root } => {
-            for o in offers(root) {
+            for o in offers(root, !a.iphone) {
                 if !same(o, a.stock.list[i]) { continue }
                 let size = size_of(o.parts)
                 if size != a.stock.list[i].size {
@@ -248,7 +251,7 @@ fn offering_answered(mut a: App, ok: bool, body: [u8]) {
             o.why = why.clone()
         }
         .Found { root } => if is_live(root) { o.state = "live" } else {
-            o.offers = offers(root)
+            o.offers = offers(root, !a.iphone)
             o.state = "ready"
             // One opened from a link may be known by its id only.
             if a.pick is .Some(had) {
@@ -565,7 +568,7 @@ fn tapped_download(mut a: App, id: str) {
 
 /// The folder files go to, as it is shown.
 fn folder_words(a: App) -> str {
-    if a.saved.folder.is_empty() { "Download / Bloodypipe" }
+    if a.saved.folder.is_empty() { if a.ipad { "On My iPad / Bloodypipe" } else if a.iphone { "On My iPhone / Bloodypipe" } else { "Download / Bloodypipe" } }
     else if a.saved.folder_name.is_empty() { "Internal storage" }
     else { a.saved.folder_name.replace("/", " / ") }
 }
@@ -578,9 +581,10 @@ fn fetch_of(a: App) -> Option<Fetch> {
         return .Some(Fetch {
             id: d.id, parts: j.parts.clone(), agent: AGENT, name: file_name(a.saved.names, d, ending)
             mime: d.mime.clone(), folder: a.saved.folder.clone(), image: d.image.clone(), title: d.title.clone(), line: download_line(a, d), got: d.got, size: d.size
+            free: a.saved.wifi_only
         })
     }
     if !any_waiting(a) { return .None }
     let line = if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting for the network" }
-    .Some(Fetch { title: "Downloads", line })
+    .Some(Fetch { title: "Downloads", line, free: a.saved.wifi_only, next: first_waiting(a) ?? 0 })
 }
