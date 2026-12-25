@@ -1,0 +1,92 @@
+namespace bloodpipe.core
+
+/// Each dial as "name value (said) stop/stops", with "reset" where it is offered.
+fn dials(mut a: App) -> str {
+    let .Some(p) = a.frame().playing else { return "none" }
+    if p.choices.len() != 1 { return "no panel" }
+    let .Some(pace) = p.choices[0].pace.clone() else { return "no panel" }
+    let out = ""
+    for d in pace.dials {
+        let s = d.stops[d.at].clone()
+        out.push("${d.name} ${s.name} (${s.said}) ${d.at}/${d.stops.len()}; ")
+    }
+    if pace.reset { out.push("reset") }
+    out
+}
+
+test "one line opens one panel, which takes each new value and writes it in the line" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    assert dials(mut a) == "Speed 1× (Normal) 15/56; Pitch 0 (Natural) 12/25; "
+    hear(mut a, "choose", "speed 125")
+    assert wished(mut a) == "0/0 | 125 0"
+    assert dials(mut a) == "Speed 1.25× (1.25 times) 20/56; Pitch 0 (Natural) 12/25; reset"
+    hear(mut a, "choose", "pitch 2")
+    assert wished(mut a) == "0/0 | 125 2"
+    assert dials(mut a) == "Speed 1.25× (1.25 times) 20/56; Pitch +2 (2 half-steps higher) 14/25; reset"
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).ends_with("; Speed and pitch 1.25× · +2; ")
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 105")
+    hear(mut a, "choose", "pitch -1")
+    assert dials(mut a) == "Speed 1.05× (1.05 times) 16/56; Pitch −1 (1 half-step lower) 11/25; reset"
+    hear(mut a, "choose", "reset")
+    assert wished(mut a) == "0/0 | 100 0"
+    assert dials(mut a) == "Speed 1× (Normal) 15/56; Pitch 0 (Natural) 12/25; "
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).ends_with("; Speed and pitch 1×; ")
+}
+
+test "speed and pitch stay within their ends and steps, and nonsense changes nothing" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 1")
+    hear(mut a, "choose", "pitch -99")
+    assert dials(mut a) == "Speed 0.25× (0.25 times) 0/56; Pitch −12 (12 half-steps lower) 0/25; reset"
+    hear(mut a, "choose", "speed 9999")
+    hear(mut a, "choose", "pitch 99")
+    assert dials(mut a) == "Speed 3× (3 times) 55/56; Pitch +12 (12 half-steps higher) 24/25; reset"
+    hear(mut a, "choose", "speed 127")
+    assert wished(mut a) == "0/0 | 125 12"
+    for bad in ["speed", "speed fast", "speed -100", "pitch 1.5", "pitch 1 2", "volume 3", "150", ""] {
+        hear(mut a, "choose", bad)
+        assert wished(mut a) == "0/0 | 125 12"
+    }
+}
+
+test "speed and pitch are normal again for the next video, but stay over a reopened stream" {
+    let a = searched()
+    watching(mut a, SHORT)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 150")
+    hear(mut a, "choose", "pitch -2")
+    hear(mut a, "choices_back", "")
+    tap(mut a, "sound")
+    hear(mut a, "choose", "Deutsch - dubbed")
+    hear(mut a, "broken", "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    assert wished(mut a) == "0/0 |Deutsch - dubbed 150 -2"
+    assert menu(mut a).ends_with("; Speed and pitch 1.5× · −2; ")
+    watching(mut a, SHORT)
+    assert menu(mut a) == ""
+    assert wished(mut a) == "0/0 | 100 0"
+    // A word from the panel still under way finds it closed.
+    hear(mut a, "choose", "speed 200")
+    assert wished(mut a) == "0/0 | 100 0"
+}
+
+test "a live stream offers no speed or pitch" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 200")
+    hear(mut a, "choices_back", "")
+    hear(mut a, "tracks", FILM.replace("\"now\"", "\"live\":true,\"now\""))
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; "
+    assert wished(mut a) == "0/0 | 100 0"
+    hear(mut a, "choose", "pace")
+    assert menu(mut a).starts_with("Quality ")
+}
