@@ -66,7 +66,8 @@ final class Gesture implements Slide.To {
     private boolean on(int id, float x, float y) {
         View v = page.findViewById(id);
         if (v.getVisibility() != View.VISIBLE) return false;
-        Rect box = new Rect(0, 0, v.getWidth(), v.getHeight());
+        // What it has around it is there to be tapped, not slid on.
+        Rect box = new Rect(0, v.getPaddingTop(), v.getWidth(), v.getHeight() - v.getPaddingBottom());
         page.offsetDescendantRectToMyCoords(v, box);
         return box.contains((int) x, (int) y);
     }
