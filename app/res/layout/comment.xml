@@ -2,7 +2,7 @@
 <!-- A comment: who and when, what, and its likes and replies. "6 replies" is 48dp to tap, reaching up under the text,
      whose times and addresses come first. Nothing takes focus: a list ignores taps on rows that do. -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:paddingHorizontal="24dp" android:paddingTop="6dp" android:descendantFocusability="blocksDescendants">
+    android:paddingHorizontal="24dp" android:paddingVertical="6dp" android:descendantFocusability="blocksDescendants">
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
         android:maxLines="1" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
     <app.bloodpipe.Linked android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -10,9 +10,9 @@
         android:textColorLink="@color/text" android:textFontWeight="350" android:textSize="14sp" android:translationZ="1dp"
         android:outlineProvider="none" />
     <TextView android:id="@+id/about" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_below="@id/text"
-        android:layout_marginBottom="14dp" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
+        android:layout_marginBottom="8dp" android:textColor="@color/soft" android:textFontWeight="350" android:textSize="13sp" />
     <TextView android:id="@+id/replies" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_toEndOf="@id/about" android:layout_alignBaseline="@id/about" android:minWidth="48dp" android:paddingTop="17dp"
-        android:paddingBottom="14dp" android:paddingEnd="16dp" android:background="@drawable/pressed" android:textColor="@color/text"
+        android:layout_toEndOf="@id/about" android:layout_alignBaseline="@id/about" android:minWidth="48dp" android:paddingTop="23dp"
+        android:paddingBottom="8dp" android:paddingEnd="16dp" android:background="@drawable/pressed" android:textColor="@color/text"
         android:textFontWeight="350" android:textSize="13sp" />
 </RelativeLayout>

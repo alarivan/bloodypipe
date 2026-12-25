@@ -24,6 +24,11 @@ final class Videos extends BaseAdapter {
     /** Which chapter is playing, or -1. */
     private int here = -1;
 
+    /** The row of the chapter playing, or the first. */
+    int here() {
+        return Math.max(0, here);
+    }
+
     void here(int i) {
         if (i == here) return;
         here = i;
@@ -91,6 +96,7 @@ final class Videos extends BaseAdapter {
             int color = list.getContext().getColor(i == here ? R.color.night_firm : R.color.night_soft);
             ((TextView) row.findViewById(R.id.title)).setTextColor(color);
             about.setTextColor(color);
+            row.setStateDescription(i == here ? list.getContext().getString(R.string.playing) : null);
             return row;
         }
         if (type == 4) {
@@ -133,9 +139,11 @@ final class Videos extends BaseAdapter {
         Linkify.addLinks(words, Linkify.WEB_URLS);
         text.setMaxLines(comment.optBoolean("whole") ? Integer.MAX_VALUE : 6);
         text.setText(words);
-        write(row.findViewById(R.id.about), comment.optString("about"));
-        TextView replies = row.findViewById(R.id.replies);
+        TextView about = row.findViewById(R.id.about), replies = row.findViewById(R.id.replies);
         write(replies, comment.optString("replies"));
+        write(about, comment.optString("about"));
+        // The replies stand by this line, though it says nothing.
+        if (replies.getVisibility() == View.VISIBLE) about.setVisibility(View.VISIBLE);
         String id = comment.optString("id");
         replies.setOnClickListener(v -> Brain.it.tell("replies", id));
     }

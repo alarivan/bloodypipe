@@ -3,7 +3,7 @@
 namespace bloodpipe.core
 
 /// Only what is used of what stands beside a video: 20 KB where the whole answer is 630.
-const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer(title,contents.runs.text),itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)),itemSectionRenderer.contents.lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,timeDescription.simpleText))"
+const BESIDE: str = "contents.twoColumnWatchNextResults(results.results.contents(videoSecondaryInfoRenderer.metadataRowContainer.metadataRowContainerRenderer.rows.metadataRowRenderer(title,contents.runs.text),itemSectionRenderer(sectionIdentifier,contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token)),secondaryResults.secondaryResults.results(lockupViewModel(contentId,contentType,contentImage.thumbnailViewModel(image.sources.url,overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text),metadata.lockupMetadataViewModel(title.content,metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content)))),engagementPanels.engagementPanelSectionListRenderer(panelIdentifier,content.macroMarkersListRenderer.contents.macroMarkersListItemRenderer(title,timeDescription.simpleText))"
 
 /// A line at the end of what the channel wrote, such as "Category" and which.
 @derive(std.Json)
@@ -37,7 +37,8 @@ fn ask_beside(mut a: App, video: str) {
 /// Takes the answer if it is one of these; false when it is not.
 fn more_answered(mut a: App, id: u64, ok: bool, body: [u8]) -> bool {
     let length = if a.playing is .Some(p) { p.length } else { 0 }
-    if id == a.more.asked { if ok { beside(mut a, body) } }
+    // One that failed is asked again when the stream is opened anew.
+    if id == a.more.asked { if ok { beside(mut a, body) } else { a.more.asked = 0 } }
     else if id == a.more.comments.asked { came(mut a.more.comments, ok, body, length) }
     else if id == a.more.replies.asked { came(mut a.more.replies, ok, body, length) }
     else { return false }
@@ -67,17 +68,9 @@ fn related(root: std.json.Value) -> Vec<Video> {
     let .Some(all) = dig(root, "contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results") else { return out }
     for i in 0..all.len() {
         let .Some(one) = child(all, i) else { continue }
-        suggestion(one, mut out)
-        // Some answers hold them one level down.
-        if dig(one, "itemSectionRenderer.contents") is .Some(inner) {
-            for j in 0..inner.len() { if child(inner, j) is .Some(c) { suggestion(c, mut out) } }
-        }
+        if one.get_view("lockupViewModel") is .Some(v) && lockup(v) is .Some(video) && video.kind.is_empty() { out.push(video.clone()) }
     }
     out
-}
-
-fn suggestion(n: std.json.Value, mut out: Vec<Video>) {
-    if n.get_view("lockupViewModel") is .Some(v) && lockup(v) is .Some(one) && one.kind.is_empty() { out.push(one.clone()) }
 }
 
 /// The licence among the lines under a video; YouTube says nothing of its standard one.

@@ -300,7 +300,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (turned || opened || shut) {
             askedAt = 0;
             if (shut && !turned) list.setSelectionFromTop(leftAt, leftTop);
-            else list.setSelection(0);
+            // The chapters open at the one playing.
+            else list.setSelection(open.equals("chapters") ? rows.here() : 0);
         }
         JSONArray options = playing.optJSONArray("choices");
         choices.show(options);

@@ -55,6 +55,14 @@ fn in_seconds(time: str) -> Option<u64> {
     .Some(total)
 }
 
+/// Whether "am" or "pm" follows.
+fn of_day(rest: str) -> bool {
+    let t = rest.trim_start()
+    if t.len() < 2 || !t.is_char_boundary(2) || (t.len() > 2 && std.text.is_ascii_alnum(t.byte(2))) { return false }
+    let word = t[0..2].lower()
+    word == "am" || word == "pm"
+}
+
 /// The times written in `text` that lie within a video `length` seconds long.
 fn times(text: str, length: u64) -> Vec<Time> {
     let out: Vec<Time> = []
@@ -74,8 +82,8 @@ fn times(text: str, length: u64) -> Vec<Time> {
         while end < text.len() && (std.text.is_ascii_digit(text.byte(end)) || text.byte(end) == ':') { end += 1 }
         let to = end
         while text.byte(to - 1) == ':' { to -= 1 }
-        // Not the end of a word.
-        if (i == 0 || !std.text.is_ascii_alnum(text.byte(i - 1))) && in_seconds(text[i..to]) is .Some(at) && at < length {
+        // Not the end of a word, nor an hour of the day.
+        if !of_day(text[end..]) && (i == 0 || !std.text.is_ascii_alnum(text.byte(i - 1))) && in_seconds(text[i..to]) is .Some(at) && at < length {
             out.push(Time { from: before, to: before + to - i, at })
         }
         before += end - i

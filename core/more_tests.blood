@@ -282,6 +282,18 @@ test "category, tags and licence are said when known" {
     assert out == "Category: Film & Animation; Tags: blender, b3d; Licence: Creative Commons Attribution; "
 }
 
+test "what stands beside a video and did not come is asked for with the stream's next opening" {
+    let a = searched()
+    let id = on_page(mut a, "peSv5IT5Ve4", PLAYER)
+    answers(mut a, id, "")
+    a.event(Event { t: "broken" }, "")
+    let _ = a.frame()
+    answered(mut a, VISITOR)
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.opening, ok: true }, PLAYER)
+    assert request(a.frame(), "/next?") > 0
+}
+
 test "a stream opened anew asks nothing beside it again and keeps the open word" {
     let a = searched()
     with_beside(mut a)
@@ -313,7 +325,17 @@ test "times are found where they are written, counted as the phone counts" {
     assert found_times("é 🧡 1:00", 100) == "5-9=60 "
     assert found_times("75:30", 5000) == "0-5=4530 "
     assert found_times("16:9, 4:75, 1:2:3, v2:00, 12:345, 1:00:00:00, 2026", 100_000) == ""
+    assert found_times("9:13 pm, 8:00AM, 1:20 amazing", 100_000) == "17-21=80 "
     // Only within the video.
     assert found_times("1:00 2:00", 90) == "0-4=60 "
     assert found_times("0:00", 0) == ""
+}
+
+test "times in what the channel wrote are found too, and a live stream has videos beside it" {
+    let a = searched()
+    let _ = on_page(mut a, FILM_ID, PLAYER.replace("\"title\"", "\"lengthSeconds\":\"1681\",\"title\"").replace("About it", "0:15 Modeling"))
+    does(mut a, "small", "")
+    assert a.frame().playing is .Some(p) && p.times.len() == 1 && p.times[0].at == 15
+    let b = searched()
+    assert on_page(mut b, "HuP9HDzVJi8", PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")) > 0
 }

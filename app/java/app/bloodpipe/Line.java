@@ -25,10 +25,14 @@ public final class Line extends SeekBar {
     @Override protected synchronized void onDraw(Canvas canvas) {
         int room = getWidth() - getPaddingLeft() - getPaddingRight();
         canvas.save();
+        float last = 0;
         for (int i = 0; i < chapters.length(); i++) {
             long at = chapters.optJSONObject(i).optLong("at");
             if (at <= 0 || at >= getMax()) continue;
             float x = getPaddingLeft() + (float) room * at / getMax();
+            // Many short ones would leave no line between them.
+            if (x - last < 10 * half) continue;
+            last = x;
             if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) x = getWidth() - x;
             canvas.clipOutRect(x - half, 0, x + half, getHeight());
         }
