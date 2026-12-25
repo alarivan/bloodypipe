@@ -69,6 +69,7 @@ enum Store {
         defer { guarded?.stopAccessingSecurityScopedResource() }
         let name = free(fetch.name, in: folder.url)
         // To a stick it is copied, which takes a while: under a name the Files app does not show.
+        // shortcut: ended just then and cancelled later, that copy stays; note the folder with the errand if it matters.
         let aside = folder.url.appending(path: ".\(half.lastPathComponent)")
         do {
             try? FileManager.default.removeItem(at: aside)

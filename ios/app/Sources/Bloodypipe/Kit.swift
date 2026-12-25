@@ -135,7 +135,8 @@ extension UITextField {
     let known = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].contains(host)
     let list = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "list" }?.value ?? ""
     let mix = first == "playlist" && (list.isEmpty || list.hasPrefix("RD") && !list.hasPrefix("RDCLAK"))
-    if host == "youtu.be" || known && !mix && (first.hasPrefix("@") || ["watch", "shorts", "live", "playlist", "channel", "c", "user"].contains(first)) {
+    let named = ["shorts", "live", "channel", "c", "user"].contains(first) && url.pathComponents.count > 2
+    if host == "youtu.be" || known && !mix && (named || first.hasPrefix("@") || first == "watch" || first == "playlist") {
         Brain.it.tell("link", url.absoluteString)
     } else { browse(url) }
 }

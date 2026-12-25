@@ -96,10 +96,11 @@ final class Brain: @unchecked Sendable {
         let frame: Frame
         do { frame = try JSONDecoder().decode(Frame.self, from: emitted) } catch { fatalError("a frame that is none: \(error)") }
         for ask in frame.asks { send(ask) }
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.show(frame) } }
+        // Before it is shown: then the app may be let go, and what is written is all that is known the next time.
         for file in frame.save {
             do { try Data(file.text.utf8).write(to: folder.appending(path: file.name), options: .atomic) } catch { NSLog("%@", "not saved: \(error)") }
         }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.show(frame) } }
     }
 
     @MainActor private func show(_ frame: Frame) {
@@ -135,7 +136,8 @@ final class Brain: @unchecked Sendable {
             let bytes = self.event("answer", "", ask.id, ok: ok)
             self.blood.run {
                 self.take(bytes, ok ? data ?? Data() : Data())
-                work.end()
+                // After the frame is shown, which may have more to do.
+                DispatchQueue.main.async { work.end() }
             }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(ask.wait)) { task.resume() }

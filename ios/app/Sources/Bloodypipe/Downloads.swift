@@ -24,10 +24,13 @@ import UserNotifications
     private var doing = ""
     /// Whose ranges iOS may go on with, and whether where data costs.
     private var rule: String?
+    /// What was given up last: Blood says it once more before it has heard of that.
+    private var spent = ""
     /// The ranges of it, in order and by name, and which of them are here.
     private var all: [Piece] = []
     private var pieces: [String: Piece] = [:]
     private var here: Set<String> = []
+    private var agent = ""
     /// The ranges iOS is fetching, by name, how much of each came, and how often each failed.
     private var tasks: [String: URLSessionDownloadTask] = [:]
     private var came: [String: Int64] = [:]
@@ -73,6 +76,7 @@ import UserNotifications
 
     /// iOS started the app because all it was fetching is here.
     func woken(_ done: @escaping () -> Void) {
+        self.done?()
         self.done = done
         delivered = false
         hold()
@@ -117,14 +121,22 @@ import UserNotifications
             if id == 0 || !doing.hasPrefix("\(id) ") {
                 halt()
                 doing = ""
+            } else if ruled, fetch?.id == 0 {
+                // iOS is to wait for the network that may be used now. With an id, new addresses are on their way.
+                more()
             }
+            spent = ""
             return
         }
         let want = "\(id) \(fetch.parts.map(\.url)) \(fetch.name) \(fetch.folder)"
-        guard want != doing || ruled else { return }
+        guard want != spent, want != doing || ruled else { return }
+        spent = ""
         if want != doing {
             halt()
             doing = want
+            agent = fetch.agent
+            // An id can come again, after the clock was set back.
+            gone.remove(String(id))
             failed = [:]
             came = [:]
             all = Downloads.pieces(fetch)
@@ -138,7 +150,7 @@ import UserNotifications
         let missing = all.filter { !here.contains($0.name) }
         // Room for what is missing, the streams made whole, and the file made of them.
         let size = all.map(\.size).reduce(0, +), left = missing.map(\.size).reduce(0, +)
-        if joining == nil, room < left + 2 * size { fail("space"); return }
+        if !missing.isEmpty, room < left + 2 * size { fail("space"); return }
         more()
         tell(true)
         if missing.isEmpty { join() }
@@ -168,7 +180,7 @@ import UserNotifications
     private func ask(_ piece: Piece, after seconds: Double = 0) {
         guard let fetch, let url = URL(string: piece.part.url) else { return }
         var request = URLRequest(url: url)
-        request.setValue(fetch.agent, forHTTPHeaderField: "User-Agent")
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
         if piece.size > 0 { request.setValue("bytes=\(piece.from)-\(piece.from + piece.size - 1)", forHTTPHeaderField: "Range") }
         // Blood cannot watch the network while the app is away.
         request.allowsExpensiveNetworkAccess = !fetch.free
@@ -233,7 +245,15 @@ import UserNotifications
         let to = Downloads.folder.appending(path: name)
         try? FileManager.default.removeItem(at: to)
         do { try FileManager.default.moveItem(at: file, to: to) } catch { NSLog("%@", "not kept: \(error)") }
-        MainActor.assumeIsolated { if pieces[name]?.isHere == true { here.insert(name) } }
+        MainActor.assumeIsolated {
+            guard pieces[name]?.isHere == true else { return }
+            here.insert(name)
+            // Stopped when it was all but here, and asked for anew.
+            if let other = tasks[name], other !== task {
+                other.cancel()
+                tasks[name] = task
+            }
+        }
     }
 
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -269,6 +289,7 @@ import UserNotifications
         guard let fetch else { return }
         stop { _ in true }
         // The same addresses are not to be tried again; what comes next is other ones.
+        spent = doing
         doing = ""
         hold()
         Brain.it.tell("unfetched", why, fetch.id)
@@ -276,7 +297,7 @@ import UserNotifications
 
     /// How much is here; once a second is enough to watch it by.
     private func tell(_ now: Bool) {
-        guard let fetch, fetch.id != 0, now || CACurrentMediaTime() - told > 1 else { return }
+        guard let fetch, fetch.id != 0, !doing.isEmpty, now || CACurrentMediaTime() - told > 1 else { return }
         told = CACurrentMediaTime()
         let got = all.reduce(0) { here.contains($1.name) ? $0 + $1.size : $0 }
         Brain.it.tell("got", String(got + came.values.reduce(0, +)), fetch.id)
@@ -295,6 +316,7 @@ import UserNotifications
             await before?.value
             guard mine == turn, all.allSatisfy(\.isHere) else { return }
             do {
+                if room < 2 * all.map(\.size).reduce(0, +) { throw Store.Failed(why: "space") }
                 let streams = try await Task.detached { try Downloads.whole(all.map { ($0.stream, $0.file) }, fetch.mime) }.value
                 try Task.checkCancellation()
                 let made = try await Store.save(fetch, streams, Downloads.folder.appending(path: "\(fetch.id)-half.\(fetch.mime.hasPrefix("audio/") ? "m4a" : "mp4")"))
@@ -351,8 +373,9 @@ import UserNotifications
 
     /// Nothing is left to do that iOS does not do by itself.
     private func rest() {
-        // New addresses are on their way.
-        let waits = fetch.map { $0.id != 0 && $0.parts.isEmpty } ?? false
+        guard ready, known else { return }
+        // New addresses are on their way, or Blood is still to hear that there is a network.
+        let waits = !spent.isEmpty || fetch.map { $0.parts.isEmpty && ($0.id != 0 || done != nil && $0.next != 0) } ?? false
         if joining == nil, !waits, done == nil || delivered { letGo() }
     }
 

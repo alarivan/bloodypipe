@@ -98,8 +98,16 @@ import VideoToolbox
     private func paced(_ why: AVPlayer.RateDidChangeReason?) {
         switch why {
         case .setRateCalled where Picture.it.isPopup:
-            // The popup's own button.
-            if failed { if player.rate != 0 { play() } } else if begun, !ended { going = player.rate != 0 }
+            // The popup's own button. What the player holds before the next one is here is the one before.
+            if failed || item == nil {
+                if player.rate != 0 {
+                    player.pause()
+                    play()
+                }
+            } else if !ended {
+                going = player.rate != 0
+                news()
+            }
         case .setRateFailed:
             going = false
             news()
@@ -118,6 +126,8 @@ import VideoToolbox
     private func attach() {
         // With the screen off the sound goes on.
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        // `lightUp` does that, and not for the strip; but outside the app nothing else can.
+        player.preventsDisplaySleepDuringVideoPlayback = !written.suppressesPlayerRendering
         player.appliesMediaSelectionCriteriaAutomatically = false
         watching = [
             player.observe(\.timeControlStatus) { _, _ in main { Playback.it.turned() } },
@@ -263,7 +273,10 @@ import VideoToolbox
     }
 
     /// iOS draws the subtitles in its popup, where this app cannot.
-    func popped(_ on: Bool) { written.suppressesPlayerRendering = !on }
+    func popped(_ on: Bool) {
+        written.suppressesPlayerRendering = !on
+        player.preventsDisplaySleepDuringVideoPlayback = on
+    }
 
     // MARK: What Blood says
 
@@ -295,6 +308,7 @@ import VideoToolbox
             rest()
         }
         failed = gaveUp
+        lightUp()
         if now.state == "ready" { play(now) }
         wish(now.wish)
         NotificationCenter.default.post(name: Playback.changed, object: nil)

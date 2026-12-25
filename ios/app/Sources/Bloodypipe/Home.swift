@@ -476,7 +476,7 @@ import UIKit
         let there = view.convert(end, from: screen.coordinateSpace), low = there.height > 0 && there.maxY >= view.bounds.maxY - 1
         keyboard = low && n.name != UIResponder.keyboardWillHideNotification ? max(0, view.bounds.maxY - there.minY) : 0
         let time = n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-        UIView.animate(withDuration: time) {
+        UIView.animate(withDuration: time, delay: 0, options: .allowUserInteraction) {
             self.place()
             self.page.layoutIfNeeded()
         }

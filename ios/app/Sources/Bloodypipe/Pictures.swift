@@ -40,7 +40,9 @@ import UIKit
     @discardableResult static func fetch(_ url: String, _ done: @escaping @MainActor (UIImage?) -> Void) -> URLSessionTask? {
         guard let address = URL(string: url) else { done(nil); return nil }
         if let data = try? Data(contentsOf: kept(url)) { done(UIImage(data: data)); return nil }
-        let task = net.dataTask(with: address) { data, response, _ in
+        let task = net.dataTask(with: address) { data, response, error in
+            // Nobody waits for it, or asked anew since.
+            if (error as? URLError)?.code == .cancelled { return }
             let image = (response as? HTTPURLResponse)?.statusCode == 200 ? data.flatMap(UIImage.init) : nil
             main { done(image) }
         }
@@ -164,6 +166,7 @@ final class Thumbnail: Pictured {
     /// Which opening of a video the thumbnail is of.
     private var id = 0
     private var popup: AVPictureInPictureController?
+    private var unhurried = Unhurried()
     /// Whether the popup is there, and whether it was made large rather than closed.
     private(set) var isPopup = false
     private var restored = false
@@ -221,6 +224,7 @@ final class Thumbnail: Pictured {
 
     /// To the popup, or back from it.
     func pop() {
+        guard unhurried.tap() else { return }
         if isPopup { popup?.stopPictureInPicture(); return }
         if Playback.it.on { Session.wake() }
         popup?.startPictureInPicture()
