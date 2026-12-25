@@ -59,8 +59,6 @@ For your phone, turn on USB debugging first. An APK you built is signed with you
 
 ### iPhone and iPad
 
-This builds on a Mac with Xcode, or on Linux without a Mac.
-
 > So far the app has only run in the simulator, not on a real iPhone, and it was only built on Linux: nobody has tried the steps for a Mac yet. Apple's terms allow its simulator and SDK only on Apple computers; whether to use them on Linux is your decision.
 
 You need:
@@ -120,12 +118,12 @@ ios/build.sh run phone      # builds, installs and opens it
 2. Sign in with your Apple ID under Xcode > Settings > Apple Accounts.
 3. At the top of the window open the list of devices and choose Manage Devices. Select your iPhone and follow what it says; if there is a Pair button, click it.
 4. On the iPhone, turn on Settings > Privacy & Security > Developer Mode. It restarts; then swipe up, tap Enable and enter your passcode.
-5. In Xcode, click Bloodypipe at the top of the list on the left, then Bloodypipe under Targets, then Signing & Capabilities. Choose your team; if there is a Set Up Signing button, click it and choose the team there. Do the same for BloodypipeShare.
-6. The bundle identifiers should now be `app.bloodypipe` with your team's ID behind it, and the same with `.BloodypipeShare` at the end. If Xcode wants others, take your own, the second again with `.BloodypipeShare` at the end, and note them: a newer version keeps your data only under the same ones.
-7. At the top choose Bloodypipe and your iPhone, and click Run. If a Register button appears under Signing, click it. If your Mac asks whether codesign may use a key, enter the Mac's password and click Always Allow.
+5. In Xcode, click Bloodypipe at the top of the list on the left, then Bloodypipe under Targets, then Signing & Capabilities. Choose your team. If there is a Set Up Signing button instead, click it, choose the team there and click Set Up. Do the same for BloodypipeShare.
+6. The bundle identifiers should now be `app.bloodypipe` with your team's ID behind it, and the same with `.BloodypipeShare` at the end. If they are not, or Xcode refuses them, enter your own, the second again with `.BloodypipeShare` at the end, and note them: a newer version keeps your data only under the same ones.
+7. At the top choose Bloodypipe and your iPhone. If a Register button appears under Signing, click it. Then click Run. If your Mac asks whether codesign may use a key, enter the Mac's password and click Always Allow.
 8. If the iPhone says the developer is not trusted, allow your Apple ID under Settings > General > VPN & Device Management. Then open the app.
 
-For a newer version, run this, do steps 5 and 6 again, and click Run:
+For a newer version, quit Xcode, run this, do steps 5 and 6 again, and click Run:
 
 ```sh
 git checkout ios/Bloodypipe.xcodeproj   # Xcode wrote your team into it
@@ -142,7 +140,7 @@ ios/build.sh
 
 **On both**
 
-With a free Apple ID the app stops opening after 7 days. Install it again before or after that: on a Mac click Run, on Linux run `ios/build.sh device`. Installing over the old one keeps your data. Apple also allows only 3 such apps on a device at a time. An app installed from a Mac and one from Linux are two apps, each with its own data.
+With a free Apple ID the app stops opening after 7 days. Then install it again: on a Mac run `ios/build.sh` and click Run, on Linux run `ios/build.sh device`. Installing over the old one keeps your data. Apple also allows only 3 such apps on a device at a time. An app installed from a Mac and one from Linux are two apps, each with its own data.
 
 YouTube links open in the app from the share sheet: Share, then Bloodypipe.
 
