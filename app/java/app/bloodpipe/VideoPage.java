@@ -74,6 +74,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final ListView list;
     private final Videos rows = new Videos();
     private String word = "";
+    private boolean wordy;
     /** Whether the list shows the replies to a comment, and where the comments were left for them. */
     private boolean inside;
     private int leftAt, leftTop;
@@ -303,8 +304,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         }
         JSONArray options = playing.optJSONArray("choices");
         choices.show(options);
-        if (choosing != options.length() > 0 || turned) {
+        // One word alone chooses nothing.
+        boolean several = words.getChildCount() > 1;
+        if (choosing != options.length() > 0 || turned || several != wordy) {
             choosing = options.length() > 0;
+            wordy = several;
             word = open;
             arrange();
         }
@@ -416,8 +420,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         boolean reading = !isFull && !choosing && !isPopup;
         details.setVisibility(reading && !listing() ? VISIBLE : INVISIBLE);
         list.setVisibility(reading && listing() ? VISIBLE : INVISIBLE);
-        // One word alone chooses nothing.
-        wordRow.setVisibility(reading && words.getChildCount() > 1 ? VISIBLE : INVISIBLE);
+        wordRow.setVisibility(reading && wordy ? VISIBLE : INVISIBLE);
         choices.setVisibility(choosing && !isPopup ? VISIBLE : INVISIBLE);
         dim.setVisibility(isFull && choosing && !isPopup ? VISIBLE : INVISIBLE);
         // Over the picture it is brighter than as the choices' heading.
@@ -602,7 +605,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(jump, 0, edge.top, w, y);
             put(shade, 0, edge.top, w, y);
             int foot = h - edge.bottom - px(56), times = foot - px(70);
-            boolean wordy = words.getChildCount() > 1, headed = choosing || listing();
+            boolean headed = choosing || listing();
             // The words end where the line can be touched.
             put(wordRow, edge.left, times - px(88), w - edge.right, times - px(40));
             int end = times - px(wordy ? 84 : 28);

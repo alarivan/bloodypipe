@@ -133,7 +133,7 @@ final class Videos extends BaseAdapter {
         Linkify.addLinks(words, Linkify.WEB_URLS);
         text.setMaxLines(comment.optBoolean("whole") ? Integer.MAX_VALUE : 6);
         text.setText(words);
-        ((TextView) row.findViewById(R.id.about)).setText(comment.optString("about"));
+        write(row.findViewById(R.id.about), comment.optString("about"));
         TextView replies = row.findViewById(R.id.replies);
         write(replies, comment.optString("replies"));
         String id = comment.optString("id");
