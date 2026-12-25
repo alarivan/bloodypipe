@@ -83,7 +83,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The channel, under the name. */
     private final View byline;
     /** The words above the time line, and what the open one lists where the details are. */
-    private final View wordRow;
     private final TabRow words;
     private final DragList list;
     private final Videos rows = new Videos();
@@ -100,7 +99,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private boolean wordy;
     /** What can be done with the video, under the words; and the arrow that opens and closes both. */
     private final ViewGroup tools;
-    private final View ground;
+    private final Drawer drawer;
+    private final View sheet;
     private final ImageButton fold;
     private boolean unfolded;
     private final Runnable faint;
@@ -178,7 +178,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             host.popup(shape, from);
         });
 
-        wordRow = findViewById(R.id.page_words);
         fold = findViewById(R.id.fold);
         fold.setOnClickListener(v -> Brain.it.tell("unfold"));
         fold.setOnTouchListener(new Aside(line));
@@ -190,9 +189,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             // Five in a row: with very large letters their names would not fit.
             tool.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.min(tool.getTextSize(), px(17)));
         }
-        ground = findViewById(R.id.ground);
+        drawer = findViewById(R.id.drawer);
+        sheet = findViewById(R.id.sheet);
         // What it covers is not tapped through it.
-        ground.setOnClickListener(v -> {
+        sheet.setOnClickListener(v -> {
             Brain.it.tell("let_go");
             closeMenu();
         });
@@ -570,9 +570,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         details.setVisibility(reading && word.equals("about") ? VISIBLE : INVISIBLE);
         list.setVisibility(reading && !word.isEmpty() && !word.equals("about") ? VISIBLE : INVISIBLE);
         queueHead.setVisibility(reading && word.equals("queue") ? VISIBLE : INVISIBLE);
-        rise(ground, reading && wordy);
-        rise(wordRow, reading && wordy);
-        rise(tools, reading && unfolded);
+        // What goes down stays as it is; a held video has words alone. Where other things take its place it is gone at once.
+        if (reading && wordy) tools.setVisibility(unfolded ? VISIBLE : GONE);
+        drawer.stand(reading && wordy, reading);
         // A held video's words stand where it would.
         boolean arrow = reading && (unfolded || !wordy);
         fold.setVisibility(arrow ? VISIBLE : INVISIBLE);
@@ -590,15 +590,22 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         requestLayout();
     }
 
-    /** A row of the menu comes up from the arrow, or goes back down to it. */
-    private void rise(View row, boolean on) {
-        float low = px(16);
-        if (on && row.getVisibility() != VISIBLE) {
-            row.setAlpha(0);
-            row.setTranslationY(low);
-            row.setVisibility(VISIBLE);
-        }
-        row.animate().alpha(on ? 1 : 0).translationY(on ? 0 : low).setDuration(on ? 180 : 120).withEndAction(on ? null : () -> row.setVisibility(INVISIBLE));
+    /** A finger opens the menu or closes it, and has it from here. */
+    void slideMenu() {
+        drawer.grab();
+        // What is in it comes from Blood.
+        if (!unfolded) Brain.it.tell("unfold");
+    }
+
+    void slideMenu(float y) {
+        drawer.drag(y);
+    }
+
+    /** @param speed downwards, px a second */
+    void dropMenu(float speed) {
+        // Blood has it open, or is about to: then it goes on up by itself.
+        if (!drawer.drop(speed)) Brain.it.tell("unfold");
+        else if (unfolded) drawer.settle(true);
     }
 
     boolean unfolded() {
@@ -832,13 +839,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(jump, 0, edge.top, w, y);
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             int foot = h - edge.bottom - px(40), times = foot - px(46);
-            // The menu ends where the line can be touched, over what is read; a held video's words stand there alone.
-            int above = times - px(42), toolsHigh = height(tools, to - from);
-            put(tools, from + px(8), above - toolsHigh, to - px(8), above);
-            int worded = unfolded ? above - toolsHigh : above;
-            put(wordRow, from, worded - px(48), to, worded);
-            // Down to the time line.
-            put(ground, 0, worded - px(66), w, times - px(18));
+            // The menu ends at the time line.
+            sheet.setPadding(from, px(18), w - to, px(24));
+            // As wide as it will be: the drawer may find nothing new and leave it as it is measured here.
+            sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            put(drawer, 0, times - px(18) - sheet.getMeasuredHeight(), w, times - px(18));
             int end = times - px(28);
             int under = y + px(16), titleHigh = height(name, right - left) - px(24), byHigh = height(byline, right - left);
             int headed = under + titleHigh + byHigh;

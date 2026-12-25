@@ -39,20 +39,24 @@
     <app.bloodypipe.DragList android:id="@+id/page_list" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipToPadding="false"
         android:divider="@null" android:drawSelectorOnTop="false" android:fadingEdgeLength="28dp" android:listSelector="@drawable/pressed"
         android:overScrollMode="never" android:paddingVertical="8dp" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="invisible" />
-    <!-- The menu behind the arrow, over what is read: its ground, these, and the words above them. -->
-    <View android:id="@+id/ground" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/ground"
-        android:importantForAccessibility="no" android:visibility="invisible" />
-    <LinearLayout android:id="@+id/tools" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="invisible">
-        <TextView android:id="@+id/visit" style="@style/Tool" android:drawableTop="@drawable/person" android:text="@string/channel" />
-        <TextView android:id="@+id/plus" style="@style/Tool" android:drawableTop="@drawable/plus" android:text="@string/add_to_playlist" />
-        <TextView android:id="@+id/popup" style="@style/Tool" android:drawableTop="@drawable/popup" android:text="@string/popup" />
-        <TextView android:id="@+id/share" style="@style/Tool" android:drawableTop="@drawable/share" android:text="@string/share" />
-        <TextView android:id="@+id/browser" style="@style/Tool" android:drawableTop="@drawable/browser" android:text="@string/browser" android:contentDescription="@string/open_in_browser" />
-    </LinearLayout>
-    <HorizontalScrollView android:id="@+id/page_words" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="32dp"
-        android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none" android:visibility="invisible">
-        <app.bloodypipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
-    </HorizontalScrollView>
+    <!-- The menu behind the arrow, over what is read: the words, and what can be done with the video. It ends at the time
+         line, with room above that to touch it. -->
+    <app.bloodypipe.Drawer android:id="@+id/drawer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="invisible">
+        <LinearLayout android:id="@+id/sheet" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/ground"
+            android:orientation="vertical">
+            <HorizontalScrollView android:id="@+id/page_words" android:layout_width="match_parent" android:layout_height="48dp" android:fadingEdgeLength="32dp"
+                android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none">
+                <app.bloodypipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
+            </HorizontalScrollView>
+            <LinearLayout android:id="@+id/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="8dp">
+                <TextView android:id="@+id/visit" style="@style/Tool" android:drawableTop="@drawable/person" android:text="@string/channel" />
+                <TextView android:id="@+id/plus" style="@style/Tool" android:drawableTop="@drawable/plus" android:text="@string/add_to_playlist" />
+                <TextView android:id="@+id/popup" style="@style/Tool" android:drawableTop="@drawable/popup" android:text="@string/popup" />
+                <TextView android:id="@+id/share" style="@style/Tool" android:drawableTop="@drawable/share" android:text="@string/share" />
+                <TextView android:id="@+id/browser" style="@style/Tool" android:drawableTop="@drawable/browser" android:text="@string/browser" android:contentDescription="@string/open_in_browser" />
+            </LinearLayout>
+        </LinearLayout>
+    </app.bloodypipe.Drawer>
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
         android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/accent" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />

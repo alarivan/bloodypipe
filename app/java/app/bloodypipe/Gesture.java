@@ -38,11 +38,11 @@ final class Gesture implements Slide.To {
         sinking = !page.isFull();
         menu = false;
         if (sinking) {
-            // The arrow's menu opens upwards and closes downwards, at once.
+            // The arrow's menu is taken up and down.
             boolean arrow = near(R.id.fold, x, y);
-            menu = page.unfolded() ? down && (arrow || on(R.id.ground, x, y)) : !down && arrow;
+            menu = page.unfolded() ? down && (arrow || on(R.id.drawer, x, y)) : !down && arrow;
             if (menu) {
-                Brain.it.tell("unfold");
+                page.slideMenu();
                 return true;
             }
             if (!down || !host.sink().may() || !(on(R.id.picture, x, y) || on(R.id.name, x, y))) return false;
@@ -60,16 +60,16 @@ final class Gesture implements Slide.To {
     }
 
     @Override public void moved(float y) {
-        if (menu) return;
-        if (sinking) host.sink().drag(y);
+        if (menu) page.slideMenu(y);
+        else if (sinking) host.sink().drag(y);
         // Turned out of fullscreen with the finger still down.
         else if (page.isFull()) levels.move((last - y) / (page.getHeight() * RANGE));
         last = y;
     }
 
     @Override public void done(float speed) {
-        if (menu) return;
-        if (sinking) host.sink().drop(speed);
+        if (menu) page.dropMenu(speed);
+        else if (sinking) host.sink().drop(speed);
         else levels.end();
     }
 
