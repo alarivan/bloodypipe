@@ -15,6 +15,8 @@ import VideoToolbox
     private static let tellSeconds = 10.0
 
     private(set) var player = AVPlayer()
+    /// How loud it plays within the phone's volume, 0 to 1: for every video, as long as the app runs.
+    var loud: Float = 1 { didSet { player.volume = loud } }
     private var item: AVPlayerItem?, coming: AVPlayerItem?
     /// Whether it is to play: what was asked for last, whatever the player can do just now.
     private var going = false
@@ -126,6 +128,7 @@ import VideoToolbox
     }
 
     private func attach() {
+        player.volume = loud
         // With the screen off the sound goes on.
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         // `lightUp` does that, and not for the strip; but outside the app nothing else can.

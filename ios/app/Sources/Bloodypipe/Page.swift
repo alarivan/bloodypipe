@@ -198,7 +198,7 @@ import UIKit
         menu = Motion(choices, shade: dim, foot: naming, under: [details, by, list, queueHead])
         // From back to front.
         for v in [picture, shade, dim, jump, captions, name, by, details, queueHead, list, drawer, why, choices, naming, at, length, back, pause,
-                  previous, onward, choose, full, chapter, line, arrow, gauge, levels.volume] as [UIView] { addSubview(v) }
+                  previous, onward, choose, full, chapter, line, arrow, gauge] as [UIView] { addSubview(v) }
         shade.backgroundColor = UIColor(0x730C1317)
         shade.isUserInteractionEnabled = false
         shade.alpha = 0
@@ -700,7 +700,7 @@ import UIKit
 
     /// What fades as the page goes down: all but the picture, and whether it stands on the picture, which goes first.
     var fading: [(UIView, onPicture: Bool)] {
-        subviews.filter { $0 !== picture && $0 !== levels.volume && $0 !== gauge }.map { ($0, $0 === captions || $0 === jump || $0 === why) }
+        subviews.filter { $0 !== picture && $0 !== gauge }.map { ($0, $0 === captions || $0 === jump || $0 === why) }
     }
 
     override func layoutSubviews() {

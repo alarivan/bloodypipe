@@ -1,6 +1,5 @@
 import AVFoundation
 import MediaAccessibility
-import MediaPlayer
 import UIKit
 
 /// The button whose sign bends from play into pause: pause's two hairlines become the triangle.
@@ -184,28 +183,17 @@ import UIKit
     }
 }
 
-/// The screen's brightness and the volume, as a finger sets them in fullscreen.
+/// The screen's brightness and the player's own volume, as a finger sets them in fullscreen. The phone's volume stays as it is.
 @MainActor final class Levels {
-    /// The backlight goes by this power of what is shown: the eye tells the dim steps far better than the bright ones.
+    /// Backlight and sound go by this power of what is shown: eye and ear tell the low steps far better than the high ones.
     private static let curve: CGFloat = 2
     /// The brightness chosen for fullscreen, kept while the app runs, and the phone's own, to be put back.
     private static var chosen: CGFloat?, own: CGFloat?
 
     private let gauge: Gauge
     private var sound = false, level: CGFloat = 0
-    private var leaving: Timer?
-    /// iOS sets the volume only by this view's slider. It stands out of sight while a finger slides, and keeps iOS's own sign
-    /// away; at other times the phone's buttons show theirs.
-    let volume = MPVolumeView(frame: CGRect(x: -200, y: -200, width: 100, height: 40))
-    private var slider: UISlider? { volume.subviews.lazy.compactMap { $0 as? UISlider }.first }
 
-    init(_ gauge: Gauge) {
-        self.gauge = gauge
-        volume.alpha = 0.01
-        volume.isHidden = true
-        volume.isAccessibilityElement = false
-        volume.accessibilityElementsHidden = true
-    }
+    init(_ gauge: Gauge) { self.gauge = gauge }
 
     private static var screen: UIScreen? { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first }
 
@@ -224,9 +212,7 @@ import UIKit
     /// A finger begins, at the volume or else the brightness.
     func begin(volume: Bool) {
         sound = volume
-        leaving?.invalidate()
-        self.volume.isHidden = !volume
-        level = volume ? CGFloat(AVAudioSession.sharedInstance().outputVolume) : pow(Levels.screen?.brightness ?? 0.5, 1 / Levels.curve)
+        level = pow(volume ? CGFloat(Playback.it.loud) : Levels.screen?.brightness ?? 0.5, 1 / Levels.curve)
         write()
     }
 
@@ -234,8 +220,7 @@ import UIKit
     func move(_ by: CGFloat) {
         level = max(0, min(1, level + by))
         if sound {
-            slider?.value = Float(level)
-            slider?.sendActions(for: .valueChanged)
+            Playback.it.loud = Float(pow(level, Levels.curve))
         } else if level == 0 {
             // All the way down is the way back to the phone's own.
             Levels.chosen = nil
@@ -247,14 +232,11 @@ import UIKit
         write()
     }
 
-    func end() {
-        gauge.leave()
-        leaving = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.volume.isHidden = true } }
-    }
+    func end() { gauge.leave() }
 
     private func write() {
         let percent = String(Int((100 * level).rounded()))
-        if sound { gauge.show(level == 0 ? .muted : .speaker, level, percent, right: true) } else { gauge.show(.sun, level, level == 0 ? "auto" : percent, right: false) }
+        if sound { gauge.show(percent == "0" ? .muted : .speaker, level, percent, right: true) } else { gauge.show(.sun, level, level == 0 ? "auto" : percent, right: false) }
     }
 }
 
