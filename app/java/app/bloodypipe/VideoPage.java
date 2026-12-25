@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.text.method.LinkMovementMethod;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.GestureDetector;
 import android.view.LayoutInflater;
@@ -62,8 +63,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private static final int JUMP = 10;
     /** How long the controls stay in fullscreen. */
     private static final int SHOWN_MS = 3000;
-    /** How far into a video that went on "start over" is offered. */
-    private static final int AGAIN_MS = 8000;
+    /** The same once a video starts or goes on. */
+    private static final int STARTED_MS = 600;
+    /** How much is left of the arrow when it was not used for a moment. */
+    private static final float FAINT = .4f;
     /** Past this, "previous" has the start to go back to; Blood counts the same five seconds. */
     private static final int BEGUN_MS = 6000;
 
@@ -74,13 +77,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final Jump jump;
     /** Darkens the picture a little in fullscreen while the controls show. */
     private final View shade;
-    private final TextView name, why, at, length, again;
-    /** Title, channel and what it is about, scrolling between the picture and the controls. */
+    private final TextView name, why, at, length;
+    /** What it is about, scrolling between the channel and the controls. */
     private final ScrollView details;
-    /** The channel and the buttons: in the details, or over the comments and the related videos. */
+    /** The channel, under the name. */
     private final View byline;
     /** The words above the time line, and what the open one lists where the details are. */
-    private final View wordRow;
     private final TabRow words;
     private final DragList list;
     private final Videos rows = new Videos();
@@ -95,9 +97,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private boolean adding;
     private String word = "";
     private boolean wordy;
-    /** Shows the words, or folds them away and leaves their room to what the open one lists; not there with one word alone. */
+    /** What can be done with the video, under the words; and the arrow that opens and closes both. */
+    private final ViewGroup tools;
+    private final Drawer drawer;
+    private final View sheet;
     private final ImageButton fold;
-    private boolean foldable;
+    private boolean unfolded;
+    private final Runnable faint;
     /** How long the comments were when more was asked for: once for each length. */
     private int askedAt;
     /** Whether the list was scrolled by hand for this video: before that its comments stand at their start. */
@@ -108,7 +114,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The name of the chapter now playing, under the time line. */
     private final TextView chapter;
     private JSONArray chapters = new JSONArray();
-    private final ImageButton back, pause, choose, full, popup;
+    private final ImageButton back, pause, choose, full;
+    private final View popup;
     private final boolean popups;
     private final Choices choices;
     private final Captions captions;
@@ -127,9 +134,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** Which opening of a video this shows; 0 while closed. */
     private long id;
     private boolean isFull, isPopup, dragging, choosing, revealed = true;
-    /** Whether "start over" is offered, and the place the video went on from (ms). */
-    private boolean offered;
-    private long from;
+    /** The next time it plays it was begun, and has not just caught up after a jump. */
+    private boolean starting;
     private float shape = 16 / 9f;
 
     public VideoPage(Context context, AttributeSet attributes) {
@@ -155,7 +161,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         chapter.setOnClickListener(v -> Brain.it.tell("chapters"));
         at = findViewById(R.id.at);
         length = findViewById(R.id.length);
-        again = findViewById(R.id.again);
         back = findViewById(R.id.back);
         pause = findViewById(R.id.pause);
         sign = new PlayPause(pause, false);
@@ -169,12 +174,28 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         popup.setOnClickListener(v -> {
             Rect from = new Rect();
             picture.getGlobalVisibleRect(from);
+            closeMenu();
             host.popup(shape, from);
         });
 
-        wordRow = findViewById(R.id.page_words);
         fold = findViewById(R.id.fold);
-        fold.setOnClickListener(v -> Brain.it.tell("unfold"));
+        fold.setOnClickListener(v -> Brain.it.tell("unfold", unfolded ? "shut" : "open"));
+        fold.setOnTouchListener(new Aside(line));
+        Spot.behind(fold);
+        faint = () -> fold.animate().alpha(FAINT).setDuration(600);
+        tools = findViewById(R.id.tools);
+        for (int i = 0; i < tools.getChildCount(); i++) {
+            TextView tool = (TextView) tools.getChildAt(i);
+            // Five in a row: with very large letters their names would not fit.
+            tool.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.min(tool.getTextSize(), px(17)));
+        }
+        drawer = findViewById(R.id.drawer);
+        sheet = findViewById(R.id.sheet);
+        // What it covers is not tapped through it.
+        sheet.setOnClickListener(v -> {
+            Brain.it.tell("let_go");
+            closeMenu();
+        });
         words = findViewById(R.id.page_tabs);
         words.set(R.style.Word_Small, (i, text, open) -> Brain.it.tell("read", Integer.toString(i)));
         list = findViewById(R.id.page_list);
@@ -206,7 +227,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         queueWords.set(R.style.Word_Small, (i, text, on) -> Brain.it.tell("order", Integer.toString(i)));
         newPlaylist = findViewById(R.id.new_playlist);
         naming = Naming.playlist(newPlaylist);
-        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, byline, list, queueHead, wordRow);
+        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, byline, list, queueHead);
         previous = findViewById(R.id.previous);
         next = findViewById(R.id.next);
         previous.setOnClickListener(v -> {
@@ -228,6 +249,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             // Not back to this app.
             host.start(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
                     new ComponentName[] {new ComponentName(context, MainActivity.class)}));
+            closeMenu();
         });
         // The browser itself: a plain address could come back to this app.
         findViewById(R.id.browser).setOnClickListener(v -> {
@@ -235,23 +257,25 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             // Who opens any address at all.
             view.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE));
             host.start(view);
+            closeMenu();
         });
         full.setOnClickListener(v -> host.full(!isFull, shape > 1));
-        again.setOnClickListener(v -> {
-            Playback.player().seekTo(0);
-            offered = false;
+        for (View v : new View[] {byline, findViewById(R.id.visit)}) v.setOnClickListener(w -> Brain.it.tell("channel"));
+        name.setOnClickListener(v -> {
+            name.setMaxLines(name.getMaxLines() > 1 ? 1 : Integer.MAX_VALUE);
             reveal(true);
         });
-        findViewById(R.id.by).setOnClickListener(v -> Brain.it.tell("channel"));
         why.setOnClickListener(v -> Brain.it.tell("retry"));
         pause.setOnClickListener(v -> {
             Brain.it.tell("let_go");
             Playback.toggle();
-            reveal(true);
+            // Once it plays, they follow that.
+            if (!Playback.on(Playback.player())) reveal(true);
         });
         line.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int seconds, boolean byHand) {
-                if (!byHand) return;
+                // A finger that held the line of the video before is no more than resting on it.
+                if (!byHand || !dragging && bar.isPressed()) return;
                 at.setText(clock(seconds));
                 mark(seconds);
                 // A screen reader or a keyboard moves it without dragging.
@@ -264,8 +288,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             }
 
             @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (dragging) Playback.player().seekTo(bar.getProgress() * 1000L);
                 dragging = false;
-                Playback.player().seekTo(bar.getProgress() * 1000L);
                 reveal(true);
             }
         });
@@ -275,8 +299,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             }
 
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
-                // Beside a held video or the playlists' lines.
+                // Beside a held video, the playlists' lines or the menu.
                 Brain.it.tell("let_go");
+                if (!isFull) closeMenu();
                 if (isFull) reveal(!revealed);
                 return true;
             }
@@ -328,11 +353,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         boolean another = id != playing.optLong("id");
         if (another) {
             open(playing.optLong("id"), video.optString("image"));
-            offered = playing.optBoolean("resumed");
-            from = playing.optLong("start") * 1000;
         }
         link = playing.optString("link");
-        write(findViewById(R.id.title), video.optString("title"));
         write(name, video.optString("title"));
         // Rows of the lists have these ids too.
         write(byline.findViewById(R.id.channel), video.optString("channel"));
@@ -357,7 +379,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         pause.setEnabled(!failed);
         choose.setEnabled(!failed);
         choose.setImageAlpha(failed ? 80 : 255);
-        words.show(playing.optJSONArray("tabs"));
+        JSONArray tabs = playing.optJSONArray("tabs");
+        // Those that go are seen out.
+        if (tabs.length() > 0 || playing.optBoolean("unfolded")) {
+            words.show(tabs);
+            findViewById(R.id.page_words).setVisibility(tabs.length() > 0 ? VISIBLE : GONE);
+        }
+        // A file or one that failed does not say whose it is; while it loads its place is kept, so nothing moves under the finger.
+        findViewById(R.id.visit).setVisibility(!playing.optString("channel_id").isEmpty() ? VISIBLE : state.equals("loading") ? INVISIBLE : GONE);
         String open = playing.optString("word");
         boolean turned = another || !open.equals(word);
         if (turned) list.callOff();
@@ -385,24 +414,23 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         }
         // A foot that goes keeps its words.
         if (lines != null) newPlaylist.findViewById(R.id.download).setVisibility(keep ? VISIBLE : GONE);
-        // One word alone chooses nothing.
-        boolean several = words.getChildCount() > 1;
-        foldable = playing.optBoolean("several");
-        if (choosing != chosen || picking != (lines != null) || adding != add || typing != named || queued != (queue != null) || turned || several != wordy) {
+        boolean wordy = tabs.length() > 0, menued = playing.optBoolean("unfolded");
+        if (choosing != chosen || picking != (lines != null) || adding != add || typing != named || queued != (queue != null) || turned || this.wordy != wordy || unfolded != menued) {
+            // Only then are they called for; other words below the picture change nothing about them.
+            boolean call = another || choosing != chosen;
             choosing = chosen;
             picking = lines != null;
             adding = add;
             typing = named;
             queued = queue != null;
             // Shown anew, the row starts at its first word.
-            if (several && !wordy) words.post(words::seeOpen);
-            wordy = several;
+            if (wordy && !this.wordy) words.post(words::seeOpen);
+            this.wordy = wordy;
+            unfolded = menued;
             word = open;
             arrange();
+            if (call) reveal(true);
         }
-        fold.animate().rotation(wordy ? 180 : 0).setDuration(another ? 0 : 180);
-        fold.setContentDescription(getContext().getString(wordy ? R.string.fold : R.string.unfold));
-        fold.setVisibility(foldable && !isFull && !choosing && !isPopup ? VISIBLE : INVISIBLE);
         naming.show(picking ? typed : null);
         time();
     }
@@ -445,6 +473,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         this.id = id;
         askedAt = 0;
         scrolled = false;
+        name.setMaxLines(1);
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
         Pictures.show(still, image);
@@ -452,6 +481,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         line.setProgress(0);
         sign.forget();
         attach();
+        starting = !Playback.player().isPlaying();
         setVisibility(VISIBLE);
     }
 
@@ -462,6 +492,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         host.sink().reset();
         // Back again, the open word starts where it should.
         word = "";
+        wordy = unfolded = false;
+        drawer.stand(false, false);
         removeCallbacks(sink);
         if (isFull) host.full(false, true);
         menu.drop();
@@ -518,6 +550,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         // The pause button rests only on a video that failed.
         why.setVisibility(on || pause.isEnabled() ? GONE : VISIBLE);
         arrange();
+        reveal(true);
         invalidate();
     }
 
@@ -530,38 +563,72 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
         for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.accent : R.color.night_soft));
         // The shade is light: over a bright picture the thin letters need a little more.
-        for (TextView v : new TextView[] {name, at, length, chapter, again}) v.setShadowLayer(on ? px(3) : 0, 0, 0, 0xFF000000);
+        for (TextView v : new TextView[] {name, at, length, chapter}) v.setShadowLayer(on ? px(3) : 0, 0, 0, 0xFF000000);
         // There it only says where one is.
         chapter.setClickable(!on);
         arrange();
+        reveal(true);
         invalidate();
     }
 
     /** What stands where follows from fullscreen and whether the choices are open. */
     private void arrange() {
         boolean reading = !isFull && !choosing && !isPopup;
-        // The channel and the buttons head the comments and the related videos; in `about` they stand in the text.
-        ViewGroup from = (ViewGroup) byline.getParent();
-        ViewGroup to = reading && (word.equals("comments") || word.equals("related")) ? this : (ViewGroup) details.getChildAt(0);
-        if (from != to) {
-            from.removeView(byline);
-            // After the title.
-            to.addView(byline, to == this ? -1 : 1);
-            // It may have been moved on the way down, where it fades with the page and else with the details.
-            byline.setTransitionAlpha(1);
-        }
+        byline.setVisibility(reading ? VISIBLE : INVISIBLE);
         details.setVisibility(reading && word.equals("about") ? VISIBLE : INVISIBLE);
-        list.setVisibility(reading && !word.equals("about") ? VISIBLE : INVISIBLE);
-        fold.setVisibility(reading && foldable ? VISIBLE : INVISIBLE);
+        list.setVisibility(reading && !word.isEmpty() && !word.equals("about") ? VISIBLE : INVISIBLE);
         queueHead.setVisibility(reading && word.equals("queue") ? VISIBLE : INVISIBLE);
-        wordRow.setVisibility(reading && wordy ? VISIBLE : INVISIBLE);
+        // What goes down stays as it is; a held video has words alone. Where other things take its place it is gone at once.
+        boolean up = reading && (wordy || unfolded);
+        if (up) tools.setVisibility(unfolded ? VISIBLE : GONE);
+        drawer.stand(up, reading);
+        // What it covers is not to be found under it.
+        for (View v : new View[] {list, details, queueHead}) {
+            v.setImportantForAccessibility(unfolded ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+        // A held video's words stand where it would; and a link that was none has nothing to offer but the queue.
+        boolean arrow = reading && (unfolded || !wordy) && (queued || !link.isEmpty());
+        fold.setVisibility(arrow ? VISIBLE : INVISIBLE);
+        fold.setStateDescription(getContext().getString(unfolded ? R.string.expanded : R.string.collapsed));
+        removeCallbacks(faint);
+        fold.setImageResource(unfolded ? R.drawable.shut : R.drawable.up);
+        fold.animate().alpha(1).setDuration(180);
+        if (arrow && !unfolded) postDelayed(faint, SHOWN_MS);
         menu.stand(choosing && !isPopup, isFull && !isPopup, picking && adding && !isFull && !isPopup);
         // Android's popup is no place to watch it leave.
         if (isPopup) menu.end();
         // Over the picture it is brighter than as the choices' heading.
         name.setTextColor(getContext().getColor(isFull ? R.color.accent : R.color.night_text));
-        reveal(true);
+        controls();
         requestLayout();
+    }
+
+    /** A finger opens the menu or closes it, and has it from here. */
+    void slideMenu() {
+        drawer.grab();
+        // What is in it comes from Blood.
+        Brain.it.tell("unfold", "open");
+    }
+
+    void slideMenu(float y) {
+        drawer.drag(y);
+    }
+
+    /** @param speed downwards, px a second */
+    void dropMenu(float speed) {
+        // Fullscreen, the popup or a closed page took it from the finger.
+        if (!drawer.held()) return;
+        boolean up = drawer.drop(speed);
+        drawer.stand(up, true);
+        Brain.it.tell("unfold", up ? "open" : "shut");
+    }
+
+    boolean unfolded() {
+        return unfolded;
+    }
+
+    private void closeMenu() {
+        if (unfolded) Brain.it.tell("unfold", "shut");
     }
 
     void setEdge(Insets edge) {
@@ -573,6 +640,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         // The playlists' lines go as the choices do.
         if (choosing) Brain.it.tell("choices_back");
         else if (isFull) host.full(false, shape > 1);
+        else if (unfolded) closeMenu();
         else host.sink().down();
     }
 
@@ -590,15 +658,29 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** In fullscreen the controls show for a moment; otherwise, and while choosing, they stay. */
     private void reveal(boolean show) {
+        reveal(show, SHOWN_MS);
+    }
+
+    private void reveal(boolean show, int moment) {
         removeCallbacks(sink);
         revealed = show || !isFull || choosing;
-        for (View v : new View[] {shade, name, line, at, length, chapter, again, back, previous, pause, next, choose, full}) {
+        controls();
+        // The captions make way for the controls.
+        if (isFull) requestLayout();
+        if (!isFull || choosing || dragging || !revealed || !Playback.player().isPlaying()) return;
+        // Longer for who asked the phone for more time.
+        postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
+                .getRecommendedTimeoutMillis(moment, AccessibilityManager.FLAG_CONTENT_CONTROLS));
+    }
+
+    /** Which of the controls stand there, while they are revealed. */
+    private void controls() {
+        for (View v : new View[] {shade, name, line, at, length, chapter, back, previous, pause, next, choose, full}) {
             boolean seen = revealed;
             if (v == shade) seen &= isFull;
-            else if (v == again) seen &= offered;
             // On the page it heads the choices or a list; in fullscreen the choices take its room, and the middle.
             // While a name is typed its field may stand where the title would.
-            else if (v == name) seen &= !typing && (isFull ? !choosing : choosing || !word.equals("about"));
+            else if (v == name) seen &= !typing && !(isFull && choosing);
             else if (v == pause) seen &= !(isFull && choosing);
             else if (v == previous || v == next) seen &= queued && !(isFull && choosing);
             seen &= !isPopup;
@@ -608,12 +690,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             v.animate().alpha(to).setDuration(200).withEndAction(to > 0 ? null : () -> v.setVisibility(INVISIBLE));
         }
         if (revealed && isOpen()) time();
-        // The captions make way for the controls.
-        if (isFull) requestLayout();
-        if (!isFull || choosing || !revealed || !Playback.player().isPlaying()) return;
-        // Longer for who asked the phone for more time.
-        postDelayed(sink, getContext().getSystemService(AccessibilityManager.class)
-                .getRecommendedTimeoutMillis(SHOWN_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS));
     }
 
     private void time() {
@@ -622,6 +698,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         Player p = Playback.player();
         boolean live = p.isCurrentMediaItemLive(), known = !live && p.getDuration() != C.TIME_UNSET;
         int now = (int) (p.getCurrentPosition() / 1000), end = known ? Math.round(p.getDuration() / 1000f) : 0;
+        // A line that rests hears no more of the finger on it.
+        if (!known) dragging = false;
         if (!dragging) {
             line.setMax(Math.max(1, end));
             line.setProgress(known ? now : 0);
@@ -631,16 +709,12 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             line.setStateDescription(live ? at.getText() : clock(now) + " / " + clock(end) + (named.length() == 0 ? "" : ", " + named));
         }
         write(length, known ? clock(end) : "");
-        // Gone once the video is past its first moments here, however it got there.
-        long here = p.getCurrentPosition();
         boolean begun = p.getPlaybackState() != Player.STATE_IDLE;
-        if (offered && begun && (here < from - 1000 || here > from + AGAIN_MS)) offered = false;
-        again.setVisibility(offered && begun && revealed && !isPopup ? VISIBLE : INVISIBLE);
         // Back to the start of one begun, or else to the one before.
+        long here = p.getCurrentPosition();
         previous.setEnabled(behind || pause.isEnabled() && here >= BEGUN_MS);
         previous.setImageAlpha(previous.isEnabled() ? 255 : 80);
-        // "start over" has the place first.
-        chapter.setVisibility(chapter.length() > 0 && again.getVisibility() != VISIBLE && revealed && !isPopup ? VISIBLE : INVISIBLE);
+        chapter.setVisibility(chapter.length() > 0 && revealed && !isPopup ? VISIBLE : INVISIBLE);
         line.setEnabled(known);
         line.getThumb().mutate().setAlpha(known ? 255 : 0);
         boolean waiting = p.getPlaybackState() == Player.STATE_BUFFERING || p.getPlaybackState() == Player.STATE_IDLE;
@@ -668,13 +742,27 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     @Override public void onIsPlayingChanged(boolean playing) {
-        reveal(revealed || !playing);
+        reveal(revealed || !playing, playing && starting ? STARTED_MS : SHOWN_MS);
+        if (playing) starting = false;
+        // Stopped to load, it only catches up.
+        else if (Playback.player().getPlaybackState() == Player.STATE_READY) starting = true;
+    }
+
+    @Override public void onPlaybackStateChanged(int now) {
+        // Over or broken off, it is begun anew, also when it was loading just before.
+        if (now == Player.STATE_IDLE || now == Player.STATE_ENDED) starting = true;
+    }
+
+    @Override public void onPlayWhenReadyChanged(boolean ready, int why) {
+        if (ready) starting = true;
     }
 
     @Override public void onVideoSizeChanged(VideoSize size) {
         if (size.width == 0 || size.height == 0) return;
         shape = size.width * size.pixelWidthHeightRatio / size.height;
         requestLayout();
+        // After a tall video in the queue the screen is turned for a wide one; it stays so for a tall one after that.
+        if (isFull && !isPopup && shape > 1 && getHeight() > getWidth()) host.full(true, true);
     }
 
     @Override public void onCues(CueGroup cues) {
@@ -731,11 +819,14 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             picture(0, 0, w, h);
             for (View v : new View[] {jump, shade, findViewById(R.id.gauge)}) put(v, 0, 0, w, h);
             put(dim, Math.max(0, w - edge.right - px(480)), 0, w, h);
-            // Under the line there is room for "start over".
+            // Under the line there is room for the chapter's name.
             int top = edge.top + px(36), foot = h - edge.bottom - px(52);
             middle(back, left + px(8), top);
             int high = height(name, right - left - px(44));
-            put(name, left + px(44), top - high / 2, right, top + high / 2);
+            // Its first line beside the arrow, however many there are.
+            int above = top - px(12) - name.getLayout().getLineBottom(0) / 2;
+            put(name, left + px(44), above, right, above + high);
+            openable();
             middle(pause, w / 2, h / 2);
             middle(previous, w / 2 - px(88), h / 2);
             middle(next, w / 2 + px(88), h / 2);
@@ -747,7 +838,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(length, right - px(100) - length.getMeasuredWidth(), foot - atHigh / 2, right - px(100), foot + atHigh / 2);
             put(line, left + px(44), foot - px(24), right - px(152), foot + px(24));
             int middle = (left + px(44) + right - px(152)) / 2;
-            below(again, middle, foot + px(16), right - left, px(36));
             below(chapter, middle, foot + px(16), right - left - px(196), px(36));
             // Only while chosen, here and below: on their way out they stay where they stood.
             if (choosing) put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
@@ -763,22 +853,24 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(jump, 0, edge.top, w, y);
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             int foot = h - edge.bottom - px(40), times = foot - px(46);
-            boolean headed = choosing || !word.equals("about");
-            // The words end where the line can be touched.
-            put(wordRow, from, times - px(90), to, times - px(42));
-            int end = times - px(wordy ? 86 : 28);
-            put(details, from, y, to, Math.max(y, end));
-            int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
-            // As the details have them, the last button reaches 14dp into the side.
-            int byHigh = byline.getParent() == this ? height(byline, right - left + px(14)) : 0;
-            if (byHigh > 0) put(byline, left, under + titleHigh, right + px(14), under + titleHigh + byHigh);
-            int listed = under + titleHigh + byHigh + (word.equals("queue") ? px(48) : 0);
-            put(queueHead, left, under + titleHigh, right, under + titleHigh + px(48));
+            // The menu ends at the time line.
+            sheet.setPadding(from, px(18), w - to, px(24));
+            // As wide as it will be: the drawer may find nothing new and leave it as it is measured here.
+            sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            put(drawer, 0, times - px(18) - sheet.getMeasuredHeight(), w, times - px(18));
+            int end = times - px(28);
+            int under = y + px(16), titleHigh = height(name, right - left) - px(24), byHigh = height(byline, right - left);
+            int headed = under + titleHigh + byHigh;
+            put(byline, left, under + titleHigh, right, under + titleHigh + byHigh);
+            put(details, from, headed, to, Math.max(headed, end));
+            int listed = headed + (word.equals("queue") ? px(48) : 0);
+            put(queueHead, left, headed, right, headed + px(48));
             put(list, from, listed, to, Math.max(listed, end));
             // At the foot of the lines, where the words are.
             put(newPlaylist, from, times - px(90), to, times - px(42));
-            if (headed) put(name, left, under, right, under + titleHigh);
-            else put(name, 0, 0, 0, 0);
+            // Its padding is only there to be tapped.
+            put(name, left, under - px(12), right, under + titleHigh + px(12));
+            openable();
             if (choosing) put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 98 : 56)));
             if (queued) {
                 // Six in a row, 48dp each; pause in the middle where there is room.
@@ -801,23 +893,36 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             high = height(at, right - left);
             put(at, left, times, right, times + high);
             height(length, right - left);
-            // The arrow ends the times, so that it takes no room from what is read.
-            int beside = foldable ? px(26) : 0;
-            put(length, right - beside - length.getMeasuredWidth(), times, right - beside, times + high);
-            put(fold, right - px(31), times + high / 2 - px(20), right + px(17), times + high / 2 + px(20));
-            // Down to where the buttons' signs begin.
-            below(again, (left + right) / 2, times, right - left, px(32));
-            below(chapter, (left + right) / 2, times, Math.max(0, right - left - 2 * (beside + length.getMeasuredWidth() + px(8))), px(32));
+            put(length, right - length.getMeasuredWidth(), times, right, times + high);
+            // The arrow between them, down to where the buttons' signs begin; the chapter beside the time, up to it.
+            // Its sign stands close under the line, and what is touched of it reaches further down than up.
+            middle(fold, w / 2, times + px(12));
+            int beside = left + Math.round(at.getPaint().measureText(at.getText(), 0, at.length())) + px(2);
+            height(chapter, Math.max(0, w / 2 - px(36) - beside));
+            put(chapter, beside, times, beside + chapter.getMeasuredWidth(), times + px(32));
         }
         int low = picture.getBottom(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));
         if (isFull && choosing) far = Math.min(far, choices.getLeft());
         captions.fit(picture.getWidth(), picture.getHeight());
         put(captions, picture.getLeft(), picture.getTop(), Math.max(picture.getLeft(), far), low - px(8));
-        int high = height(why, picture.getWidth());
-        // In fullscreen the buttons stand in the middle.
+        // A tall picture would leave it little room in fullscreen. There the buttons stand in the middle, and it below them.
+        int rim = Math.max(edge.left, edge.right), from = isFull ? rim : picture.getLeft(), to = isFull ? w - rim : picture.getRight();
+        int high = height(why, to - from);
         int y = isFull ? h / 2 + px(20) : (picture.getTop() + picture.getBottom() - high) / 2;
-        put(why, picture.getLeft(), y, picture.getRight(), y + high);
+        // Too long for that, it would lie under the time line: it has the place of pause, and in a queue the others at its sides.
+        if (isFull && why.getVisibility() == VISIBLE && y + high - why.getPaddingBottom() > h - edge.bottom - px(76)) {
+            put(pause, 0, 0, 0, 0);
+            if (queued) {
+                middle(previous, from + px(40), h / 2);
+                middle(next, to - px(40), h / 2);
+                from += px(72);
+                to -= px(72);
+                high = height(why, to - from);
+            }
+            y = (h - high) / 2;
+        }
+        put(why, from, y, to, y + high);
         host.sink().laid();
     }
 
@@ -827,6 +932,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         int x = l + (r - l - w) / 2, y = t + (b - t - h) / 2;
         put(picture, x, y, x + w, y + h);
         put(still, x, y, x + w, y + h);
+    }
+
+    /** The name is tapped only where there is more of it to open, or to close; else it is as what lies behind it. */
+    private void openable() {
+        boolean whole = name.getLineCount() > 1, more = whole || name.getLayout().getEllipsisCount(0) > 0;
+        name.setClickable(more);
+        name.setStateDescription(more ? getContext().getString(whole ? R.string.expanded : R.string.collapsed) : null);
     }
 
     private void middle(View v, int x, int y) {

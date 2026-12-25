@@ -69,8 +69,8 @@ final class Choices extends ScrollView {
             now.append(key).append('\n');
             View row = rows.getChildAt(i);
             TextView name = row.findViewById(R.id.name), value = row.findViewById(R.id.value);
-            // One that is no choice says something, to its end.
-            name.setMaxLines(off && set.isEmpty() ? 3 : 1);
+            // One that is no choice says something, to its end; so does the one that tries again.
+            name.setMaxLines(set.isEmpty() && (off || key.equals("again")) ? Integer.MAX_VALUE : 1);
             name.setText(words);
             name.setTextColor(getContext().getColor(on ? R.color.accent : R.color.soft));
             value.setText(set);

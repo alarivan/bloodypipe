@@ -301,7 +301,7 @@ final class Videos extends BaseAdapter {
         else if (!channel.isEmpty()) about = about.isEmpty() ? channel : channel + " · " + about;
         TextView line = view.findViewById(R.id.about);
         // Why a download failed is read to its end.
-        if (view instanceof Row) line.setMaxLines(video.optString("kind").equals("halted") ? 4 : 1);
+        if (view instanceof Row) line.setMaxLines(video.optString("kind").equals("halted") ? Integer.MAX_VALUE : 1);
         write(line, about);
         ImageView image = view.findViewById(R.id.image);
         String large = video.optString("large"), small = video.optString("image");

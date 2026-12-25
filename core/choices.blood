@@ -87,7 +87,7 @@ fn shown_playing(a: App) -> Option<Playing> {
     // Under the lists nothing of the page is seen.
     let rows = if p.small { [] } else { page_rows(a) }
     let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, ..p }
-    .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), several: all.len() > 1, ..shown })
+    .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), several: all.len() > 1, unfolded: a.unfolded && a.held.is_none(), ..shown })
 }
 
 /// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped, or what the speed
@@ -95,7 +95,10 @@ fn shown_playing(a: App) -> Option<Playing> {
 /// `unvalidated` where it does not reach the internet, or `gone` without one).
 fn choosing(mut a: App, e: Event) {
     match e.t {
-        "choices" => a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
+        "choices" => {
+            a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
+            fold(mut a)
+        }
         "choices_back" => a.choosing.level = if a.choosing.level.is_empty() || a.choosing.level == "rows" { "" } else { "rows" }
         "choose" => if a.choosing.level == "rows" {
             if rows(a).any({ r => r.key == e.text && !r.off }) { a.choosing.level = e.text.clone() }

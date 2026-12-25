@@ -14,7 +14,7 @@ namespace bloodypipe.core
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
-/// - `unfold`: the arrow on the video's page: shows the words there, or hides them.
+/// - `unfold`: the menu on the video's page: `open`, `shut`, or without a text the other of the two.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id. `read_on`: that list's end is near.
 ///   `chapters`: the chapter's name was tapped. `replies`: opens or closes a comment's,
 ///   by its id. `more_replies`: of the comment with that id, the next part or the one that failed.
@@ -268,7 +268,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "downloads" => load_downloads(mut a, e.text)
         "got" | "kept" | "unfetched" | "unreadable" | "checked" | "download" | "toggle" | "pause" | "pause_all" | "folder" => downloads_event(mut a, e)
         "hold" => hold(mut a, e.text)
-        "add" => if playing_clip(a) is .Some(c) { choose_lines(mut a, c.clone()) }
+        "add" => if playing_clip(a) is .Some(c) {
+            choose_lines(mut a, c.clone())
+            fold(mut a)
+        }
         "choose" if a.offering is .Some(_) => take_offer(mut a, e.text)
         "choose" if a.pick is .Some(_) => put_in(mut a, e.text)
         "choose" if !a.setting.is_empty() => settle(mut a, e.text)
@@ -309,6 +312,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "subscribe" => subscribe(mut a)
         "link" => if read_link(e.text) is .Some(l) { follow_link(mut a, l) } else {
             leave(mut a)
+            fold(mut a)
+            if !a.iphone { a.reading = "" }
             a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "Nothing to open in that link." })
         }
         "at" => {
@@ -326,7 +331,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { read(mut a, i) } }
         "take" => take(mut a, e.text)
-        "unfold" => a.unfolded = !a.unfolded
+        "unfold" => a.unfolded = if e.text == "open" { true } else if e.text == "shut" { false } else { !a.unfolded }
         "read_on" => go_on(mut a, "ready")
         "chapters" => read_chapters(mut a)
         "replies" => toggle_replies(mut a, e.text)
@@ -341,7 +346,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         } else if !a.pages.is_empty() { again(mut a) }
             else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.guessing { if e.ok { guessed(mut a, body) } } else if e.id == a.opening { opened(mut a, e.ok, body) }
-            else if e.id == a.dating { if e.ok { dated(mut a, body) } }
+            else if e.id == a.dating {
+                a.dating = 0
+                if e.ok { dated(mut a, body) }
+            }
             else if e.id == a.suggesting { if e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) } }
             else if e.id == a.queue.asked { queue_more(mut a, e.ok, body) }
             else if a.job is .Some(j) && e.id == j.question.id { job_answered(mut a, e.ok, body) }

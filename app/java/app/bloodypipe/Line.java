@@ -1,8 +1,10 @@
 package app.bloodypipe;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.widget.SeekBar;
 
 import org.json.JSONArray;
@@ -14,6 +16,20 @@ public final class Line extends SeekBar {
 
     public Line(Context context, AttributeSet attributes) {
         super(context, attributes);
+    }
+
+    /** Disabled, SeekBar does not hear that the finger left, and would take the next one for it. */
+    @SuppressLint("ClickableViewAccessibility") // SeekBar's own.
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        int does = e.getActionMasked();
+        if (isEnabled() || does != MotionEvent.ACTION_UP && does != MotionEvent.ACTION_CANCEL) return super.onTouchEvent(e);
+        MotionEvent over = MotionEvent.obtain(e);
+        over.setAction(MotionEvent.ACTION_CANCEL);
+        setEnabled(true);
+        super.onTouchEvent(over);
+        setEnabled(false);
+        over.recycle();
+        return true;
     }
 
     /** @param chapters each with the second it starts {@code at}; the line runs in seconds too */

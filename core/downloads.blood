@@ -38,6 +38,8 @@ pub struct Stock {
     pub list: Vec<Download> = []
     /// Whether it was asked to show notifications, which is done once.
     pub asked: bool = false
+    /// Since YouTube refused the connection: the only download that may ask it again, as it was tried by hand, or 0.
+    pub only: Option<u64> = .None
 }
 
 /// What the host is to be fetching; without parts it only says so in its notification.
@@ -153,8 +155,6 @@ fn download_at(a: App, id: u64) -> Option<u64> {
 /// The same by a row's id.
 fn row_download(a: App, id: str) -> Option<u64> { download_at(a, std.num.parse_u64(id) ?? 0) }
 
-fn any_waiting(a: App) -> bool { a.stock.list.any({ d => d.state == "waiting" }) }
-
 /// Without a network everything waits; with "Wi-Fi only", while data costs too.
 fn may_fetch(a: App) -> bool { a.networked && !(a.saved.wifi_only && a.metered) }
 
@@ -165,10 +165,20 @@ fn joining(a: App) -> bool {
     !j.parts.is_empty() && a.stock.list[i].size > 0 && a.stock.list[i].got >= a.stock.list[i].size
 }
 
+/// Whether `d` stays where it is until one is tried by hand and answered: each request makes YouTube the surer.
+fn on_hold(a: App, d: Download) -> bool { if a.stock.only is .Some(id) { id != d.id } else { false } }
+
+/// One is tried by hand.
+fn try_only(mut a: App, i: u64) { if a.stock.only.is_some() { a.stock.only = .Some(a.stock.list[i].id) } }
+
+/// The one whose turn is next, if any.
 fn first_waiting(a: App) -> Option<u64> {
-    for d in a.stock.list { if d.state == "waiting" { return .Some(d.id) } }
+    for d in a.stock.list { if d.state == "waiting" && !on_hold(a, d) { return .Some(d.id) } }
     .None
 }
+
+/// Whether one is going, or will as soon as the network allows; not while all that wait are on hold.
+fn any_going(a: App) -> bool { a.job.is_some() || first_waiting(a).is_some() }
 
 /// Keeps one download going: the first that waits, until it no longer does or the network will not have it.
 fn schedule(mut a: App) {
@@ -215,8 +225,16 @@ fn job_answered(mut a: App, ok: bool, body: [u8]) {
     if ok { j.lost = 0 }
     match replied(mut a, mut j.question, ok, body) {
         .Asked => a.job = .Some(move j)
-        .Refused { why } => fail_download(mut a, i, why)
+        .Refused { why } => {
+            // Any other reason is about this video: YouTube answers. Without one nobody knows.
+            if why == UNWELCOME { a.stock.only = .Some(0) } else if !why.is_empty() { a.stock.only = .None }
+            fail_download(mut a, i, why)
+        }
         .Found { root } => {
+            if a.stock.only.is_some() {
+                a.stock.only = .None
+                a.restock = true
+            }
             for o in offers(root, !a.iphone) {
                 if !same(o, a.stock.list[i]) { continue }
                 let size = size_of(o.parts)
@@ -312,6 +330,8 @@ fn take_offer(mut a: App, key: str) {
         id, video: c.id.clone(), title: c.title.clone(), channel: c.channel.clone(), image: c.image.clone(), length: c.length
         what: chosen.what.clone(), mime: chosen.mime.clone(), language: chosen.language.clone(), size: size_of(chosen.parts)
     })
+    let last = a.stock.list.len() - 1
+    try_only(mut a, last)
     a.restock = true
     if !a.stock.asked {
         a.stock.asked = true
@@ -326,6 +346,7 @@ fn started(a: App) -> str {
 
 fn fetch_again(mut a: App, i: u64) {
     a.stock.list[i].state = "waiting"
+    try_only(mut a, i)
     a.restock = true
     a.note = started(a)
 }
@@ -357,7 +378,10 @@ fn load_downloads(mut a: App, text: str) {
 fn toggle(mut a: App, i: u64) {
     if a.stock.list[i].state == "done" { return }
     if !a.stock.list[i].file.is_empty() { hand_over(mut a, i, "check"); return }
-    a.stock.list[i].state = if a.stock.list[i].state == "waiting" { "paused" } else { "waiting" }
+    if a.stock.list[i].state == "waiting" { a.stock.list[i].state = "paused" } else {
+        a.stock.list[i].state = "waiting"
+        try_only(mut a, i)
+    }
     a.restock = true
 }
 
@@ -427,12 +451,16 @@ fn downloads_event(mut a: App, e: Event) {
         "download" => offer(mut a)
         "toggle" => if row_download(a, e.text) is .Some(i) { toggle(mut a, i) }
         "pause" | "pause_all" => {
-            let pause = e.t == "pause" || any_waiting(a)
+            let pause = e.t == "pause" || any_going(a)
             for d in mut a.stock.list {
                 // One with a file is done, or the file is gone for now.
                 if !d.file.is_empty() || (pause && d.state != "waiting") { continue }
                 d.state = if pause { "paused" } else { "waiting" }
                 a.restock = true
+            }
+            // Tried by hand as well, but the first alone.
+            if !pause {
+                for i in 0..a.stock.list.len() { if a.stock.list[i].state == "waiting" { try_only(mut a, i); break } }
             }
         }
         "folder" => {
@@ -479,7 +507,7 @@ fn download_line(a: App, d: Download) -> str {
     let coming = if a.job is .Some(j) { j.id == d.id } else { false }
     if d.state == "waiting" && coming && joining(a) { return "Making the file · $label" }
     if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }
-    let word = if d.state == "paused" { "Paused" } else if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting" }
+    let word = if d.state == "paused" { "Paused" } else if on_hold(a, d) { "On hold" } else if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting" }
     if d.size == 0 { return word.clone() }
     "$word · ${if d.state == "paused" { amount(d.got, d.size) } else { megabytes(d.size) }}"
 }
@@ -499,7 +527,7 @@ fn open_downloads(mut a: App) {
 fn download_rows(a: App) -> Vec<Video> {
     let out: Vec<Video> = []
     if a.stock.list.any({ d => d.state != "done" }) {
-        out.push(Video { kind: "day", id: "coming", title: "Coming", about: if any_waiting(a) { "pause all" } else { "resume all" } })
+        out.push(Video { kind: "day", id: "coming", title: "Coming", about: if any_going(a) { "pause all" } else { "resume all" } })
     }
     for d in a.stock.list {
         if d.state == "done" { continue }
@@ -573,7 +601,7 @@ fn folder_words(a: App) -> str {
     else { a.saved.folder_name.replace("/", " / ") }
 }
 
-/// What the host is to be fetching; none when nothing waits.
+/// What the host is to be fetching; none when nothing waits, or all that does is on hold.
 fn fetch_of(a: App) -> Option<Fetch> {
     if a.job is .Some(j) && download_at(a, j.id) is .Some(i) {
         let d: view Download = a.stock.list[i]
@@ -584,7 +612,7 @@ fn fetch_of(a: App) -> Option<Fetch> {
             free: a.saved.wifi_only
         })
     }
-    if !any_waiting(a) { return .None }
+    let .Some(next) = first_waiting(a) else { return .None }
     let line = if a.saved.wifi_only && (a.metered || !a.networked) { "Waiting for Wi-Fi" } else { "Waiting for the network" }
-    .Some(Fetch { title: "Downloads", line, free: a.saved.wifi_only, next: first_waiting(a) ?? 0 })
+    .Some(Fetch { title: "Downloads", line, free: a.saved.wifi_only, next })
 }

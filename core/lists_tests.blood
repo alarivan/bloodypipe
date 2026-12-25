@@ -282,7 +282,7 @@ test "removing from the queue: the current one gives way to the next" {
     held_do(mut a, "c", "remove")
     assert queued(a) == "" && now_playing(mut a) == "c large loading"
     let f = a.frame()
-    assert f.playing is .Some(p) && p.queue.is_none() && texts(p.tabs) == "*comments, related, about, "
+    assert f.playing is .Some(p) && p.queue.is_none() && p.tabs.is_empty() && p.word.is_empty()
 }
 
 test "removing a later one, and the current one at the end" {
@@ -732,7 +732,7 @@ test "with the queue moving on, its page stays open but the comments of the vide
     a.more.comments.next = "MORE"
     a.reading = "comments"
     send(mut a, "next", "")
-    assert a.queue.at == 1 && page_open(a) == "comments" && a.more.comments.next.is_empty()
+    assert a.queue.at == 1 && page_open(a) == "" && a.more.comments.next.is_empty()
     a.reading = "queue"
     send(mut a, "previous", "0")
     assert a.queue.at == 0 && page_open(a) == "queue"

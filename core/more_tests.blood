@@ -63,10 +63,10 @@ fn request(f: Frame, part: str) -> u64 {
     0
 }
 
-/// A video from the list, playing; says which request asks what stands beside it.
+/// A video from the list, playing, its comments looked at; says which request asks what stands beside it.
 fn on_page(mut a: App, video: str, player: str) -> u64 {
     page_does(mut a, "play", video)
-    a.unfolded = true
+    a.reading = "comments"
     if a.visitor.is_empty() { answered(mut a, VISITOR) }
     answered(mut a, player)
     request(a.frame(), "/next?")
@@ -77,17 +77,18 @@ fn with_beside(mut a: App) {
     answers(mut a, id, BESIDE_ANSWER)
 }
 
-/// The words on the page, the open one starred.
+/// The words on the page once the arrow is tapped, the open one starred.
 fn page_line(mut a: App) -> str {
     let out = ""
+    a.unfolded = true
     if a.frame().playing is .Some(p) { for t in p.tabs { out.push(if t.on { "${t.text}* " } else { "${t.text} " }) } }
     out
 }
 
 /// Opens a word by its name.
 fn open_page_word(mut a: App, name: str) {
-    a.unfolded = true
     let _ = a.frame()
+    if page_open(a) == name { return }
     let all = page_words(a)
     for i in 0..all.len() { if all[i] == name { page_does(mut a, "read", "$i") } }
 }
@@ -124,43 +125,71 @@ test "comments and related stand first from the start and go when there are none
     open_page_word(mut a, "comments")
     answers(mut a, id, BESIDE_ANSWER)
     assert page_line(mut a) == "comments* related about chapters "
-    // Comments off: the first there is opens.
+    // Comments off: they close, and only the player is left.
     let off = on_page(mut a, LIVE_ID, PLAYER)
     answers(mut a, off, no_comments(BESIDE_ANSWER).replace("macro-markers", "other"))
-    assert page_line(mut a) == "related* about "
-    // And with no related videos either, `about`.
+    assert page_line(mut a) == "related about " && page_list(mut a).is_empty()
     let bare = on_page(mut a, FILM_ID, PLAYER)
     answers(mut a, bare, "{}")
-    assert page_line(mut a) == "about* "
+    assert page_line(mut a) == "about "
     let failed = on_page(mut a, LIVE_ID, PLAYER)
     answers(mut a, failed, "")
-    assert page_line(mut a) == "about* "
+    assert page_line(mut a) == "about "
     // A video YouTube won't play has nothing asked beside it.
     page_does(mut a, "play", FILM_ID)
     answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
-    assert page_line(mut a) == "about* "
+    assert page_line(mut a) == ""
 }
 
-test "the words are folded away until the arrow is tapped, what they list is not" {
+/// Whether the menu stands, how many words it has, and what is open below the video.
+fn menu_line(mut a: App) -> str {
+    if a.frame().playing is .Some(p) { "${if p.unfolded { "open" } else { "closed" }} ${p.tabs.len()} ${p.word}" } else { "none" }
+}
+
+test "a video opens with nothing below it; what the arrow offers goes once something is chosen" {
     let a = searched()
     page_does(mut a, "play", FILM_ID)
     answered(mut a, VISITOR)
     answered(mut a, PLAYER)
     let id = request(a.frame(), "/next?")
     answers(mut a, id, BESIDE_ANSWER)
-    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
-    let f = a.frame()
-    assert f.playing is .Some(p) && p.word == "comments" && p.several && p.tabs.is_empty() && p.rows.len() == 2
+    // Nor are comments asked for that nobody looks at.
+    assert look_at_comments(mut a) == 0
+    assert menu_line(mut a) == "closed 0 "
     page_does(mut a, "unfold", "")
-    assert page_line(mut a) == "comments* related about chapters "
+    assert menu_line(mut a) == "open 4 "
+    page_does(mut a, "read", "1")
+    assert menu_line(mut a) == "closed 0 related" && page_list(mut a).len() == 2
+    // The open word once more closes it.
+    page_does(mut a, "unfold", "")
+    page_does(mut a, "read", "1")
+    assert menu_line(mut a) == "closed 0 "
+    for other in ["choices", "add", "small"] {
+        page_does(mut a, "unfold", "")
+        page_does(mut a, other, "")
+        assert menu_line(mut a) == "closed 0 "
+        page_does(mut a, "choices_back", "")
+        page_does(mut a, "large", "")
+    }
+    // A held video's actions take the words' place, and the arrow only lets go of it.
     open_page_word(mut a, "related")
     page_does(mut a, "unfold", "")
-    assert page_line(mut a) == "" && page_list(mut a).len() == 2 && page_open(a) == "related"
-    // A held video's actions stand there all the same.
     page_does(mut a, "hold", "XTRGahRzIns")
-    assert page_line(mut a) == "play next add to queue save "
+    assert menu_line(mut a) == "closed 3 related"
     page_does(mut a, "unfold", "")
-    assert page_line(mut a) == "" && !a.unfolded
+    assert menu_line(mut a) == "closed 0 related"
+}
+
+test "an iPhone's page opens with its first word, and its words stay" {
+    let a = searched()
+    page_does(mut a, "host", "iphone")
+    page_does(mut a, "play", FILM_ID)
+    page_does(mut a, "unfold", "")
+    page_does(mut a, "read", "1")
+    page_does(mut a, "read", "1")
+    assert menu_line(mut a) == "open 3 related"
+    page_does(mut a, "play", LIVE_ID)
+    assert menu_line(mut a) == "open 3 comments"
 }
 
 test "a word chosen while the answer is out stays open" {
@@ -188,8 +217,8 @@ test "related videos are videos only, say their views, show what was watched and
     page_does(mut a, "take", "XTRGahRzIns")
     let f = a.frame()
     assert f.playing is .Some(p) && p.video.id == "XTRGahRzIns" && p.state == "loading" && p.start == 50
-    // A new video starts at its comments, and knows nothing of the last one.
-    assert f.playing is .Some(p) && p.word == "comments" && p.rows.len() == 1 && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 3
+    // A new video starts with nothing below it, and knows nothing of the last one.
+    assert f.playing is .Some(p) && p.word.is_empty() && p.rows.is_empty() && p.chapters.is_empty() && p.facts.is_empty()
 }
 
 test "the channel's chapters come once each and in order, YouTube's only without them" {
@@ -340,11 +369,13 @@ test "what was asked for an earlier video is not the next one's" {
     let old = on_page(mut a, FILM_ID, PLAYER)
     page_does(mut a, "play", LIVE_ID)
     answers(mut a, old, BESIDE_ANSWER)
-    assert page_line(mut a) == "comments* related about "
+    assert page_line(mut a) == "comments related about "
     with_beside(mut a)
     let comments = look_at_comments(mut a)
     page_does(mut a, "play", LIVE_ID)
     answers(mut a, comments, COMMENTS_ANSWER)
+    // Nothing of them is there, whatever is opened.
+    open_page_word(mut a, "comments")
     assert page_line(mut a) == "comments* related about " && comments_line(mut a) == "[loading] "
     with_beside(mut a)
     answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
@@ -429,4 +460,62 @@ test "times in what the channel wrote are found too, and a live stream has video
     assert a.frame().playing is .Some(p) && p.times.len() == 1 && p.times[0].at == 15
     let b = searched()
     assert on_page(mut b, "HuP9HDzVJi8", PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")) > 0
+}
+
+test "whatever takes the menu's place closes it, and a link that is none closes what was open too" {
+    for (event, text) in [("next", ""), ("take", "XTRGahRzIns"), ("chapters", ""), ("channel", ""), ("link", "hello"), ("play", LIVE_ID), ("hold", "XTRGahRzIns")] {
+        let a = searched()
+        with_beside(mut a)
+        if event == "next" || event == "link" { for id in [FILM_ID, LIVE_ID] { a.queue.clips.push(Clip { id: id.clone(), title: "One" }) } }
+        if event == "channel" && std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { channel_id: "UCLA", ..p }) }
+        // The queue is still there after a link that is none.
+        open_page_word(mut a, if event == "link" { "queue" } else { "related" })
+        page_does(mut a, "unfold", "open")
+        assert a.unfolded
+        page_does(mut a, event, text)
+        assert !a.unfolded
+        if event == "link" { assert page_words(a).contains("queue") && page_open(a) == "" }
+    }
+}
+
+test "the menu is opened or shut as said, however it stands" {
+    let a = searched()
+    page_does(mut a, "play", FILM_ID)
+    for (text, open) in [("shut", false), ("open", true), ("open", true), ("shut", false), ("", true), ("", false)] {
+        page_does(mut a, "unfold", text)
+        assert a.unfolded == open
+    }
+}
+
+test "an iPhone's page has a word open for a video that won't play too" {
+    let a = searched()
+    page_does(mut a, "host", "iphone")
+    page_does(mut a, "play", FILM_ID)
+    answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
+    assert menu_line(mut a) == "closed 0 about"
+}
+
+test "about stays while the date's answer is out, and goes when a file has nothing in it" {
+    for (date, words) in [("{\"microformat\":{\"playerMicroformatRenderer\":{\"category\":\"Music\"}}}", "about "), ("", "")] {
+        let a = with_file()
+        let id = id_of(a, 0)
+        page_does(mut a, "play", "$id")
+        let next = request(a.frame(), "/next?")
+        assert next > 0 && a.dating > 0
+        answers(mut a, next, "")
+        assert page_line(mut a) == "about "
+        let dating = a.dating
+        answers(mut a, dating, date)
+        assert page_line(mut a) == words
+    }
+}
+
+test "a file that breaks while the date's answer is out offers no about" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    page_does(mut a, "play", "$id")
+    let next = request(a.frame(), "/next?")
+    answers(mut a, next, "")
+    page_does(mut a, "broken", "")
+    assert a.dating > 0 && page_line(mut a) == ""
 }

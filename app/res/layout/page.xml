@@ -9,35 +9,20 @@
     <app.bloodypipe.Captions android:id="@+id/captions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
         android:paddingHorizontal="8dp" />
     <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
-        android:textColor="@color/accent" android:textFontWeight="300" android:textSize="18sp" />
+        android:paddingVertical="12dp" android:textColor="@color/accent" android:textFontWeight="300" android:textSize="18sp" />
+    <!-- Tapped, it goes to the channel. -->
+    <LinearLayout android:id="@+id/byline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical"
+        android:minHeight="48dp" android:gravity="center_vertical" android:background="@drawable/pressed">
+        <TextView android:id="@+id/channel" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
+            android:maxLines="1" android:textColor="@color/night_text" android:textFontWeight="350" android:textSize="15sp" />
+        <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
+    </LinearLayout>
     <ScrollView android:id="@+id/details" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="28dp"
         android:overScrollMode="never" android:requiresFadingEdge="vertical" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-            android:paddingHorizontal="24dp" android:paddingTop="20dp" android:paddingBottom="28dp">
-            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
-                android:lineSpacingMultiplier="1.1" android:textColor="@color/night_text" android:textFontWeight="300" android:textSize="22sp" />
-            <!-- VideoPage moves it over the comments and the related videos. -->
-            <LinearLayout android:id="@+id/byline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
-                android:layout_marginEnd="-14dp" android:gravity="center_vertical">
-                <!-- Tapped, it goes to the channel. -->
-                <LinearLayout android:id="@+id/by" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
-                    android:minHeight="48dp" android:gravity="center_vertical" android:background="@drawable/pressed">
-                    <TextView android:id="@+id/channel" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
-                        android:maxLines="1" android:textColor="@color/night_text" android:textFontWeight="350" android:textSize="15sp" />
-                    <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" />
-                </LinearLayout>
-                <ImageButton android:id="@+id/plus" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
-                    android:src="@drawable/plus" android:contentDescription="@string/add_to_playlist" />
-                <ImageButton android:id="@+id/popup" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
-                    android:src="@drawable/popup" android:contentDescription="@string/popup" />
-                <ImageButton android:id="@+id/share" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
-                    android:src="@drawable/share" android:contentDescription="@string/share" />
-                <ImageButton android:id="@+id/browser" android:layout_width="48dp" android:layout_height="48dp" android:background="@null"
-                    android:src="@drawable/browser" android:contentDescription="@string/browser" />
-            </LinearLayout>
-            <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
-                android:autoLink="web" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_soft" android:textColorLink="@color/night_text"
+            android:paddingHorizontal="24dp" android:paddingTop="12dp" android:paddingBottom="28dp">
+            <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:autoLink="web" android:lineSpacingMultiplier="1.2" android:textColor="@color/night_soft" android:textColorLink="@color/night_text"
                 android:textFontWeight="350" android:textSize="14sp" />
             <LinearLayout android:id="@+id/facts" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
                 android:orientation="vertical" />
@@ -54,10 +39,24 @@
     <app.bloodypipe.DragList android:id="@+id/page_list" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipToPadding="false"
         android:divider="@null" android:drawSelectorOnTop="false" android:fadingEdgeLength="28dp" android:listSelector="@drawable/pressed"
         android:overScrollMode="never" android:paddingVertical="8dp" android:requiresFadingEdge="vertical" android:scrollbars="none" android:visibility="invisible" />
-    <HorizontalScrollView android:id="@+id/page_words" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fadingEdgeLength="32dp"
-        android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none" android:visibility="invisible">
-        <app.bloodypipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
-    </HorizontalScrollView>
+    <!-- The menu behind the arrow, over what is read: the words, and what can be done with the video. It ends at the time
+         line, with room above that to touch it. -->
+    <app.bloodypipe.Drawer android:id="@+id/drawer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="invisible">
+        <LinearLayout android:id="@+id/sheet" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/ground"
+            android:importantForAccessibility="no" android:orientation="vertical">
+            <HorizontalScrollView android:id="@+id/page_words" android:layout_width="match_parent" android:layout_height="48dp" android:fadingEdgeLength="32dp"
+                android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none">
+                <app.bloodypipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
+            </HorizontalScrollView>
+            <LinearLayout android:id="@+id/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="8dp">
+                <TextView android:id="@+id/visit" style="@style/Tool" android:drawableTop="@drawable/person" android:text="@string/channel" />
+                <TextView android:id="@+id/plus" style="@style/Tool" android:drawableTop="@drawable/plus" android:text="@string/add_to_playlist" />
+                <TextView android:id="@+id/popup" style="@style/Tool" android:drawableTop="@drawable/popup" android:text="@string/popup" />
+                <TextView android:id="@+id/share" style="@style/Tool" android:drawableTop="@drawable/share" android:text="@string/share" />
+                <TextView android:id="@+id/browser" style="@style/Tool" android:drawableTop="@drawable/browser" android:text="@string/browser" android:contentDescription="@string/open_in_browser" />
+            </LinearLayout>
+        </LinearLayout>
+    </app.bloodypipe.Drawer>
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
         android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/accent" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />
@@ -75,20 +74,16 @@
     <ImageButton android:id="@+id/next" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/next" android:contentDescription="@string/next" android:visibility="invisible" />
     <ImageButton android:id="@+id/choose" android:layout_width="48dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/choices" android:contentDescription="@string/choices" />
     <ImageButton android:id="@+id/full" android:layout_width="64dp" android:layout_height="64dp" android:background="@null" android:src="@drawable/full" android:contentDescription="@string/full" />
-    <!-- The chapter now playing, between the times. The buttons lie under it where they meet, the time line over it, so
-         that is as easy to drag as without. -->
+    <!-- The chapter now playing, beside the time; in fullscreen under the line. The buttons lie under it where they meet,
+         the time line over it, so that is as easy to drag as without. -->
     <TextView android:id="@+id/chapter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="48dp"
         android:paddingHorizontal="8dp" android:gravity="center_horizontal" android:background="@drawable/pressed" android:ellipsize="end"
         android:maxLines="1" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
     <app.bloodypipe.Line android:id="@+id/line" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@null" android:contentDescription="@string/position"
         android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
-    <!-- At the end of the times: shows the words over the time line, or folds them away. -->
-    <ImageButton android:id="@+id/fold" android:layout_width="48dp" android:layout_height="40dp" android:background="@null" android:src="@drawable/up"
-        android:visibility="invisible" />
-    <!-- On a video that goes on where it was left, for a moment. It stands among the times, its words at their height. -->
-    <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
-        android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
-        android:text="@string/start_over" android:textColor="@color/accent" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
+    <!-- Opens the menu and closes it, tapped or slid on; faint when it was not used for a moment. -->
+    <ImageButton android:id="@+id/fold" android:layout_width="72dp" android:layout_height="36dp" android:background="@null" android:src="@drawable/up"
+        android:contentDescription="@string/menu" android:paddingBottom="16dp" android:scaleType="center" android:visibility="invisible" />
     <app.bloodypipe.Gauge android:id="@+id/gauge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
         android:visibility="invisible" />
 </merge>
