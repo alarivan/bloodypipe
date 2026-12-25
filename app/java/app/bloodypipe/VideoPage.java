@@ -880,7 +880,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             int both = left + right;
             if (queued) {
                 // Six in a row, 48dp each; pause in the middle where there is room.
-                int end6 = right - px(4), after = Math.min(w / 2 + px(50), end6 - px(96)), middle = Math.min(w / 2, after - px(48));
+                int mid = turned(w / 2, both), end6 = right - px(4), after = Math.min(mid + px(50), end6 - px(96)), middle = Math.min(mid, after - px(48));
                 int before = 2 * middle - after;
                 narrow(back, turned(Math.min(left + px(16), before - px(48)), both), foot);
                 // Previous stays before next.

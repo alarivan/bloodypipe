@@ -261,6 +261,14 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (saved == null) receive(getIntent());
     }
 
+    @Override protected void onRestoreInstanceState(Bundle saved) {
+        // A word being typed as Android ended the app: what is hidden does not take the focus back.
+        boolean early = query == null;
+        if (early) field.setVisibility(View.VISIBLE);
+        super.onRestoreInstanceState(saved);
+        if (early && !field.hasFocus()) field.setVisibility(View.INVISIBLE);
+    }
+
     /** A video opened or shared from another app. */
     private void receive(Intent intent) {
         // Reopened from the recent apps, it brings its old link again.
