@@ -3,10 +3,10 @@
 A calm, minimal YouTube client for Android. No account and no ads, in the spirit of [NewPipe](https://newpipe.net).
 
 <p>
-  <img src="design/screen-home.png" width="200" alt="The start page: the word search on black, with subscriptions and history below">
-  <img src="design/screen-channel.png" width="200" alt="A channel's page with its videos">
-  <img src="design/screen-video.png" width="200" alt="A video playing, with its description below">
-  <img src="design/screen-speed.png" width="200" alt="Sliders for speed and pitch">
+  <img src="design/screen-home.png" width="24%" alt="The start page: the word search on black, with subscriptions and history below">
+  <img src="design/screen-channel.png" width="24%" alt="A channel's page with its videos">
+  <img src="design/screen-video.png" width="24%" alt="A video playing, with its description below">
+  <img src="design/screen-speed.png" width="24%" alt="Sliders for speed and pitch">
 </p>
 
 - Search, or paste a YouTube link
