@@ -12,11 +12,11 @@ const TABS: [(str, str); 6] = [
     ("Albums", "EgZhbGJ1bX"), ("Albums", "EghyZWxlYXNlc")
 ]
 
-/// A word at the foot or under a channel's name.
+/// A word at the foot or under a playlist's name.
 @derive(std.Json)
 pub struct Tab {
     pub text: str = ""
-    /// The open one, or a group the channel is in.
+    /// The open one.
     pub on: bool = false
     /// Something to do now: written firmer.
     pub firm: bool = false
@@ -30,7 +30,6 @@ pub struct Head {
     /// "21.5M subscribers"
     pub about: str = ""
     pub followed: bool = false
-    pub groups: Vec<Tab> = []
     /// Of a playlist: whose it is, what can be done with it, and for one of YouTube's whether it is kept.
     pub channel: str = ""
     pub words: Vec<Tab> = []

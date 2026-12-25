@@ -13,7 +13,7 @@ namespace bloodpipe.core
 /// - `small`: back from the video's page; it goes on in a strip, one that failed is closed. `large`: the strip was tapped.
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
-/// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
+/// - `subscribe`: to the page's channel, or no longer.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id. `read_on`: that list's end is near.
 ///   `chapters`: the chapter's name was tapped. `replies`: of a comment, by its id. `read_back`: from them.
 /// - `hold`: a listed video's id. While one is held, `tab` and `read` tap what can be done with it. `let_go`: taps beside.
@@ -21,7 +21,7 @@ namespace bloodpipe.core
 /// - `settings`: opens or closes them; `choose`, while they are open: one of their lines. `raise`: a word of the still page
 ///   up a place.
 /// - `locale`: the phone's language tag, such as `de-AT`, once. `opens`: the app was started by its icon.
-/// - `new_playlist`, `new_group`: asks for a name; `named`: a playlist's was typed; `unname`: the keyboard was put away.
+/// - `new_playlist`: asks for a name; `named`: it was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
 /// - `downloads`: what was last to be saved in downloads.json. Those of the downloads are at `downloads_event`.
@@ -189,7 +189,7 @@ pub struct App {
     pick: Option<Clip> = .None
     /// The playlists in the order their lines opened with.
     order: Vec<u64> = []
-    /// `new`, `rename`, `group` or empty.
+    /// `new`, `rename` or empty.
     naming: str = ""
     deleting: bool = false
     /// Empty while the settings are closed, `rows`, or the one whose options or lines are shown.
@@ -269,7 +269,6 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "locale" => a.phone = e.text.clone()
         "opens" => if has_word(a, opens(a)) { open_still(mut a, opens(a)) }
         "new_playlist" => a.naming = "new"
-        "new_group" => a.naming = "group"
         "named" => named(mut a, e.text)
         "unname" => a.naming = ""
         "does" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { does(mut a, i) }
@@ -294,8 +293,6 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "back" => back(mut a)
         "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { choose(mut a, i) } }
         "subscribe" => subscribe(mut a)
-        "group" => join(mut a, e.text, true)
-        "join" => join(mut a, e.text, false)
         "link" => if read_link(e.text) is .Some(l) {
             // A time in it is jumped to even when the video is the small one.
             if l.start > 0 || !enlarge(mut a, l.id) { play(mut a, Video { id: l.id.clone(), image: "https://i.ytimg.com/vi/${l.id}/hqdefault.jpg" }, l.start) }
@@ -406,7 +403,7 @@ fn lists(mut a: App) -> Frame {
     f.state = a.pages[n - 1].state.clone()
     if a.pages[n - 1].kind == "feed" {
         f.tabs = shown_words(a)
-        f.state = if a.feed.shown is .Channels { "ready" } else if !a.feed.out.is_empty() { "loading" } else if a.feed.failed { "failed" } else { "ready" }
+        f.state = if a.feed.channels { "ready" } else if !a.feed.out.is_empty() { "loading" } else if a.feed.failed { "failed" } else { "ready" }
     } else if a.pages[n - 1].kind == "history" {
         f.find = .Some(a.pages[n - 1].find.clone())
         f.asking = a.history.asking
@@ -420,13 +417,8 @@ fn lists(mut a: App) -> Frame {
         f.head = list_head(a)
     } else if a.pages[n - 1].kind == "channel" {
         for s in a.pages[n - 1].tabs { f.tabs.push(Tab { text: s.name.clone(), on: s.name == a.pages[n - 1].tab }) }
-        let head = Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].count.clone() }
-        for c in a.saved.followed {
-            if c.id != a.pages[n - 1].id { continue }
-            head.followed = true
-            for g in groups(a.saved.followed) { head.groups.push(Tab { text: g.clone(), on: in_group(c, g) }) }
-        }
-        f.head = .Some(move head)
+        let followed = follows(a, a.pages[n - 1].id)
+        f.head = .Some(Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].count.clone(), followed })
     }
     f
 }

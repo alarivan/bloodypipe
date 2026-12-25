@@ -9,13 +9,12 @@ final class Naming {
     private final View word;
     private final EditText field;
 
-    /** @param tells the event that takes the name typed */
-    Naming(View word, EditText field, String tells) {
+    Naming(View word, EditText field) {
         this.word = word;
         this.field = field;
         field.setOnEditorActionListener((v, action, key) -> {
             // The field and the keyboard stay while the name is refused.
-            Brain.it.tell(tells, field.getText().toString());
+            Brain.it.tell("named", field.getText().toString());
             return true;
         });
     }
@@ -25,7 +24,7 @@ final class Naming {
         View word = both.findViewById(R.id.word);
         word.setOnClickListener(v -> Brain.it.tell("new_playlist"));
         both.findViewById(R.id.download).setOnClickListener(v -> Brain.it.tell("download"));
-        return new Naming(word, both.findViewById(R.id.typed), "named");
+        return new Naming(word, both.findViewById(R.id.typed));
     }
 
     private boolean isOpen() {

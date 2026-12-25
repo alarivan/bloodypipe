@@ -1,4 +1,4 @@
-/// The channels followed, their groups, and the feed of their newest videos.
+/// The channels followed, and the feed of their newest videos.
 namespace bloodpipe.core
 
 /// Channels asked at once.
@@ -14,14 +14,6 @@ pub struct Followed {
     pub id: str = ""
     pub name: str = ""
     pub image: str = ""
-    pub groups: Vec<str> = []
-}
-
-/// What the feed's page shows.
-enum Shown {
-    All
-    Group { name: str }
-    Channels
 }
 
 struct New {
@@ -38,7 +30,8 @@ struct Out {
 }
 
 struct Feed {
-    shown: Shown = .All
+    /// Its page shows the channels instead of their videos.
+    channels: bool = false
     /// As last gathered; shown until the next is whole.
     videos: Vec<New> = []
     failed: bool = false
@@ -52,7 +45,7 @@ struct Feed {
 fn open_feed(mut a: App) {
     let key = new_key(mut a)
     a.pages.push(Page { key, kind: "feed" })
-    a.feed.shown = .All
+    a.feed.channels = false
     renew_feed(mut a)
 }
 
@@ -137,26 +130,7 @@ fn age(about: str) -> u64 {
     std.num.min(count, 1000) * unit
 }
 
-/// Every group there is, by name.
-fn groups(followed: Vec<Followed>) -> Vec<str> {
-    let out: Vec<str> = []
-    for f in followed { for g in f.groups { if !out.any({ had => had.lower() == g.lower() }) { out.push(g.clone()) } } }
-    out.sort_by({ x, y => std.text.cmp(x.lower(), y.lower()) })
-    out
-}
-
 fn follows(a: App, channel: str) -> bool { a.saved.followed.any({ f => f.id == channel }) }
-
-fn in_group(f: Followed, name: str) -> bool { f.groups.any({ g => g.lower() == name.lower() }) }
-
-/// The group the feed shows may be gone.
-fn tidy_shown(mut a: App) {
-    let gone = a.feed.shown is .Group { name } && !a.saved.followed.any({ f => in_group(f, name) })
-    if !gone { return }
-    a.feed.shown = .All
-    // Another list; the feed lies under all other pages.
-    if !a.pages.is_empty() && a.pages[0].kind == "feed" { a.pages[0].key = new_key(mut a) }
-}
 
 /// Follows the channel of the top page, or no longer.
 fn subscribe(mut a: App) {
@@ -165,65 +139,39 @@ fn subscribe(mut a: App) {
     let id = a.pages[n - 1].id.clone()
     if follows(a, id) { a.saved.followed.retain({ f => f.id != id }) }
     else { a.saved.followed.push(Followed { id, name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone() }) }
-    tidy_shown(mut a)
     a.save = true
 }
 
-/// Puts the channel of the top page into a group, or with `leave` takes it out of one it is in.
-fn join(mut a: App, text: str, leave: bool) {
-    let n = a.pages.len()
-    let name = text.trim()
-    // Two words at the feed's foot are taken.
-    if n == 0 || name.is_empty() || name.lower() == "all" || name.lower() == "channels" { return }
-    // As it is written already.
-    for g in groups(a.saved.followed) { if g.lower() == name.lower() { name = g.clone() } }
-    for f in mut a.saved.followed {
-        if f.id != a.pages[n - 1].id { continue }
-        if !in_group(f, name) { f.groups.push(name.clone()) }
-        else if leave { f.groups.retain({ g => g.lower() != name.lower() }) }
-        a.save = true
-    }
-    tidy_shown(mut a)
-}
-
-/// The feed's words: all, each group, the channels.
+/// The feed's words: all videos, or the channels.
 fn shown_words(a: App) -> Vec<Tab> {
-    let out: Vec<Tab> = [Tab { text: "All", on: a.feed.shown is .All }]
-    for g in groups(a.saved.followed) {
-        let on = a.feed.shown is .Group { name } && name.lower() == g.lower()
-        out.push(Tab { text: g.clone(), on })
-    }
-    out.push(Tab { text: "Channels", on: a.feed.shown is .Channels })
-    out
+    [Tab { text: "All", on: !a.feed.channels }, Tab { text: "Channels", on: a.feed.channels }]
 }
 
 fn choose_shown(mut a: App, i: u64) {
-    let all = shown_words(a)
-    if i >= all.len() { return }
-    if all[i].on {
+    if i > 1 { return }
+    let channels = i == 1
+    if a.feed.channels == channels {
         // The open All again asks for what is new.
-        if i == 0 { renew_feed(mut a) }
+        if !channels { renew_feed(mut a) }
         return
     }
-    a.feed.shown = if i == 0 { .All } else if i == all.len() - 1 { .Channels } else { .Group { name: all[i].text.clone() } }
+    a.feed.channels = channels
     let n = a.pages.len()
     a.pages[n - 1].key = new_key(mut a)
 }
 
-/// The feed's rows: videos, with whose they are, or the channels with their groups.
+/// The feed's rows: videos, with whose they are, or the channels.
 fn feed_rows(a: App) -> Vec<Video> {
     let out: Vec<Video> = []
-    if a.feed.shown is .Channels {
-        for f in a.saved.followed {
-            out.push(Video { kind: "channel", id: f.id.clone(), title: f.name.clone(), channel: std.text.join(f.groups, ", "), image: f.image.clone() })
-        }
+    if a.feed.channels {
+        for f in a.saved.followed { out.push(Video { kind: "channel", id: f.id.clone(), title: f.name.clone(), image: f.image.clone() }) }
         out.sort_by({ x, y => std.text.cmp(x.title.lower(), y.title.lower()) })
         return out
     }
     for n in a.feed.videos {
         if out.len() >= FEED { break }
         for f in a.saved.followed {
-            if f.id != n.channel || (a.feed.shown is .Group { name } && !in_group(f, name)) { continue }
+            if f.id != n.channel { continue }
             let v = n.video.clone()
             v.channel = f.name.clone()
             out.push(move v)

@@ -26,18 +26,6 @@
                 android:gravity="center" android:minHeight="48dp" android:paddingHorizontal="16dp" android:focusable="true"
                 android:textColor="@color/accent" android:textFontWeight="350" android:textSize="15sp" />
         </LinearLayout>
-        <HorizontalScrollView android:id="@+id/grouping" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:fadingEdgeLength="24dp"
-            android:scrollbars="none">
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="8dp">
-                <app.bloodpipe.TabRow android:id="@+id/groups" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                <TextView android:id="@+id/add" style="@style/Word.Small" android:text="@string/new_group" />
-                <EditText android:id="@+id/naming" style="@style/Word.Small" android:gravity="center_vertical" android:minWidth="120dp" android:background="@null"
-                    android:hint="@string/new_group" android:textColorHint="@color/soft" android:textCursorDrawable="@drawable/caret"
-                    android:inputType="textCapSentences" android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen" android:maxLength="40"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </HorizontalScrollView>
         <!-- What can be done with a playlist. -->
         <HorizontalScrollView android:id="@+id/doing" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:fadingEdgeLength="24dp"

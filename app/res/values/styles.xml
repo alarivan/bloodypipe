@@ -16,7 +16,7 @@
     <style name="Splash.Light" parent="App"><item name="android:windowSplashScreenBackground">#E4EAEC</item></style>
     <style name="Splash.Dark" parent="App"><item name="android:windowSplashScreenBackground">@color/night_top</item></style>
     <style name="Splash.Black" parent="App"><item name="android:windowSplashScreenBackground">#000000</item></style>
-    <!-- A word to tap, at the foot or under a channel's name. -->
+    <!-- A word to tap, at the foot or under a playlist's name. -->
     <style name="Word">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -40,7 +40,6 @@
     </style>
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
-    <string name="new_group">New group</string>
     <string name="keep">Keep</string>
     <string name="kept">Kept</string>
     <string name="new_playlist">new playlist</string>

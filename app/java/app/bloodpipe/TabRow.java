@@ -13,7 +13,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Words in a row, to tap. The open one, or a group the channel is in, stands over a hairline. */
+/** Words in a row, to tap. The open one stands over a hairline. */
 public final class TabRow extends LinearLayout {
     interface Click {
         void on(int i, String word, boolean open);

@@ -82,12 +82,6 @@ fn foot(f: Frame) -> str {
     out
 }
 
-fn grouped(f: Frame) -> str {
-    let out = ""
-    if f.head is .Some(h) { for t in h.groups { out.push(if t.on { "*${t.text} " } else { "${t.text} " }) } }
-    out
-}
-
 fn tell(mut a: App, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone() }, "") }
 
 /// An app that follows these, in this order, on the empty page.
@@ -178,7 +172,7 @@ test "a channel's page has its head, its tabs and its videos" {
     answered(mut a, videos_page("Veritasium", "${lockup_json("v1", "37:28", "2 weeks ago")},${token_json("NEXT")}"))
     let f = a.frame()
     assert f.state == "ready" && foot(f) == "*Videos Shorts Playlists "
-    assert f.head is .Some(h) && h.name == "Veritasium" && h.image == "https://yt3/Veritasium=s160" && !h.followed && h.groups.is_empty()
+    assert f.head is .Some(h) && h.name == "Veritasium" && h.image == "https://yt3/Veritasium=s160" && !h.followed
     assert listed(f) == "v1(37:28 · 10M views · 2 weeks ago) "
     assert f.videos[0].title == "Title v1" && f.videos[0].channel == "" && f.videos[0].image == "https://i.ytimg.com/v1.jpg"
     // The video page still says whose it is.
@@ -322,7 +316,7 @@ test "subscribing is kept, switches at once, and is there after a restart" {
     tell(mut a, "subscribe", "")
     let f = a.frame()
     assert f.head is .Some(h) && h.followed
-    assert file(f, "saved.json").contains("\"followed\":[{\"id\":\"UCch\",\"name\":\"Ch\",\"image\":\"\",\"groups\":[]}]")
+    assert file(f, "saved.json").contains("\"followed\":[{\"id\":\"UCch\",\"name\":\"Ch\",\"image\":\"\"}]")
     answered(mut a, videos_page("Ch", ""))
     let saved = file(a.frame(), "saved.json")
     assert saved.contains("\"image\":\"https://yt3/Ch=s160\"")
@@ -359,80 +353,27 @@ test "the still page has its word only while someone is followed, and results ha
     assert foot(b.frame()) == "subscriptions "
 }
 
-test "groups are made, joined and left, without regard to case, and end with their last channel" {
-    let a = following(["other"])
-    on_channel(mut a)
-    let _ = a.frame()
-    assert grouped(a.frame()) == ""
-    // Not followed yet: nothing to group.
-    tell(mut a, "join", "Science")
-    assert a.frame().save.is_empty()
-    tell(mut a, "subscribe", "")
-    tell(mut a, "join", " Science ")
-    assert grouped(a.frame()) == "*Science "
-    tell(mut a, "join", "art")
-    tell(mut a, "join", "science")
-    let f = a.frame()
-    assert grouped(f) == "*art *Science " && file(f, "saved.json").contains("\"groups\":[\"Science\",\"art\"]")
-    tell(mut a, "join", "  ")
-    tell(mut a, "group", "SCIENCE")
-    assert grouped(a.frame()) == "*art "
-    tell(mut a, "group", "art")
-    assert grouped(a.frame()) == ""
-}
-
-test "the feed's words are all, the groups and the channels, and each shows its own" {
+test "the feed's words are all and the channels, and each shows its own" {
     let a = App {}
+    // As saved by the versions that had groups.
     tell(mut a, "start", """
-    {"followed":[{"id":"UCz","name":"Zed","groups":["science","Art"]},{"id":"UCa","name":"abc","groups":["Science"]}]}
+    {"followed":[{"id":"UCz","name":"Zed","groups":["science","Art"]},{"id":"UCa","name":"abc","groups":[]}]}
     """)
     tell(mut a, "tab", "0")
     let f = a.frame()
-    assert f.over && foot(f) == "*All Art science Channels " && f.state == "loading" && f.asks.len() == 2
+    assert f.over && foot(f) == "*All Channels " && f.state == "loading" && f.asks.len() == 2
     answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
     answer(mut a, f.asks[1], feed_answer(lockup_json("a", "1:00", "1 day ago")))
     let all = a.frame()
     assert listed(all) == "a(1:00 · 10M views · 1 day ago) z(1:00 · 10M views · 2 days ago) " && all.videos[0].channel == "abc" && all.videos[1].channel == "Zed"
     tell(mut a, "tab", "1")
     let f = a.frame()
-    assert foot(f) == "All *Art science Channels " && listed(f).starts_with("z(") && f.videos.len() == 1 && f.page != all.page
-    tell(mut a, "tab", "3")
-    let f = a.frame()
-    assert foot(f) == "All Art science *Channels " && f.state == "ready" && f.videos.len() == 2
-    assert f.videos[0].title == "abc" && f.videos[0].channel == "Science" && f.videos[1].title == "Zed" && f.videos[1].channel == "science, Art"
-    // A channel of the list opens; leaving its only group ends the group, and the feed falls back to all.
-    tell(mut a, "tab", "1")
-    tell(mut a, "play", "z")
-    assert a.frame().playing is .Some(p) && p.video.channel == "Zed"
-    tell(mut a, "close", "")
-    tell(mut a, "tab", "3")
-    let channels = a.frame().page
+    assert foot(f) == "All *Channels " && f.state == "ready" && f.page != all.page
+    assert f.videos.len() == 2 && f.videos[0].title == "abc" && f.videos[1].title == "Zed"
     tell(mut a, "play", "UCz")
-    let f = a.frame()
-    assert f.head is .Some(h) && h.name == "Zed" && grouped(f) == "*Art *science "
+    assert a.frame().head is .Some(h) && h.name == "Zed" && h.followed
     tell(mut a, "back", "")
-    assert a.frame().page == channels
-}
-
-test "a group that vanished while its feed was left shows all again" {
-    let a = App {}
-    tell(mut a, "start", """
-    {"followed":[{"id":"UCz","name":"Zed","groups":["Art"]}]}
-    """)
-    tell(mut a, "tab", "0")
-    let f = a.frame()
-    answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
-    tell(mut a, "tab", "1")
-    let art = a.frame().page
-    tell(mut a, "play", "z")
-    answered(mut a, VISITOR)
-    answered(mut a, PLAYER.replace("\"title\"", "\"channelId\":\"UCz\",\"title\""))
-    let _ = a.frame()
-    tell(mut a, "channel", "")
-    tell(mut a, "group", "Art")
-    tell(mut a, "back", "")
-    let f = a.frame()
-    assert foot(f) == "*All Channels " && f.videos.len() == 1 && f.page != art
+    assert a.frame().page == f.page
 }
 
 test "the feed mixes the channels by age, and keeps each one's order" {
@@ -627,25 +568,4 @@ test "a channel that fails to renew keeps what it had in the feed" {
     a.event(Event { t: "answer", id: asks[1].id, ok: false }, "")
     let f = a.frame()
     assert f.state == "ready" && ids_of(f) == "a2 b1 "
-}
-
-test "leaving a group's last channel shows all again, and a group cannot be named as the feed's own words" {
-    let a = App {}
-    tell(mut a, "start", "{\"followed\":[{\"id\":\"UCa\",\"name\":\"a\",\"groups\":[\"Art\"]},{\"id\":\"UCb\",\"name\":\"b\"}]}")
-    tell(mut a, "tab", "0")
-    tell(mut a, "tab", "2")
-    tell(mut a, "play", "UCa")
-    tell(mut a, "join", " all ")
-    assert grouped(a.frame()) == "*Art "
-    tell(mut a, "back", "")
-    tell(mut a, "tab", "1")
-    assert foot(a.frame()) == "All *Art Channels "
-    tell(mut a, "tab", "2")
-    tell(mut a, "play", "UCa")
-    tell(mut a, "subscribe", "")
-    tell(mut a, "back", "")
-    assert foot(a.frame()) == "All *Channels "
-    tell(mut a, "back", "")
-    tell(mut a, "tab", "0")
-    assert foot(a.frame()) == "*All Channels "
 }
