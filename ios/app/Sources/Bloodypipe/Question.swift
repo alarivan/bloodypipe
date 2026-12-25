@@ -80,15 +80,17 @@ import UIKit
     }
 
     private func tapped(_ side: Int) {
-        guard !isGoing, come >= 0.3 else { return }
+        // A finger may have stayed on the other half until all was over.
+        guard !isHidden, !isGoing, come >= 0.3 else { return }
         chosen = side
         answered = CACurrentMediaTime()
         surface.alpha = 0
         measure()
         onAnswer(side == 0)
         again()
-        // Where nothing moves it stays that long too, for a second tap is not meant for the search.
-        if UIAccessibility.isReduceMotionEnabled { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.end() } }
+        // Where nothing moves it stays a while too, for a second tap is not meant for the search.
+        let wait = UIAccessibility.isReduceMotionEnabled ? 0.5 : Question.following
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.end() }
     }
 
     private func end() {
@@ -161,7 +163,6 @@ import UIKit
         signAbove.isHidden = sure == 0
         signAbove.frame = CGRect(x: settings.center.x - 24, y: settings.center.y - 24, width: 48, height: 37)
         sign.frame = CGRect(x: 0, y: (1 - sure) * 30, width: 48, height: 48)
-        if gone == 1, !still { end() }
     }
 
     /// One that comes up through the surface, stands on it, and sinks: only what is over it is seen.

@@ -257,7 +257,7 @@ import UIKit
             results.handed()
             wordList.subviews.forEach { $0.setNeedsLayout() }
             strip.setNeedsLayout()
-            page.setNeedsLayout()
+            page.handed()
         }
         // Every new search passes through an empty list, one for the same words too.
         if next.videos.isEmpty { askedAt = 0 }

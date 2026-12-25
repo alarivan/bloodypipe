@@ -278,11 +278,11 @@ import UIKit
 
     /// At the left a handle stands where the swipe back begins, which goes first.
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
-        g is UILongPressGestureRecognizer && other is UIScreenEdgePanGestureRecognizer
+        Hand.left && g is UILongPressGestureRecognizer && other is UIScreenEdgePanGestureRecognizer
     }
 
     /// The hand changed: the buttons go to the other side.
-    func handed() { for case let line as Line_ in visibleCells { line.cells.forEach { $0.setNeedsLayout() } } }
+    func handed() { rewrite() }
 
     @objc private func tapped() { onNothing() }
 

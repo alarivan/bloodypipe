@@ -16,7 +16,7 @@ import UIKit
         link?.invalidate()
         link = nil
         guard moving, window != nil else { return }
-        guard !UIAccessibility.isReduceMotionEnabled else { sway(2); return }
+        guard !UIAccessibility.isReduceMotionEnabled else { beat(); return }
         // It holds its target: gone from its window, it lets go.
         link = CADisplayLink(target: self, selector: #selector(beat))
         link?.preferredFrameRateRange = quick ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
@@ -27,12 +27,12 @@ import UIKit
     @objc private func beat() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sway(CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 3600)))
+        sway(UIAccessibility.isReduceMotionEnabled ? 2 : CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 3600)))
         CATransaction.commit()
     }
 
     /// Something about it changed: where nothing moves by itself, it is drawn again.
-    func again() { if moving, UIAccessibility.isReduceMotionEnabled { sway(2) } }
+    func again() { if moving, UIAccessibility.isReduceMotionEnabled { beat() } }
 
     /// - Parameter t: the water's time, in seconds
     func sway(_ t: CGFloat) {}

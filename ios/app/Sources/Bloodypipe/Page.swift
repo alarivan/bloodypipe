@@ -624,6 +624,12 @@ import UIKit
         return v === self || v === details || v === shade || v === dim || v === queueHead || v === drawer.sheet
     }
 
+    /// The hand changed. A queue left open is there again as it was.
+    func handed() {
+        list.handed()
+        setNeedsLayout()
+    }
+
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g === slider else { return super.gestureRecognizerShouldBegin(g) }
         let p = slider.location(in: window), by = CGPoint(x: p.x - landed.x, y: p.y - landed.y), start = convert(landed, from: window)
@@ -634,7 +640,7 @@ import UIKit
             // The menu is taken up at the arrow, or as far beside it as a thumb may miss it by; and down there, at the line and
             // on itself. Up once more it stays, and is no tap.
             let near = !arrow.isHidden && arrow.frame.insetBy(dx: -20, dy: -20).contains(start)
-            menuing = near || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
+            menuing = near && (unfolded || by.y < 0 || arrow.isTracking) || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
             if menuing {
                 // The line had the finger first, and goes back to where it was.
                 line.letGo()
