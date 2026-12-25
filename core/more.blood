@@ -100,7 +100,7 @@ fn facts(a: App) -> Vec<Fact> {
     out
 }
 
-/// What there is to read, the one a video opens with first.
+/// What there is to read.
 fn page_words(a: App) -> Vec<str> {
     let out: Vec<str> = []
     // Until what stands beside the video came, comments and related videos are taken to be there, so the words stay put.
@@ -114,11 +114,16 @@ fn page_words(a: App) -> Vec<str> {
     out
 }
 
-/// The open word: the one chosen, or the first when none was or it is gone.
+/// The open word: the one chosen, or none when none was or it is gone; then there is only the player.
 fn page_open(a: App) -> str {
     let all = page_words(a)
-    if all.contains(a.reading) { a.reading.clone() } else { all[0].clone() }
+    if all.contains(a.reading) { a.reading.clone() }
+    // shortcut: the iPhone's page still opens with the first, until it is built the same way.
+    else if a.iphone { all[0].clone() } else { "" }
 }
+
+/// The menu behind the arrow goes: something of it was chosen, or something else takes its place.
+fn fold(mut a: App) { if !a.iphone { a.unfolded = false } }
 
 /// The rows of the open word; none for `about`.
 fn page_rows(a: App) -> Vec<Video> {
@@ -140,16 +145,19 @@ fn page_rows(a: App) -> Vec<Video> {
     }
 }
 
-/// A tap on a word, by its place.
+/// A tap on a word, by its place: it opens, and the open one closes.
 fn read(mut a: App, i: u64) {
     let all = page_words(a)
-    if i < all.len() { a.reading = all[i].clone() }
+    if i >= all.len() { return }
+    a.reading = if all[i] == page_open(a) && !a.iphone { "" } else { all[i].clone() }
+    fold(mut a)
 }
 
 /// A tap on the chapter's name under the time line.
 fn read_chapters(mut a: App) {
     a.choosing.level = ""
     a.reading = "chapters"
+    fold(mut a)
 }
 
 /// A tap on a row of the open word: a related video plays, a long comment shows the rest. A chapter is the player's.

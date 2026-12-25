@@ -22,6 +22,8 @@ final class Gesture implements Slide.To {
     private final Levels levels;
     /** Whether the slide under way takes the page down. */
     private boolean sinking;
+    /** Whether it was for the arrow's menu. */
+    private boolean menu;
     /** How far down the finger was last. */
     private float last;
 
@@ -34,10 +36,16 @@ final class Gesture implements Slide.To {
     @Override public boolean begins(float x, float y, boolean down) {
         if (page.findViewById(R.id.choices).getVisibility() == View.VISIBLE) return false;
         sinking = !page.isFull();
+        menu = false;
         if (sinking) {
-            View details = page.findViewById(R.id.details);
-            boolean title = details.getVisibility() == View.VISIBLE && details.getScrollY() == 0 && on(R.id.title, x, y);
-            if (!down || !host.sink().may() || !(on(R.id.picture, x, y) || title || on(R.id.name, x, y))) return false;
+            // The arrow's menu opens upwards and closes downwards, at once.
+            boolean arrow = near(R.id.fold, x, y);
+            menu = page.unfolded() ? down && (arrow || on(R.id.ground, x, y)) : !down && arrow;
+            if (menu) {
+                Brain.it.tell("unfold");
+                return true;
+            }
+            if (!down || !host.sink().may() || !(on(R.id.picture, x, y) || on(R.id.name, x, y))) return false;
             host.sink().grab();
             return true;
         }
@@ -52,6 +60,7 @@ final class Gesture implements Slide.To {
     }
 
     @Override public void moved(float y) {
+        if (menu) return;
         if (sinking) host.sink().drag(y);
         // Turned out of fullscreen with the finger still down.
         else if (page.isFull()) levels.move((last - y) / (page.getHeight() * RANGE));
@@ -59,15 +68,26 @@ final class Gesture implements Slide.To {
     }
 
     @Override public void done(float speed) {
+        if (menu) return;
         if (sinking) host.sink().drop(speed);
         else levels.end();
     }
 
     private boolean on(int id, float x, float y) {
+        return on(id, x, y, 0);
+    }
+
+    /** On it, or as far beside it as a thumb may miss it by. */
+    private boolean near(int id, float x, float y) {
+        return on(id, x, y, Math.round(20 * page.getResources().getDisplayMetrics().density));
+    }
+
+    private boolean on(int id, float x, float y, int more) {
         View v = page.findViewById(id);
         if (v.getVisibility() != View.VISIBLE) return false;
         // What it has around it is there to be tapped, not slid on.
         Rect box = new Rect(0, v.getPaddingTop(), v.getWidth(), v.getHeight() - v.getPaddingBottom());
+        box.inset(-more, -more);
         page.offsetDescendantRectToMyCoords(v, box);
         return box.contains((int) x, (int) y);
     }

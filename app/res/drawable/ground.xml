@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the menu on the video's page: the page's own colour down there, with a soft upper edge. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="top|fill_horizontal" android:height="26dp">
+        <shape><gradient android:angle="270" android:startColor="#00000000" android:endColor="@color/night_bottom" /></shape>
+    </item>
+    <item android:top="26dp"><shape><solid android:color="@color/night_bottom" /></shape></item>
+</layer-list>

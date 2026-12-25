@@ -14,7 +14,7 @@ namespace bloodypipe.core
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
-/// - `unfold`: the arrow on the video's page: shows the words there, or hides them.
+/// - `unfold`: the arrow on the video's page: opens the menu there, or closes it.
 /// - `read`: which word on the video's page. `take`: a row listed there, by its id. `read_on`: that list's end is near.
 ///   `chapters`: the chapter's name was tapped. `replies`: opens or closes a comment's,
 ///   by its id. `more_replies`: of the comment with that id, the next part or the one that failed.
@@ -268,7 +268,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "downloads" => load_downloads(mut a, e.text)
         "got" | "kept" | "unfetched" | "unreadable" | "checked" | "download" | "toggle" | "pause" | "pause_all" | "folder" => downloads_event(mut a, e)
         "hold" => hold(mut a, e.text)
-        "add" => if playing_clip(a) is .Some(c) { choose_lines(mut a, c.clone()) }
+        "add" => if playing_clip(a) is .Some(c) {
+            choose_lines(mut a, c.clone())
+            fold(mut a)
+        }
         "choose" if a.offering is .Some(_) => take_offer(mut a, e.text)
         "choose" if a.pick is .Some(_) => put_in(mut a, e.text)
         "choose" if !a.setting.is_empty() => settle(mut a, e.text)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A place up, among the words of the still page; and the way to those on the video's page. -->
+<!-- A place up, among the words of the still page; and the way to the menu on the video's page. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
     <path android:pathData="M17,27.5L24,20.5L31,27.5" android:strokeColor="@color/accent" android:strokeWidth="1.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>
