@@ -95,6 +95,7 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link, file })
     a.choosing = Choosing {}
     a.reading = ""
+    a.guessing = 0
     a.renewed = false
     open(mut a)
 }
@@ -118,9 +119,12 @@ fn ask_player(id: u64, visitor: str, video: str, t: Tongue) -> Ask {
 }
 
 /// The day a video came out is only in the web player's answer.
-fn ask_date(id: u64, video: str, t: Tongue) -> Ask {
+fn ask_date(id: u64, video: str, t: Tongue) -> Ask { ask_of(id, video, t, "microformat") }
+
+/// Asks for only those `fields` of what is known of a video; there are none of one that does not exist.
+fn ask_of(id: u64, video: str, t: Tongue, fields: str) -> Ask {
     let body = "{${web(t)},\"videoId\":${std.json.encode(video)}}"
-    Ask { id, url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$$fields=microformat", body }
+    Ask { id, url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$$fields=$fields", body }
 }
 
 /// Opens the video of `a.playing`: its file when there is one, else asking YouTube, first for a visitor's id when

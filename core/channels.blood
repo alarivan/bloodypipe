@@ -51,7 +51,7 @@ struct Page {
     /// What the history page is filtered by.
     find: str = ""
     id: str = ""
-    /// Of a channel known only by it, until YouTube has said the id.
+    /// Of a channel opened by a link with its name; the id is empty until YouTube has said it.
     address: str = ""
     name: str = ""
     image: str = ""
@@ -81,7 +81,7 @@ fn load(mut a: App, i: u64) {
     let id = new_id(mut a)
     a.pages[i].asked = id
     a.pages[i].state = "loading"
-    if !a.pages[i].address.is_empty() {
+    if a.pages[i].id.is_empty() {
         let body = "{${web(tongue(a))},\"url\":${std.json.encode(a.pages[i].address)}}"
         a.asks.push(Ask { id, url: "https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false", body })
         return
@@ -213,11 +213,10 @@ fn arrived(mut a: App, id: u64, ok: bool, body: [u8]) {
         a.pages[i].state = "failed"
         if !ok { return }
         let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
-        if !a.pages[i].address.is_empty() {
+        if a.pages[i].id.is_empty() {
             let channel = words(root, "endpoint.browseEndpoint.browseId")
             if channel.is_empty() { return }
             a.pages[i].id = channel
-            a.pages[i].address = ""
             load(mut a, i)
             return
         }
@@ -260,6 +259,8 @@ fn fill(mut a: App, i: u64, root: std.json.Value) {
         if a.pages[i].kind == "channel" { row.channel = "" }
         if !a.pages[i].videos.any({ had => had.id == row.id }) { a.pages[i].videos.push(move row) }
     }
+    // One opened by a link had no row to bring a picture from.
+    if a.pages[i].kind == "playlist" && a.pages[i].image.is_empty() && !a.pages[i].videos.is_empty() { a.pages[i].image = a.pages[i].videos[0].image.clone() }
     a.pages[i].next = found.next.clone()
     a.pages[i].state = "ready"
 }

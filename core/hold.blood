@@ -24,6 +24,7 @@ fn hold(mut a: App, id: str) {
         let n = a.pages.len()
         if c.channel.is_empty() && !page_shown(a) && n > 0 && a.pages[n - 1].kind == "channel" { c.channel = a.pages[n - 1].name.clone() }
         a.held = .Some(move c)
+        a.guessing = 0
         return
     }
 }

@@ -24,18 +24,25 @@ fn read_link(text: str) -> Option<Link> {
         let second = if path.len() > 2 { path[2].clone() } else { "" }
         let ours = HOSTS.any({ h => h == host })
         let named = if host == "youtu.be" { first } else if !ours { "" } else {
-            match first { "watch" => parameter(query, "v"), "shorts" | "live" | "embed" | "v" => second, _ => "" }
+            match first { "watch" if second.is_empty() => parameter(query, "v"), "watch" | "shorts" | "live" | "embed" | "v" | "e" => second, _ => "" }
         }
         let id = id_in(named)
         if ours && first == "playlist" {
             let list = id_in(parameter(query, "list"))
-            // A mix is made for whoever asks and has no page.
-            if !list.is_empty() && !list.starts_with("RD") { return .Some(Link { kind: "playlist", id: list }) }
+            // A mix is made for whoever asks and has no page, but YouTube Music's own lists do.
+            if !list.is_empty() && (!list.starts_with("RD") || list.starts_with("RDCLAK")) { return .Some(Link { kind: "playlist", id: list }) }
         }
         if ours && first == "channel" && !id_in(second).is_empty() { return .Some(Link { kind: "channel", id: id_in(second) }) }
         if ours && (first.starts_with("@") || first == "c" || first == "user") {
             let name = if first.starts_with("@") { first } else { "$first/$second" }
-            while [".", ",", ";", ":", "!", "?", ")", ">", "\"", "'"].any({ c => name.ends_with(c) }) { name = name[0..name.len() - 1].clone() }
+            // The sentence's, not the name's.
+            let more = true
+            while more {
+                more = false
+                for c in [".", ",", ";", ":", "!", "?", ")", "]", ">", "\"", "'", "*", "”", "’", "»", "…"] {
+                    if name.ends_with(c) { name = name[0..name.len() - c.len()].clone(); more = true }
+                }
+            }
             if name.len() > 1 && !name.ends_with("/") { return .Some(Link { kind: "named", id: "https://www.youtube.com/$name" }) }
         }
         if id.len() != ID { continue }
@@ -57,6 +64,9 @@ fn id_in(text: str) -> str { text[0..text.skip_bytes(0, { c => std.text.is_ascii
 fn pasted(text: str) -> Option<Link> { if std.text.split_whitespace(text).len() == 1 { read_link(text) } else { .None } }
 
 fn follow_link(mut a: App, l: Link) {
+    let n = a.pages.len()
+    // The page is open already.
+    if l.kind != "video" && n > 0 && (a.pages[n - 1].id == l.id || a.pages[n - 1].address == l.id) { shrink(mut a); return }
     match l.kind {
         "playlist" => {
             shrink(mut a)
@@ -84,15 +94,15 @@ fn open_linked(mut a: App, move v: Video, start: u64) {
 fn guess(mut a: App) {
     if a.query.len() != ID || id_in(a.query) != a.query { return }
     a.guessing = new_id(mut a)
-    a.asks.push(Ask { id: a.guessing, url: "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fyoutu.be%2F${a.query}" })
+    a.asks.push(ask_of(a.guessing, a.query, tongue(a), "videoDetails(title,author)"))
 }
 
-/// There is: it opens over the results, unless something was opened from them meanwhile.
+/// If there is one it opens over the results, unless something was done with them meanwhile.
 fn guessed(mut a: App, body: [u8]) {
     if !a.pages.is_empty() || page_shown(a) { return }
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
-    let video = Video { id: a.query.clone(), title: words(root, "title"), channel: words(root, "author_name") }
-    open_linked(mut a, move video, 0)
+    let title = words(root, "videoDetails.title")
+    if !title.is_empty() { open_linked(mut a, Video { id: a.query.clone(), title, channel: words(root, "videoDetails.author") }, 0) }
 }
 
 fn parameter(query: str, name: str) -> str {

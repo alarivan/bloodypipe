@@ -252,23 +252,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.save = true
         }
         "search" | "restore" => {
-            if e.t == "search" {
-                if pasted(e.text) is .Some(l) { follow_link(mut a, l); return }
-            }
-            a.pages = []
-            stop_renewing(mut a)
-            a.search_key = new_key(mut a)
-            a.query = e.text.trim()
-            a.videos = []
-            a.next = ""
-            a.state = "ready"
-            a.searching = 0
-            a.guessing = 0
-            if !a.query.is_empty() {
-                if e.t == "search" { remember(mut a, a.query.clone()) }
-                find(mut a)
-                if e.t == "search" { guess(mut a) }
-            }
+            let l: Option<Link> = if e.t == "search" { pasted(e.text) } else { .None }
+            if l is .Some(link) { follow_link(mut a, link) } else { search_for(mut a, e.text, e.t == "search") }
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "playlists" => a.shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => Shelf {} }
@@ -310,7 +295,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "subscribe" => subscribe(mut a)
         "link" => if read_link(e.text) is .Some(l) { follow_link(mut a, l) } else {
             leave(mut a)
-            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "That isn't a YouTube link." })
+            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "Nothing to open in that link." })
         }
         "at" => {
             // It works; should it break later, that is another matter.
@@ -352,6 +337,24 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     }
     want_comments(mut a)
     schedule(mut a)
+}
+
+/// Searches for `text`, `by_hand` or as it was before; for nothing, the empty page.
+fn search_for(mut a: App, text: str, by_hand: bool) {
+    a.pages = []
+    stop_renewing(mut a)
+    a.search_key = new_key(mut a)
+    a.query = text.trim()
+    a.videos = []
+    a.next = ""
+    a.state = "ready"
+    a.searching = 0
+    a.guessing = 0
+    if a.query.is_empty() { return }
+    find(mut a)
+    if !by_hand { return }
+    remember(mut a, a.query.clone())
+    guess(mut a)
 }
 
 /// The answer to a search.
@@ -427,12 +430,15 @@ fn lists(mut a: App) -> Frame {
     } else if a.pages[n - 1].kind == "downloads" {
         f.tabs.push(Tab { text: folder_words(a) })
     } else if a.pages[n - 1].kind == "playlist" {
-        f.tabs.push(Tab { text: a.pages[n - 1].name.clone(), on: true })
-        f.head = list_head(a)
+        // One opened by a link has no name before it came.
+        if !a.pages[n - 1].name.is_empty() {
+            f.tabs.push(Tab { text: a.pages[n - 1].name.clone(), on: true })
+            f.head = list_head(a)
+        }
     } else if top_mine(a) is .Some(i) {
         f.tabs.push(Tab { text: a.shelf.own[i].name.clone(), on: true })
         f.head = list_head(a)
-    } else if a.pages[n - 1].kind == "channel" && a.pages[n - 1].address.is_empty() {
+    } else if a.pages[n - 1].kind == "channel" && !a.pages[n - 1].name.is_empty() {
         for s in a.pages[n - 1].tabs { f.tabs.push(Tab { text: s.name.clone(), on: s.name == a.pages[n - 1].tab }) }
         let followed = follows(a, a.pages[n - 1].id)
         f.head = .Some(Head { name: a.pages[n - 1].name.clone(), image: a.pages[n - 1].image.clone(), about: a.pages[n - 1].count.clone(), followed })

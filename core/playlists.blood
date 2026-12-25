@@ -161,6 +161,8 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
         }
         if channel.is_empty() && child(side, 1) is .Some(second) { channel = words(second, "playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer.title") }
     }
+    // One that is gone or private is not named but explained.
+    if name.is_empty() && a.pages[i].name.is_empty() && dig(root, "alerts") is .Some(all) && child(all, 0) is .Some(first) { name = words(first, "alertRenderer.text") }
     if !name.is_empty() { a.pages[i].name = name }
     if !channel.is_empty() { a.pages[i].channel = channel }
     if !count.is_empty() { a.pages[i].count = count }
