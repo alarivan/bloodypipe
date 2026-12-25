@@ -906,10 +906,16 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (isFull && choosing) far = Math.min(far, choices.getLeft());
         captions.fit(picture.getWidth(), picture.getHeight());
         put(captions, picture.getLeft(), picture.getTop(), Math.max(picture.getLeft(), far), low - px(8));
-        int high = height(why, picture.getWidth());
-        // In fullscreen the buttons stand in the middle.
+        // A tall picture would leave it little room in fullscreen. There the buttons stand in the middle, and it below them.
+        int rim = Math.max(edge.left, edge.right), from = isFull ? rim : picture.getLeft(), to = isFull ? w - rim : picture.getRight();
+        int high = height(why, to - from);
         int y = isFull ? h / 2 + px(20) : (picture.getTop() + picture.getBottom() - high) / 2;
-        put(why, picture.getLeft(), y, picture.getRight(), y + high);
+        // Too long for that, it would lie under the time line: it has the middle to itself.
+        if (isFull && why.getVisibility() == VISIBLE && y + high - why.getPaddingBottom() > h - edge.bottom - px(76)) {
+            y = (h - high) / 2;
+            for (View v : new View[] {previous, pause, next}) put(v, 0, 0, 0, 0);
+        }
+        put(why, from, y, to, y + high);
         host.sink().laid();
     }
 
