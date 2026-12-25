@@ -1,8 +1,10 @@
 package app.bloodpipe;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.ImageButton;
@@ -30,6 +32,9 @@ public final class Strip extends LinearLayout implements Player.Listener {
     private final Runnable tick = this::time;
     /** Which opening of a video this shows; 0 while there is none. */
     private long id;
+    /** The page's last frame, on the way down from it until the picture comes. */
+    private Bitmap frame;
+    private Slide slide;
 
     public Strip(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -52,6 +57,63 @@ public final class Strip extends LinearLayout implements Player.Listener {
         return id != 0;
     }
 
+    boolean holds(long opening) {
+        return id == opening;
+    }
+
+    /** Slid up, the strip takes the page with it; a tap does the same without the finger. */
+    void set(Sink sink) {
+        slide = new Slide(getContext(), new Slide.To() {
+            @Override public boolean begins(float x, float y, boolean down) {
+                // One that failed would be closed, were it let fall again.
+                if (down || !pause.isEnabled() || sink.busy()) return false;
+                sink.lift();
+                return true;
+            }
+
+            @Override public void moved(float y) {
+                sink.drag(y);
+            }
+
+            @Override public void done(float speed) {
+                sink.drop(speed);
+            }
+        });
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+        return slide.touch(e);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        return slide.touch(e) || super.onTouchEvent(e);
+    }
+
+    /** The picture's box, where the page's picture goes. */
+    View box() {
+        return (View) picture.getParent();
+    }
+
+    /** Stands under the page on its way here: what it will say, its box left to the page's picture. */
+    void preview(CharSequence title, CharSequence channel) {
+        ((TextView) findViewById(R.id.strip_title)).setText(title);
+        ((TextView) findViewById(R.id.strip_channel)).setText(channel);
+        box().setVisibility(INVISIBLE);
+        line.setVisibility(INVISIBLE);
+        pause.setImageResource(Playback.on(Playback.player()) ? R.drawable.strip_pause : R.drawable.strip_play);
+    }
+
+    void expect(Bitmap frame) {
+        this.frame = frame;
+    }
+
+    /** What the small picture shows now, shaped as the video; null before it does. */
+    Bitmap frame() {
+        VideoSize size = Playback.player().getVideoSize();
+        if (still.getVisibility() == VISIBLE || size.height == 0) return null;
+        return picture.getBitmap(Math.round(360 * size.width * size.pixelWidthHeightRatio / size.height), 360);
+    }
+
     /** Shows the small video Blood says is playing; null for none. */
     void show(JSONObject playing) {
         if (playing == null) {
@@ -60,10 +122,14 @@ public final class Strip extends LinearLayout implements Player.Listener {
             return;
         }
         JSONObject video = playing.optJSONObject("video");
+        box().setVisibility(VISIBLE);
+        line.setVisibility(VISIBLE);
         if (id != playing.optLong("id")) {
             id = playing.optLong("id");
             still.setVisibility(VISIBLE);
             Pictures.show(still, video.optString("image"));
+            if (frame != null) Pictures.frame(still, frame);
+            frame = null;
             attach();
         }
         boolean failed = playing.optString("state").equals("failed");

@@ -84,6 +84,7 @@
     <string name="none">No app for that</string>
     <string name="video">Video</string>
     <string name="position">Position</string>
+    <string name="auto">auto</string>
     <string name="live">Live</string>
     <string name="choices">Playback choices</string>
     <string name="chosen">%s, chosen</string>

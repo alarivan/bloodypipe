@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -61,6 +62,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private EditText field;
     private VideoPage page;
     private Strip strip;
+    private Sink sink;
     /** Whether it was left, and whether the popup just was: closing the popup does both. */
     private boolean stopped, unpopped;
     private TextView message;
@@ -113,9 +115,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         message = findViewById(R.id.message);
         page = findViewById(R.id.page);
         page.set(this);
+        strip = findViewById(R.id.strip);
+        sink = new Sink(page, strip, () -> held, this::covered);
+        strip.set(sink);
         // They outlive a change of look.
         writeBars();
-        strip = findViewById(R.id.strip);
         picker = new Picker(root);
         foot = findViewById(R.id.foot);
         settings = findViewById(R.id.settings);
@@ -328,6 +332,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override protected void onDestroy() {
         // Not before: a page unaware that its video was closed would ask a player that is gone.
         Brain.it.leave(this);
+        sink.reset();
         page.detach();
         strip.detach();
         super.onDestroy();
@@ -378,6 +383,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (other) tabs.post(tabs::seeOpen);
         if (words.set(frame.getJSONArray("words"), field.getText().toString())) toBest();
         boolean open = page.isOpen();
+        // The small video made large comes up out of the strip, its last frame with it.
+        boolean enlarged = playing != null && !small && strip.holds(playing.optLong("id"));
+        Bitmap last = enlarged ? strip.frame() : null;
         // The new place takes the picture before the old one lets it go.
         if (small) strip.show(playing);
         page.show(small ? null : playing, lines, name, adding, keep);
@@ -388,6 +396,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         head.name(page.isOpen() || adding ? null : name);
         arrange(started);
         if (open != page.isOpen()) opened();
+        // Closed, perhaps before the page it was asked for came.
+        if (playing == null) sink.reset();
+        else if (enlarged) {
+            if (last != null) page.lastFrame(last);
+            sink.rise();
+        }
     }
 
     /** How many videos stand side by side in the width there is. */
@@ -464,17 +478,28 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         }
     }
 
-    /** The video page came or went: under it the search rests, out of a screen reader's way too. */
+    /** The video page came or went. */
     private void opened() {
-        root.setVisibility(page.isOpen() ? View.INVISIBLE : View.VISIBLE);
-        writeBars();
+        covered();
         if (page.isOpen()) turned(getResources().getConfiguration());
         else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
+    /** More or less of the search is to be seen: covered, it rests, out of a screen reader's way too. */
+    private void covered() {
+        root.setVisibility(page.isOpen() && !sink.under() ? View.INVISIBLE : View.VISIBLE);
+        writeBars();
+        // The strip and what stands on it.
+        place();
+    }
+
+    @Override public Sink sink() {
+        return sink;
+    }
+
     /** Android's own signs, dark on light water and light on all else. */
     private void writeBars() {
-        boolean light = !page.isOpen() && getResources().getBoolean(R.bool.light);
+        boolean light = (!page.isOpen() || sink.past()) && getResources().getBoolean(R.bool.light);
         int both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(light ? both : 0, both);
     }
@@ -489,6 +514,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     private void fill(boolean on) {
         page.setFull(on);
+        Levels.full(getWindow(), on);
         WindowInsetsController bars = getWindow().getInsetsController();
         bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (on) bars.hide(WindowInsets.Type.systemBars());
@@ -505,6 +531,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     @Override public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
+        sink.reset();
         if (page.isOpen()) turned(now);
     }
 
@@ -553,7 +580,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         int side = videos.across() > 1 ? 0 : spare;
         strip.setPadding(left + spare, 0, right + spare, bottom);
         // The small video stands on the navigation bar, and what stood there stands on it, a little closer.
-        boolean stripped = strip.isOpen() && !field.hasFocus() && !hadKeyboard && !picker.isOpen();
+        boolean stripped = (strip.isOpen() || sink.under()) && !field.hasFocus() && !hadKeyboard && !picker.isOpen();
         strip.setVisibility(stripped ? View.VISIBLE : View.INVISIBLE);
         int under = stripped ? Math.max(bottom, strip.getHeight() - Math.round(16 * dp)) : bottom;
         // The list ends above what stands at its foot.

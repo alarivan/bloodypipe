@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.LinearGradient;
@@ -22,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.AbsListView;
 import android.widget.ImageButton;
@@ -50,6 +52,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         void popup(float shape, Rect from);
 
         void start(Intent other);
+
+        /** The way of this page down into the strip and back. */
+        Sink sink();
+
+        Window getWindow();
     }
 
     private static final int JUMP = 10;
@@ -103,6 +110,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** Darkens the side the choices stand on in fullscreen. */
     private final View dim;
     private final GestureDetector taps;
+    private Slide slide;
     private final Runnable tick = this::time;
     private final Runnable sink = () -> reveal(false);
     private Host host;
@@ -279,10 +287,15 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     void set(Host host) {
         this.host = host;
+        slide = new Slide(getContext(), new Gesture(this, host));
     }
 
     boolean isOpen() {
         return id != 0;
+    }
+
+    boolean isFull() {
+        return isFull;
     }
 
     /**
@@ -421,6 +434,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (!isOpen()) return;
         detach();
         id = 0;
+        host.sink().reset();
         // Back again, the open word starts where it should.
         word = "";
         removeCallbacks(sink);
@@ -447,6 +461,17 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         p.clearVideoSurfaceView(picture);
     }
 
+    /** The strip's last frame, on the way up from it until the picture comes. */
+    void lastFrame(Bitmap frame) {
+        Pictures.frame(still, frame);
+    }
+
+    /** How much of the page's water is left while it goes down, of 255. */
+    void water(int alpha) {
+        water.setAlpha(alpha);
+        invalidate();
+    }
+
     /** The screen is left: what it shows will be gone on the way back. */
     void unseen() {
         if (isOpen()) still.setVisibility(VISIBLE);
@@ -455,6 +480,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** In Android's popup the picture is everything, and there is nothing to tap. */
     void setPopup(boolean on) {
         if (isPopup == on) return;
+        if (on) host.sink().reset();
         isPopup = on;
         // The pause button rests only on a video that failed.
         why.setVisibility(on || pause.isEnabled() ? GONE : VISIBLE);
@@ -464,6 +490,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     void setFull(boolean on) {
         if (isFull == on) return;
+        if (on) host.sink().reset();
+        else ((Dial) findViewById(R.id.dial)).hide();
         isFull = on;
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
@@ -505,7 +533,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (choosing) Brain.it.tell("choices_back");
         else if (inside && !isFull) Brain.it.tell("read_back");
         else if (isFull) host.full(false, shape > 1);
-        else Brain.it.tell("small");
+        else host.sink().down();
     }
 
     private void jump(int seconds) {
@@ -618,8 +646,24 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         still.setVisibility(GONE);
     }
 
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+        // While it is on its way, nothing on it is to be tapped.
+        return slide.touch(e) || host.sink().busy();
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
-        return taps.onTouchEvent(e) || super.onTouchEvent(e);
+        boolean was = slide.begun();
+        if (slide.touch(e)) {
+            // What began to slide is no tap any more.
+            if (!was) {
+                MotionEvent over = MotionEvent.obtain(e);
+                over.setAction(MotionEvent.ACTION_CANCEL);
+                taps.onTouchEvent(over);
+                over.recycle();
+            }
+            return true;
+        }
+        return host.sink().busy() || taps.onTouchEvent(e) || super.onTouchEvent(e);
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
@@ -646,7 +690,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         }
         if (isFull) {
             picture(0, 0, w, h);
-            for (View v : new View[] {jump, shade}) put(v, 0, 0, w, h);
+            for (View v : new View[] {jump, shade, findViewById(R.id.dial)}) put(v, 0, 0, w, h);
             put(dim, Math.max(0, w - edge.right - px(480)), 0, w, h);
             // Under the line there is room for "start over".
             int top = edge.top + px(36), foot = h - edge.bottom - px(52);
@@ -727,6 +771,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         int high = height(why, picture.getWidth());
         int y = (picture.getTop() + picture.getBottom() - high) / 2;
         put(why, picture.getLeft(), y, picture.getRight(), y + high);
+        host.sink().laid();
     }
 
     /** The picture as large as the box allows. */

@@ -63,6 +63,14 @@ final class Pictures {
         show(view, url, url);
     }
 
+    /** A frame of the video, not muted, where its thumbnail would stand until the picture comes. */
+    static void frame(ImageView still, Bitmap frame) {
+        still.clearColorFilter();
+        still.setImageBitmap(frame);
+        // The next picture is shown anew.
+        still.setTag(null);
+    }
+
     /** As {@link #show(ImageView, String)}, taking {@code other} where there is no picture at {@code url}. */
     static void show(ImageView view, String url, String other) {
         if (url.equals(view.getTag())) return;

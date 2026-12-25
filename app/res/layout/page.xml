@@ -85,4 +85,6 @@
     <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
         android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"
         android:text="@string/start_over" android:textColor="@color/accent" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
+    <app.bloodpipe.Dial android:id="@+id/dial" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
+        android:visibility="invisible" />
 </merge>
