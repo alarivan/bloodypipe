@@ -17,6 +17,8 @@ pub struct Clip {
     pub image: str = ""
     /// Seconds; 0 when not known, as of a live stream.
     pub length: u64 = 0
+    /// The download it plays from; 0 for YouTube.
+    pub file: u64 = 0
 }
 
 /// What the video's page, the player and the lock screen need of the queue.
@@ -82,6 +84,7 @@ fn playing_clip(a: App) -> Option<Clip> {
     if a.playing is .Some(p) && !p.video.id.is_empty() {
         let c = clip_of(a, p.video)
         if p.length > 0 { c.length = p.length }
+        c.file = p.file
         return .Some(move c)
     }
     .None
@@ -128,11 +131,14 @@ fn enqueue(mut a: App, move c: Clip, at_end: bool) {
 }
 
 /// A video opened by hand while there is a queue comes after the current one, and is the current one then.
-fn queue_opened(mut a: App, v: Video) {
+fn queue_opened(mut a: App, v: Video, file: u64) {
     if a.queue.clips.is_empty() || v.id.is_empty() { return }
     a.queue.passed = 0
     put(mut a, clip_of(a, v), false)
-    if index_of(a.queue.clips, v.id) is .Some(i) { a.queue.at = i }
+    if index_of(a.queue.clips, v.id) is .Some(i) {
+        a.queue.at = i
+        a.queue.clips[i].file = file
+    }
 }
 
 /// The queue's video at `i` plays, large or small as the one before; `by_itself` when no one chose it.
@@ -142,7 +148,8 @@ fn go(mut a: App, i: u64, by_itself: bool) {
     // The queue stays open; the rest was about the video before.
     let queue_open = a.reading == "queue"
     let v = row_of(a.queue.clips[i])
-    start_video(mut a, move v, 0)
+    let file = a.queue.clips[i].file
+    start_video(mut a, move v, 0, file)
     if queue_open { a.reading = "queue" }
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.playing = .Some(Playing { small, passing: by_itself, ..p })

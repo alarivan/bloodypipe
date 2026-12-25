@@ -6,25 +6,46 @@ const LOOKS: [(str, str); 5] = [("blood", "Blood"), ("phone", "Follows the phone
 
 fn look(a: App) -> str { if LOOKS.any({ l => l.0 == a.saved.look }) { a.saved.look.clone() } else { "blood" } }
 
-/// The lines to show: the settings, or the options of the one opened; none while they are closed.
+/// How downloads can be named, the first unless chosen otherwise.
+const NAMES: [(str, str); 3] = [("title", "Title"), ("channel", "Channel - Title"), ("id", "Title [id]")]
+
+fn names(a: App) -> str { if NAMES.any({ l => l.0 == a.saved.names }) { a.saved.names.clone() } else { "title" } }
+
+/// The lines to show: the settings, or what the one opened holds; none while they are closed.
 fn settings_lines(a: App) -> Option<Vec<Choice>> {
     let out: Vec<Choice> = []
     match a.setting {
         "" => return .None
         "look" => for l in LOOKS { out.push(choice(l.0, l.1, l.0 == look(a))) }
-        _ => for l in LOOKS { if l.0 == look(a) { out.push(setting("look", "Look", l.1)) } }
+        "names" => for l in NAMES { out.push(choice(l.0, l.1, l.0 == names(a))) }
+        "downloads" => {
+            out.push(setting("folder", "Folder", folder_words(a)))
+            for l in NAMES { if l.0 == names(a) { out.push(setting("names", "File names", l.1)) } }
+            out.push(setting("wifi", "Wi-Fi only", if a.saved.wifi_only { "On" } else { "Off" }))
+        }
+        _ => {
+            for l in LOOKS { if l.0 == look(a) { out.push(setting("look", "Look", l.1)) } }
+            out.push(setting("downloads", "Downloads", folder_words(a)))
+        }
     }
     .Some(move out)
 }
 
-/// A line was tapped: a setting opens, an option is taken.
+/// Where back leads from what is open.
+fn above(open: str) -> str { match open { "rows" => "", "names" => "downloads", _ => "rows" } }
+
+/// A line was tapped: a setting opens or turns over, an option is taken.
 fn settle(mut a: App, key: str) {
     if !(settings_lines(a) ?? []).any({ l => l.key == key }) { return }
-    if a.setting == "rows" {
-        a.setting = key.clone()
-        return
+    match a.setting {
+        "rows" => { a.setting = key.clone(); return }
+        "downloads" => match key {
+            "folder" => { a.errand = .Some(Errand { what: "folder" }); return }
+            "names" => { a.setting = "names"; return }
+            _ => a.saved.wifi_only = !a.saved.wifi_only
+        }
+        "names" => { a.saved.names = key.clone(); a.setting = "downloads" }
+        _ => { a.saved.look = key.clone(); a.setting = "rows" }
     }
-    if a.setting == "look" { a.saved.look = key.clone() }
     a.save = true
-    a.setting = "rows"
 }

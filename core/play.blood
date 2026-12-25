@@ -49,6 +49,8 @@ pub struct Playing {
     pub passing: bool = false
     /// Another each time it is to go back to its start.
     pub rewound: u64 = 0
+    /// The download it plays from; 0 when it comes from YouTube.
+    pub file: u64 = 0
     /// While there is a queue, and the word open on its page; both made for each frame.
     pub queue: Option<Turns> = .None
     pub word: str = ""
@@ -80,17 +82,17 @@ fn enlarge(mut a: App, video: str) -> bool {
 
 /// A video opened by hand.
 fn play(mut a: App, move video: Video, start: u64) {
-    queue_opened(mut a, video)
-    start_video(mut a, move video, start)
+    queue_opened(mut a, video, 0)
+    start_video(mut a, move video, start, 0)
 }
 
-/// Starts on `video`, at `start` seconds; for 0, where it was left.
-fn start_video(mut a: App, move video: Video, start: u64) {
+/// Starts on `video`, at `start` seconds; for 0, where it was left. From the download `file`, unless that is 0.
+fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     let link = "https://youtu.be/${video.id}"
     leave(mut a)
     a.history.forgotten.remove(video.id)
     let from = if start > 0 { 0 } else { resume_at(a, video.id) }
-    a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link })
+    a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link, file })
     a.choosing = Choosing {}
     a.reading = "about"
     a.renewed = false
@@ -121,15 +123,40 @@ fn ask_date(id: u64, video: str) -> Ask {
     Ask { id, url: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$$fields=microformat", body }
 }
 
-/// Opens the video of `a.playing`, first getting a visitor's id when there is none.
+/// Opens the video of `a.playing`: its file when there is one, else asking YouTube, first for a visitor's id when
+/// there is none.
 fn open(mut a: App) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
-    let id = new_id(mut a)
-    a.opening = id
     // The date still to come may be another video's.
     a.dating = 0
-    a.asks.push(if a.visitor.is_empty() { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
-    a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
+    if p.file != 0 && download_at(a, p.file) is .Some(i) && a.stock.list[i].state == "done" {
+        open_file(mut a, move p, i)
+        return
+    }
+    let id = new_id(mut a)
+    a.opening = id
+    a.knocking = a.visitor.is_empty()
+    a.asks.push(if a.knocking { ask_visitor(id) } else { ask_player(id, a.visitor, p.video.id) })
+    // A file that was deleted meanwhile is played from YouTube.
+    a.playing = .Some(Playing { state: "loading", why: "", url: "", file: 0, ..p })
+}
+
+/// A file is ready at once; what stands beside the video comes when the network answers.
+fn open_file(mut a: App, move p: Playing, i: u64) {
+    a.opening = 0
+    p.state = "ready"
+    p.why = ""
+    p.url = a.stock.list[i].file.clone()
+    p.length = a.stock.list[i].length
+    let video = p.video.id.clone()
+    let dated = !p.video.about.is_empty()
+    a.playing = .Some(move p)
+    a.queue.passed = 0
+    learn(mut a)
+    ask_beside(mut a, video)
+    if dated { return }
+    a.dating = new_id(mut a)
+    a.asks.push(ask_date(a.dating, video))
 }
 
 /// Opens it once more as a new visitor, which often helps; false when that was tried.
@@ -164,7 +191,7 @@ fn original(root: std.json.Value) -> str {
 fn opened(mut a: App, ok: bool, body: [u8]) {
     let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
     if root.is_null() { fail_playing(mut a, ""); return }
-    if a.visitor.is_empty() {
+    if a.knocking {
         a.visitor = words(root, "responseContext.visitorData")
         if a.visitor.is_empty() { fail_playing(mut a, "") } else { open(mut a) }
         return
@@ -176,7 +203,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
         // A file does not follow a live stream.
-        let made = if is_live(root) { [] } else { automatic(root) }
+        let made = if is_live(root) { [] } else { captions(root, false) }
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
         a.queue.passed = 0
         learn(mut a)
@@ -219,16 +246,18 @@ fn tags(root: std.json.Value) -> str {
 
 fn is_live(root: std.json.Value) -> bool { dig(root, "videoDetails.isLive") is .Some(live) && (live.as_bool() ?? false) }
 
-/// The player's automatic subtitles. As SRT they are whole lines with no looks of their own; VTT builds them up word by
-/// word, and TTML would override the phone's caption settings.
-fn automatic(root: std.json.Value) -> Vec<Caption> {
+/// The player's subtitles, the written ones only when asked for. As SRT they are whole lines with no looks of their own;
+/// VTT builds them up word by word, and TTML would override the phone's caption settings.
+fn captions(root: std.json.Value, written: bool) -> Vec<Caption> {
     let out: Vec<Caption> = []
     let .Some(all) = dig(root, "captions.playerCaptionsTracklistRenderer.captionTracks") else { return out }
     for i in 0..all.len() {
         let .Some(t) = child(all, i) else { continue }
         let url = words(t, "baseUrl")
-        if words(t, "kind") != "asr" || url.is_empty() { continue }
-        let name = "${words(t, "name").replace(" (auto-generated)", "")}, automatic"
+        let automatic = words(t, "kind") == "asr"
+        if (!automatic && !written) || url.is_empty() { continue }
+        let name = words(t, "name")
+        if automatic { name = "${name.replace(" (auto-generated)", "")}, automatic" }
         if !out.any({ c => c.name == name }) { out.push(Caption { name, language: words(t, "languageCode"), url: "$url&fmt=srt" }) }
     }
     out

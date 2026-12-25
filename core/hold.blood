@@ -8,16 +8,17 @@ fn in_queue(a: App) -> bool { page_shown(a) && page_open(a) == "queue" }
 
 /// What can be done with the video held.
 fn acts(a: App) -> Vec<str> {
-    if in_queue(a) { ["play next", "playlist", "remove"] }
-    else if !page_shown(a) && top_mine(a).is_some() { ["play next", "add to queue", "playlist", "remove"] }
-    else { ["play next", "add to queue", "playlist"] }
+    if !page_shown(a) && on_downloads(a) && a.held is .Some(c) { download_acts(a, c.id) }
+    else if in_queue(a) { ["play next", "save", "remove"] }
+    else if !page_shown(a) && top_mine(a).is_some() { ["play next", "add to queue", "save", "remove"] }
+    else { ["play next", "add to queue", "save"] }
 }
 
 /// A video of the list shown is held; channels, playlists and headings are not.
 fn hold(mut a: App, id: str) {
     let rows = if page_shown(a) { page_rows(a) } else { shown_rows(a) }
     for v in rows {
-        if v.id != id || !(v.kind.is_empty() || v.kind == "watched") { continue }
+        if v.id != id || !["", "watched", "file", "coming", "halted"].any({ k => k == v.kind }) { continue }
         let c = clip_of(a, v)
         // A channel's page does not say on each row whose it is.
         let n = a.pages.len()
@@ -31,6 +32,8 @@ fn hold(mut a: App, id: str) {
 fn act(mut a: App, i: u64) {
     let words = acts(a)
     if i >= words.len() { return }
+    // A file is deleted only when asked twice.
+    if words[i] == "delete" { a.deleting = true; return }
     let .Some(c) = std.mem.take(mut a.held) else { return }
     // With nothing open it plays at once.
     let now = playing_clip(a).is_none() && a.queue.clips.is_empty()
@@ -43,7 +46,8 @@ fn act(mut a: App, i: u64) {
             enqueue(mut a, move c, true)
             a.note = if now { "" } else { "added to queue" }
         }
-        "playlist" => choose_lines(mut a, move c)
+        "save" => choose_lines(mut a, move c)
+        "open with" | "share" | "checksum" | "delete?" | "cancel" => download_act(mut a, c.id, words[i])
         _ => {
             if in_queue(a) { unqueue(mut a, c.id) } else if top_mine(a) is .Some(p) {
                 let _ = drop_clip(mut a.shelf.own[p].clips, c.id)
@@ -59,9 +63,9 @@ fn act(mut a: App, i: u64) {
 /// True when that was all it was for.
 fn let_go(mut a: App, t: str) -> bool {
     // What comes by itself, or from the lock screen, leaves it all.
-    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken"].any({ k => k == t }) { return false }
+    if ["at", "answer", "tracks", "network", "more", "read_on", "ended", "next", "previous", "shown", "again", "broken", "got", "kept", "unfetched", "folder"].any({ k => k == t }) { return false }
     let only = ["back", "small", "let_go", "choices_back", "scrolled"].any({ k => k == t })
-    if t != "does" { a.deleting = false }
+    if t != "does" && !(t == "tab" && a.held.is_some()) { a.deleting = false }
     if a.held.is_some() {
         if t == "hold" || t == "tab" || t == "read" { return false }
         a.held = .None
@@ -69,14 +73,15 @@ fn let_go(mut a: App, t: str) -> bool {
         return only || t == "play" || t == "take"
     }
     if a.pick.is_some() {
-        if t == "choose" || t == "named" || t == "new_playlist" || t == "unname" { return false }
+        if t == "choose" || t == "named" || t == "new_playlist" || t == "unname" || t == "download" { return false }
         a.pick = .None
+        a.offering = .None
         a.naming = ""
         return only
     }
     if !a.setting.is_empty() {
         if t == "choose" || t == "settings" { return false }
-        a.setting = if only && a.setting != "rows" { "rows" } else { "" }
+        a.setting = if only { above(a.setting) } else { "" }
         return only
     }
     if !a.naming.is_empty() {
@@ -102,13 +107,18 @@ fn mark(mut rows: Vec<Video>, id: str) {
 /// Adds to a frame what is held, kept and queued.
 fn finish(mut a: App, mut f: Frame) {
     if std.mem.take(mut a.reshelve) { f.save.push(Kept { name: "playlists.json", text: std.json.encode(a.shelf) }) }
+    if std.mem.take(mut a.restock) { f.save.push(Kept { name: "downloads.json", text: std.json.encode(a.stock) }) }
     f.note = std.mem.take(mut a.note)
     f.held = a.held.is_some()
-    f.lines = if a.pick.is_some() { picker_lines(a) } else { settings_lines(a) }
+    f.lines = if a.offering.is_some() { offer_lines(a) } else if a.pick.is_some() { picker_lines(a) } else { settings_lines(a) }
     f.setting = !a.setting.is_empty()
     f.look = look(a)
+    f.fetch = fetch_of(a)
+    f.errand = std.mem.take(mut a.errand)
     let n = a.pages.len()
-    f.add = a.pick.is_some() || (n > 0 && a.pages[n - 1].kind == "playlists")
+    let picking = a.pick.is_some() && a.offering.is_none()
+    f.add = picking || (n > 0 && a.pages[n - 1].kind == "playlists")
+    f.download = picking && a.naming.is_empty()
     if a.naming == "new" || a.naming == "group" { f.naming = .Some("") }
     else if a.naming == "rename" && top_mine(a) is .Some(i) { f.naming = .Some(a.shelf.own[i].name.clone()) }
     let shown = page_shown(a)
