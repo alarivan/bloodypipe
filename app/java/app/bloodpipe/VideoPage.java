@@ -284,7 +284,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         findViewById(R.id.plus).setVisibility(link.isEmpty() ? INVISIBLE : VISIBLE);
         String state = playing.optString("state"), reason = playing.optString("why");
         boolean failed = state.equals("failed");
-        popup.setVisibility(!popups ? GONE : failed ? INVISIBLE : VISIBLE);
+        popup.setVisibility(popups && !failed ? VISIBLE : GONE);
         if (failed && reason.isEmpty()) why.setText(R.string.failed);
         else if (failed) why.setText(reason);
         why.setVisibility(failed && !isPopup ? VISIBLE : GONE);

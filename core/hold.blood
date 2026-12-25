@@ -32,14 +32,16 @@ fn act(mut a: App, i: u64) {
     let words = acts(a)
     if i >= words.len() { return }
     let .Some(c) = std.mem.take(mut a.held) else { return }
+    // With nothing open it plays at once.
+    let now = playing_clip(a).is_none() && a.queue.clips.is_empty()
     match words[i] {
         "play next" => {
             enqueue(mut a, move c, false)
-            a.note = "plays next"
+            a.note = if now { "" } else { "plays next" }
         }
         "add to queue" => {
             enqueue(mut a, move c, true)
-            a.note = "added to queue"
+            a.note = if now { "" } else { "added to queue" }
         }
         "playlist" => choose_lines(mut a, move c)
         _ => {

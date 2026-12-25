@@ -146,7 +146,7 @@ test "a video from the history is held as any other, and keeps its length" {
     assert texts(a.frame().tabs) == "play next, add to queue, playlist, "
     send(mut a, "tab", "1")
     let f = a.frame()
-    assert queued(a) == "*h " && a.queue.clips[0].length == 200 && f.note == "added to queue"
+    assert queued(a) == "*h " && a.queue.clips[0].length == 200 && f.note == ""
     assert a.frame().note == ""
 }
 
