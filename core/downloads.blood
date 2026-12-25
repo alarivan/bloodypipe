@@ -155,8 +155,6 @@ fn download_at(a: App, id: u64) -> Option<u64> {
 /// The same by a row's id.
 fn row_download(a: App, id: str) -> Option<u64> { download_at(a, std.num.parse_u64(id) ?? 0) }
 
-fn any_waiting(a: App) -> bool { a.stock.list.any({ d => d.state == "waiting" }) }
-
 /// Without a network everything waits; with "Wi-Fi only", while data costs too.
 fn may_fetch(a: App) -> bool { a.networked && !(a.saved.wifi_only && a.metered) }
 
@@ -178,6 +176,9 @@ fn first_waiting(a: App) -> Option<u64> {
     for d in a.stock.list { if d.state == "waiting" && !on_hold(a, d) { return .Some(d.id) } }
     .None
 }
+
+/// Whether one is going, or will as soon as the network allows; not while all that wait are on hold.
+fn any_going(a: App) -> bool { a.job.is_some() || first_waiting(a).is_some() }
 
 /// Keeps one download going: the first that waits, until it no longer does or the network will not have it.
 fn schedule(mut a: App) {
@@ -450,14 +451,16 @@ fn downloads_event(mut a: App, e: Event) {
         "download" => offer(mut a)
         "toggle" => if row_download(a, e.text) is .Some(i) { toggle(mut a, i) }
         "pause" | "pause_all" => {
-            let pause = e.t == "pause" || any_waiting(a)
-            // Tried by hand as well: the first asks, and a refusal holds back the rest again.
-            if !pause { a.stock.only = .None }
+            let pause = e.t == "pause" || any_going(a)
             for d in mut a.stock.list {
                 // One with a file is done, or the file is gone for now.
                 if !d.file.is_empty() || (pause && d.state != "waiting") { continue }
                 d.state = if pause { "paused" } else { "waiting" }
                 a.restock = true
+            }
+            // Tried by hand as well, but the first alone.
+            if !pause {
+                for i in 0..a.stock.list.len() { if a.stock.list[i].state == "waiting" { try_only(mut a, i); break } }
             }
         }
         "folder" => {
@@ -524,7 +527,7 @@ fn open_downloads(mut a: App) {
 fn download_rows(a: App) -> Vec<Video> {
     let out: Vec<Video> = []
     if a.stock.list.any({ d => d.state != "done" }) {
-        out.push(Video { kind: "day", id: "coming", title: "Coming", about: if any_waiting(a) { "pause all" } else { "resume all" } })
+        out.push(Video { kind: "day", id: "coming", title: "Coming", about: if any_going(a) { "pause all" } else { "resume all" } })
     }
     for d in a.stock.list {
         if d.state == "done" { continue }

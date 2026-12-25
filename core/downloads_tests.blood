@@ -596,12 +596,37 @@ fn held_back() -> App {
     a
 }
 
+/// What the last event had saved of the downloads; nothing when it had not.
+fn stored(mut a: App) -> str {
+    for k in a.frame().save { if k.name == "downloads.json" { return k.text.clone() } }
+    ""
+}
+
+/// The app started anew with what was saved.
+fn restarted(mut a: App) -> App {
+    let b = online()
+    let text = stored(mut a)
+    assert !text.is_empty()
+    does_it(mut b, "downloads", text)
+    b
+}
+
+/// The one that asks does not get through.
+fn unheard(mut a: App) { for _ in 0..4 { answer_to(mut a, job_ask(a), "") } }
+
+/// The tap on "pause all" or "resume all", whichever the heading says.
+fn tap_heading(mut a: App) -> str {
+    let said = download_rows(a)[0].about.clone()
+    does_it(mut a, "pause_all", "")
+    said
+}
+
 /// The place of the one that asks or is fetched, or 9.
 fn going(a: App) -> u64 { if a.job is .Some(j) && download_at(a, j.id) is .Some(i) { i } else { 9 } }
 
 test "refused with the connection, the first says so and the others stay on hold without asking" {
     let a = held_back()
-    let _ = a.frame()
+    let b = restarted(mut a)
     assert states(a) == "failed:0 waiting:0 waiting:0 " && a.stock.list[0].why == UNWELCOME && going(a) == 9
     assert download_line(a, a.stock.list[1]) == "On hold · 10 MB"
     // Neither a search, another network nor a start of the app asks.
@@ -609,8 +634,6 @@ test "refused with the connection, the first says so and the others stay on hold
     does_it(mut a, "network", "metered")
     does_it(mut a, "network", "")
     assert going(a) == 9 && a.asks.is_empty() && a.frame().fetch.is_none()
-    let b = online()
-    does_it(mut b, "downloads", std.json.encode(a.stock))
     assert going(b) == 9 && b.frame().fetch.is_none() && states(b) == "failed:0 waiting:0 waiting:0 "
 }
 
@@ -641,9 +664,7 @@ test "a new download, one paused and taken up, or all resumed try it once" {
     does_it(mut a, "toggle", "$id")
     assert going(a) == 2
     turned_away(mut a, UNWANTED)
-    does_it(mut a, "pause_all", "")
-    does_it(mut a, "pause_all", "")
-    assert going(a) == 0
+    assert tap_heading(mut a) == "resume all" && going(a) == 0
     turned_away(mut a, UNWANTED)
     assert states(a) == "failed:0 waiting:0 waiting:0 waiting:0 " && going(a) == 9
 }
@@ -667,14 +688,91 @@ test "a private video fails alone, and as an answer it lets the others go on" {
     assert states(c) == "failed:0 waiting:0 waiting:0 " && going(c) == 9
 }
 
-test "what is being fetched goes on when another is refused later, and a refused renewal holds back the rest" {
+test "what is being fetched goes on when what can be kept of another is refused, and a refused renewal holds back the rest" {
     let a = online()
     download(mut a, FILM_ID, "1080p60")
     download(mut a, LIVE_ID, "Sound only")
     job_hears(mut a, formats(280_000_000))
-    opened_offers(mut a, LIVE_ID)
-    assert going(a) == 0 && wanted(mut a) == "299 140 "
+    does_it(mut a, "hold", LIVE_ID)
+    does_it(mut a, "tab", "2")
+    does_it(mut a, "download", "")
+    for _ in 0..2 {
+        if a.visitor.is_empty() { answer_to(mut a, offering_ask(a), VISITOR) }
+        answer_to(mut a, offering_ask(a), UNWANTED)
+    }
+    assert a.offering is .Some(o) && o.why == UNWELCOME
+    assert going(a) == 0 && wanted(mut a) == "299 140 " && download_line(a, a.stock.list[1]) == "Waiting · 10 MB"
     fetched(mut a, "unfetched", id_of(a, 0), "expired")
     turned_away(mut a, UNWANTED)
     assert states(a) == "failed:0 waiting:0 " && going(a) == 9
+}
+
+test "all resumed is one try: refused, not getting through, paused or cancelled, the others stay on hold" {
+    for how in ["refused", "unheard", "paused", "cancelled", "answered"] {
+        let a = held_back()
+        let id = id_of(a, 0)
+        assert tap_heading(mut a) == "resume all" && going(a) == 0
+        let asked = job_ask(a)
+        match how {
+            "refused" => turned_away(mut a, UNWANTED)
+            "unheard" => unheard(mut a)
+            "paused" => does_it(mut a, "toggle", "$id")
+            "cancelled" => {
+                to_downloads(mut a)
+                does_it(mut a, "hold", "$id")
+                does_it(mut a, "tab", "0")
+            }
+            _ => job_hears(mut a, formats(280_000_000))
+        }
+        // An answer that comes late changes nothing.
+        if how == "paused" || how == "cancelled" { answer_to(mut a, asked, formats(280_000_000)) }
+        assert going(a) == (if how == "answered" { 0 } else { 9 })
+        let last = a.stock.list.len() - 1
+        assert on_hold(a, a.stock.list[last]) == (how != "answered")
+        assert download_rows(a)[0].about == (if how == "answered" { "pause all" } else { "resume all" })
+    }
+}
+
+test "the refused one cancelled, the heading still says how the others go on" {
+    let a = held_back()
+    let id = id_of(a, 0)
+    to_downloads(mut a)
+    does_it(mut a, "hold", "$id")
+    does_it(mut a, "tab", "0")
+    let b = restarted(mut a)
+    assert states(b) == "waiting:0 waiting:0 " && going(b) == 9
+    assert tap_heading(mut b) == "resume all" && going(b) == 0
+    job_hears(mut b, formats(280_000_000))
+    let c = restarted(mut b)
+    assert going(c) == 0 && !on_hold(c, c.stock.list[1])
+}
+
+test "of two tried one after the other the second asks when the first does not get through, not when it is refused" {
+    for how in ["refused", "unheard"] {
+        let a = held_back()
+        for i in [0u64, 1, 1] {
+            let id = id_of(a, i)
+            does_it(mut a, "toggle", "$id")
+        }
+        assert going(a) == 0
+        if how == "refused" { turned_away(mut a, UNWANTED) } else { unheard(mut a) }
+        assert states(a) == "failed:0 waiting:0 waiting:0 " && going(a) == (if how == "refused" { 9 } else { 1 })
+    }
+}
+
+test "a try waits for the network and lasts over a start of the app, and the others stay on hold" {
+    let a = held_back()
+    does_it(mut a, "network", "gone")
+    let id = id_of(a, 0)
+    does_it(mut a, "toggle", "$id")
+    let b = restarted(mut a)
+    assert going(a) == 9 && download_rows(a)[0].about == "pause all" && a.frame().fetch is .Some(f) && f.next == id
+    does_it(mut a, "network", "")
+    assert going(a) == 0 && going(b) == 0 && on_hold(b, b.stock.list[1])
+}
+
+test "downloads saved before there was a hold go on" {
+    let a = online()
+    does_it(mut a, "downloads", "{\"list\":[{\"id\":5,\"video\":\"$FILM_ID\",\"what\":\"Sound only\",\"state\":\"waiting\"}],\"asked\":true}")
+    assert going(a) == 0 && !on_hold(a, a.stock.list[0])
 }

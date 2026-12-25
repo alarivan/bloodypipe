@@ -509,3 +509,13 @@ test "about stays while the date's answer is out, and goes when a file has nothi
         assert page_line(mut a) == words
     }
 }
+
+test "a file that breaks while the date's answer is out offers no about" {
+    let a = with_file()
+    let id = id_of(a, 0)
+    page_does(mut a, "play", "$id")
+    let next = request(a.frame(), "/next?")
+    answers(mut a, next, "")
+    page_does(mut a, "broken", "")
+    assert a.dating > 0 && page_line(mut a) == ""
+}
