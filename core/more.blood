@@ -108,8 +108,8 @@ fn page_words(a: App) -> Vec<str> {
     // A way to them, or gone that way already.
     if coming || !a.more.comments.next.is_empty() || !a.more.comments.state.is_empty() { out.push("comments") }
     if coming || !a.more.related.is_empty() { out.push("related") }
-    // A file may bring nothing of it.
-    let told = if a.playing is .Some(p) { !p.text.is_empty() } else { false }
+    // A file may bring nothing of it. What the date's answer says too is waited for.
+    let told = if a.playing is .Some(p) { !p.text.is_empty() || (a.dating > 0 && p.state != "failed") } else { false }
     if a.iphone || coming || told || !facts(a).is_empty() { out.push("about") }
     if !a.more.chapters.is_empty() { out.push("chapters") }
     if !a.queue.clips.is_empty() { out.push("queue") }

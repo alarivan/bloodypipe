@@ -346,7 +346,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         } else if !a.pages.is_empty() { again(mut a) }
             else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.guessing { if e.ok { guessed(mut a, body) } } else if e.id == a.opening { opened(mut a, e.ok, body) }
-            else if e.id == a.dating { if e.ok { dated(mut a, body) } }
+            else if e.id == a.dating {
+                a.dating = 0
+                if e.ok { dated(mut a, body) }
+            }
             else if e.id == a.suggesting { if e.ok { a.suggestions = suggested(std.json.Value.parse_bytes(body) ?? std.json.Value.Null) } }
             else if e.id == a.queue.asked { queue_more(mut a, e.ok, body) }
             else if a.job is .Some(j) && e.id == j.question.id { job_answered(mut a, e.ok, body) }

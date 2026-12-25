@@ -466,14 +466,15 @@ test "whatever takes the menu's place closes it, and a link that is none closes 
     for (event, text) in [("next", ""), ("take", "XTRGahRzIns"), ("chapters", ""), ("channel", ""), ("link", "hello"), ("play", LIVE_ID), ("hold", "XTRGahRzIns")] {
         let a = searched()
         with_beside(mut a)
-        if event == "next" { for id in [FILM_ID, LIVE_ID] { a.queue.clips.push(Clip { id: id.clone(), title: "One" }) } }
+        if event == "next" || event == "link" { for id in [FILM_ID, LIVE_ID] { a.queue.clips.push(Clip { id: id.clone(), title: "One" }) } }
         if event == "channel" && std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { channel_id: "UCLA", ..p }) }
-        open_page_word(mut a, "related")
+        // The queue is still there after a link that is none.
+        open_page_word(mut a, if event == "link" { "queue" } else { "related" })
         page_does(mut a, "unfold", "open")
         assert a.unfolded
         page_does(mut a, event, text)
         assert !a.unfolded
-        if event == "link" { assert page_open(a) == "" }
+        if event == "link" { assert page_words(a).contains("queue") && page_open(a) == "" }
     }
 }
 
@@ -483,5 +484,28 @@ test "the menu is opened or shut as said, however it stands" {
     for (text, open) in [("shut", false), ("open", true), ("open", true), ("shut", false), ("", true), ("", false)] {
         page_does(mut a, "unfold", text)
         assert a.unfolded == open
+    }
+}
+
+test "an iPhone's page has a word open for a video that won't play too" {
+    let a = searched()
+    page_does(mut a, "host", "iphone")
+    page_does(mut a, "play", FILM_ID)
+    answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
+    assert menu_line(mut a) == "closed 0 about"
+}
+
+test "about stays while the date's answer is out, and goes when a file has nothing in it" {
+    for (date, words) in [("{\"microformat\":{\"playerMicroformatRenderer\":{\"category\":\"Music\"}}}", "about "), ("", "")] {
+        let a = with_file()
+        let id = id_of(a, 0)
+        page_does(mut a, "play", "$id")
+        let next = request(a.frame(), "/next?")
+        assert next > 0 && a.dating > 0
+        answers(mut a, next, "")
+        assert page_line(mut a) == "about "
+        let dating = a.dating
+        answers(mut a, dating, date)
+        assert page_line(mut a) == words
     }
 }

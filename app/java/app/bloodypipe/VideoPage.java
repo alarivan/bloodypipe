@@ -385,8 +385,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             words.show(tabs);
             findViewById(R.id.page_words).setVisibility(tabs.length() > 0 ? VISIBLE : GONE);
         }
-        // A file, a video still loading or one that failed does not say whose it is.
-        findViewById(R.id.visit).setVisibility(playing.optString("channel_id").isEmpty() ? GONE : VISIBLE);
+        // A file or one that failed does not say whose it is; while it loads its place is kept, so nothing moves under the finger.
+        findViewById(R.id.visit).setVisibility(!playing.optString("channel_id").isEmpty() ? VISIBLE : state.equals("loading") ? INVISIBLE : GONE);
         String open = playing.optString("word");
         boolean turned = another || !open.equals(word);
         if (turned) list.callOff();
