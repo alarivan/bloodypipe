@@ -114,14 +114,13 @@ fn page_words(a: App) -> Vec<str> {
     out
 }
 
-/// The open word: the one chosen, or the first when none was or it is gone; empty while they are folded away.
+/// The open word: the one chosen, or the first when none was or it is gone.
 fn page_open(a: App) -> str {
-    if !a.unfolded { return "" }
     let all = page_words(a)
     if all.contains(a.reading) { a.reading.clone() } else { all[0].clone() }
 }
 
-/// The rows of the open word; none for `about` or without one.
+/// The rows of the open word; none for `about`.
 fn page_rows(a: App) -> Vec<Video> {
     match page_open(a) {
         "queue" => queue_rows(a)
@@ -151,7 +150,6 @@ fn read(mut a: App, i: u64) {
 fn read_chapters(mut a: App) {
     a.choosing.level = ""
     a.reading = "chapters"
-    a.unfolded = true
 }
 
 /// A tap on a row of the open word: a related video plays, a long comment shows the rest. A chapter is the player's.

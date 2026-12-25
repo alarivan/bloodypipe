@@ -36,6 +36,8 @@ pub struct Playing {
     pub wish: Wish = Wish {}
     /// The words on its page and the rows of the open one, made for each frame too.
     pub tabs: Vec<Tab> = []
+    /// Whether there is more than one of them, folded away or not.
+    pub several: bool = false
     pub rows: Vec<Video> = []
     /// Its chapters, to mark the time line with, and what is said at the end of `text`.
     pub chapters: Vec<Chapter> = []
@@ -93,7 +95,6 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link, file })
     a.choosing = Choosing {}
     a.reading = ""
-    a.unfolded = false
     a.renewed = false
     open(mut a)
 }

@@ -94,8 +94,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private boolean adding;
     private String word = "";
     private boolean wordy;
-    /** Shows the words and what the open one lists, or folds them away: then no word is open. */
+    /** Shows the words, or folds them away and leaves their room to what the open one lists; not there with one word alone. */
     private final ImageButton fold;
+    private boolean foldable;
     /** How long the comments were when more was asked for: once for each length. */
     private int askedAt;
     /** Whether the list was scrolled by hand for this video: before that its comments stand at their start. */
@@ -204,7 +205,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         queueWords.set(R.style.Word_Small, (i, text, on) -> Brain.it.tell("order", Integer.toString(i)));
         newPlaylist = findViewById(R.id.new_playlist);
         naming = Naming.playlist(newPlaylist);
-        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, byline, list, queueHead, wordRow, fold);
+        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, byline, list, queueHead, wordRow);
         previous = findViewById(R.id.previous);
         next = findViewById(R.id.next);
         previous.setOnClickListener(v -> {
@@ -385,6 +386,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (lines != null) newPlaylist.findViewById(R.id.download).setVisibility(keep ? VISIBLE : GONE);
         // One word alone chooses nothing.
         boolean several = words.getChildCount() > 1;
+        foldable = playing.optBoolean("several");
         if (choosing != chosen || picking != (lines != null) || adding != add || typing != named || queued != (queue != null) || turned || several != wordy) {
             choosing = chosen;
             picking = lines != null;
@@ -394,11 +396,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             wordy = several;
             word = open;
             arrange();
-            float over = word.isEmpty() ? 0 : 180;
-            if (another) fold.setRotation(over);
-            else fold.animate().rotation(over).setDuration(180);
-            fold.setContentDescription(getContext().getString(word.isEmpty() ? R.string.unfold : R.string.fold));
         }
+        fold.animate().rotation(wordy ? 180 : 0).setDuration(another ? 0 : 180);
+        fold.setContentDescription(getContext().getString(wordy ? R.string.fold : R.string.unfold));
+        fold.setVisibility(foldable && !isFull && !choosing && !isPopup ? VISIBLE : INVISIBLE);
         naming.show(picking ? typed : null);
         time();
     }
@@ -534,9 +535,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** What stands where follows from fullscreen and whether the choices are open. */
     private void arrange() {
         boolean reading = !isFull && !choosing && !isPopup;
-        // The channel and the buttons stand under the picture, over comments and related videos too; in `about` in the text.
+        // The channel and the buttons head the comments and the related videos; in `about` they stand in the text.
         ViewGroup from = (ViewGroup) byline.getParent();
-        ViewGroup to = reading && (word.isEmpty() || word.equals("comments") || word.equals("related")) ? this : (ViewGroup) details.getChildAt(0);
+        ViewGroup to = reading && (word.equals("comments") || word.equals("related")) ? this : (ViewGroup) details.getChildAt(0);
         if (from != to) {
             from.removeView(byline);
             // After the title.
@@ -545,8 +546,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             byline.setTransitionAlpha(1);
         }
         details.setVisibility(reading && word.equals("about") ? VISIBLE : INVISIBLE);
-        list.setVisibility(reading && !word.isEmpty() && !word.equals("about") ? VISIBLE : INVISIBLE);
-        fold.setVisibility(reading ? VISIBLE : INVISIBLE);
+        list.setVisibility(reading && !word.equals("about") ? VISIBLE : INVISIBLE);
+        fold.setVisibility(reading && foldable ? VISIBLE : INVISIBLE);
         queueHead.setVisibility(reading && word.equals("queue") ? VISIBLE : INVISIBLE);
         wordRow.setVisibility(reading && wordy ? VISIBLE : INVISIBLE);
         menu.stand(choosing && !isPopup, isFull && !isPopup, picking && adding && !isFull && !isPopup);
@@ -756,12 +757,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             picture(edge.left, edge.top, w - edge.right, y);
             put(jump, 0, edge.top, w, y);
             put(shade, 0, edge.top, w, y);
-            // From below: the buttons, the times, the line, and the words with the arrow, close to each other.
+            // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             int foot = h - edge.bottom - px(40), times = foot - px(46);
             boolean headed = choosing || !word.equals("about");
-            put(wordRow, from, times - px(78), to - px(40), times - px(30));
-            put(fold, to - px(50), times - px(78), to - px(2), times - px(30));
-            int end = times - px(74);
+            put(wordRow, from, times - px(78), to, times - px(30));
+            int end = times - px(wordy ? 74 : 28);
             put(details, from, y, to, Math.max(y, end));
             int under = y + px(16), titleHigh = headed ? height(name, right - left) : 0;
             // As the details have them, the last button reaches 14dp into the side.
@@ -796,10 +796,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             high = height(at, right - left);
             put(at, left, times, right, times + high);
             height(length, right - left);
-            put(length, right - length.getMeasuredWidth(), times, right, times + high);
+            // The arrow ends the times, so that it takes no room from what is read.
+            int beside = foldable ? px(26) : 0;
+            put(length, right - beside - length.getMeasuredWidth(), times, right - beside, times + high);
+            put(fold, right - px(31), times + high / 2 - px(20), right + px(17), times + high / 2 + px(20));
             below(again, (left + right) / 2, times, right - left, px(36));
             // Between the times, and down to where the buttons are touched.
-            below(chapter, (left + right) / 2, times, right - left - 2 * (length.getMeasuredWidth() + px(8)), px(32));
+            below(chapter, (left + right) / 2, times, right - left - 2 * (beside + length.getMeasuredWidth() + px(8)), px(32));
         }
         int low = picture.getBottom(), far = picture.getRight();
         if (isFull && revealed) low = Math.min(low, h - edge.bottom - px(76));

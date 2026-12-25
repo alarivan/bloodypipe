@@ -720,7 +720,6 @@ test "with the queue moving on, its page stays open but the comments of the vide
     }
     send(mut a, "large", "")
     a.more.comments.next = "MORE"
-    a.unfolded = true
     a.reading = "comments"
     send(mut a, "next", "")
     assert a.queue.at == 1 && page_open(a) == "comments" && a.more.comments.next.is_empty()

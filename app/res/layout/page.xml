@@ -58,9 +58,6 @@
         android:fillViewport="true" android:overScrollMode="never" android:requiresFadingEdge="horizontal" android:scrollbars="none" android:visibility="invisible">
         <app.bloodpipe.TabRow android:id="@+id/page_tabs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" />
     </HorizontalScrollView>
-    <!-- Unfolds the words and what they list, and folds them away; it turns over with them. -->
-    <ImageButton android:id="@+id/fold" android:layout_width="48dp" android:layout_height="48dp" android:background="@null" android:src="@drawable/up"
-        android:visibility="invisible" />
     <TextView android:id="@+id/why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="24dp" android:gravity="center"
         android:accessibilityLiveRegion="polite" android:lineSpacingMultiplier="1.2" android:textColor="@color/accent" android:textFontWeight="300"
         android:textSize="16sp" android:visibility="gone" />
@@ -85,6 +82,9 @@
         android:maxLines="1" android:textColor="@color/night_soft" android:textFontWeight="350" android:textSize="13sp" android:visibility="invisible" />
     <app.bloodpipe.Line android:id="@+id/line" android:layout_width="wrap_content" android:layout_height="48dp" android:background="@null" android:contentDescription="@string/position"
         android:progressDrawable="@drawable/line" android:splitTrack="false" android:thumb="@drawable/dot" />
+    <!-- At the end of the times: shows the words over the time line, or folds them away. -->
+    <ImageButton android:id="@+id/fold" android:layout_width="48dp" android:layout_height="40dp" android:background="@null" android:src="@drawable/up"
+        android:scaleType="center" android:visibility="invisible" />
     <!-- On a video that goes on where it was left, for a moment. It stands among the times, its words at their height. -->
     <TextView android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:paddingHorizontal="16dp"
         android:gravity="center_horizontal" android:background="@drawable/pressed" android:focusable="true"

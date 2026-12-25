@@ -80,8 +80,8 @@
     <string name="full">Fullscreen</string>
     <string name="small">Leave fullscreen</string>
     <string name="popup">Popup</string>
-    <string name="unfold">Show comments and more</string>
-    <string name="fold">Hide comments and more</string>
+    <string name="unfold">Show what else there is</string>
+    <string name="fold">Hide the words</string>
     <string name="close">Close</string>
     <string name="back_10">10 seconds back</string>
     <string name="forward_10">10 seconds forward</string>

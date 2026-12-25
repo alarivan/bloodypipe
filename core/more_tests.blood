@@ -137,31 +137,28 @@ test "comments and related stand first from the start and go when there are none
     assert page_line(mut a) == "about* "
     // A video YouTube won't play has nothing asked beside it.
     page_does(mut a, "play", FILM_ID)
-    a.unfolded = true
     answered(mut a, "{\"playabilityStatus\":{\"status\":\"ERROR\",\"reason\":\"Gone\"}}")
     assert page_line(mut a) == "about* "
 }
 
-test "a video opens with the words folded away, and only the arrow brings them and the comments" {
+test "the words are folded away until the arrow is tapped, what they list is not" {
     let a = searched()
     page_does(mut a, "play", FILM_ID)
     answered(mut a, VISITOR)
     answered(mut a, PLAYER)
     let id = request(a.frame(), "/next?")
     answers(mut a, id, BESIDE_ANSWER)
+    answers(mut a, look_at_comments(mut a), COMMENTS_ANSWER)
     let f = a.frame()
-    assert request(f, "continuation") == 0
-    assert f.playing is .Some(p) && p.word.is_empty() && p.tabs.is_empty() && p.rows.is_empty()
+    assert f.playing is .Some(p) && p.word == "comments" && p.several && p.tabs.is_empty() && p.rows.len() == 2
     page_does(mut a, "unfold", "")
-    assert look_at_comments(mut a) > 0 && page_line(mut a) == "comments* related about chapters "
-    open_page_word(mut a, "about")
+    assert page_line(mut a) == "comments* related about chapters "
+    open_page_word(mut a, "related")
     page_does(mut a, "unfold", "")
-    assert page_line(mut a) == ""
-    page_does(mut a, "unfold", "")
-    assert page_line(mut a) == "comments related about* chapters "
-    // The next one opened by hand starts folded again.
-    page_does(mut a, "play", LIVE_ID)
-    assert page_line(mut a) == ""
+    assert page_line(mut a) == "" && page_list(mut a).len() == 2 && page_open(a) == "related"
+    // A held video's actions stand there all the same.
+    page_does(mut a, "hold", "XTRGahRzIns")
+    assert page_line(mut a) == "play next add to queue save "
 }
 
 test "a word chosen while the answer is out stays open" {
@@ -189,10 +186,8 @@ test "related videos are videos only, say their views, show what was watched and
     page_does(mut a, "take", "XTRGahRzIns")
     let f = a.frame()
     assert f.playing is .Some(p) && p.video.id == "XTRGahRzIns" && p.state == "loading" && p.start == 50
-    // A new video starts folded, at its comments, and knows nothing of the last one.
-    assert f.playing is .Some(p) && p.word.is_empty() && p.chapters.is_empty() && p.facts.is_empty()
-    page_does(mut a, "unfold", "")
-    assert page_line(mut a) == "comments* related about " && page_list(mut a).len() == 1
+    // A new video starts at its comments, and knows nothing of the last one.
+    assert f.playing is .Some(p) && p.word == "comments" && p.rows.len() == 1 && p.chapters.is_empty() && p.facts.is_empty() && p.tabs.len() == 3
 }
 
 test "the channel's chapters come once each and in order, YouTube's only without them" {
@@ -342,13 +337,11 @@ test "what was asked for an earlier video is not the next one's" {
     let a = searched()
     let old = on_page(mut a, FILM_ID, PLAYER)
     page_does(mut a, "play", LIVE_ID)
-    a.unfolded = true
     answers(mut a, old, BESIDE_ANSWER)
     assert page_line(mut a) == "comments* related about "
     with_beside(mut a)
     let comments = look_at_comments(mut a)
     page_does(mut a, "play", LIVE_ID)
-    a.unfolded = true
     answers(mut a, comments, COMMENTS_ANSWER)
     assert page_line(mut a) == "comments* related about " && comments_line(mut a) == "[loading] "
     with_beside(mut a)
