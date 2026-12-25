@@ -150,7 +150,7 @@ fn history_rows(a: App, find: str) -> Vec<Video> {
             if !sought.all({ s => text.contains(s) }) { continue }
         }
         if out.is_empty() || w.when / 86_400 != day {
-            let ask = if !out.is_empty() { "" } else if a.history.asking { "forget all ${a.history.all.len()}?" } else { "forget all" }
+            let ask = if !out.is_empty() || !sought.is_empty() { "" } else if a.history.asking { "forget all ${a.history.all.len()}?" } else { "forget all" }
             day = w.when / 86_400
             out.push(Video { kind: "day", id: "day $day", title: day_name(day, today), about: ask })
         }
