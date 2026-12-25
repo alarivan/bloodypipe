@@ -844,7 +844,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             below(chapter, middle, foot + px(16), right - left - px(196), px(36));
             // Only while chosen, here and below: on their way out they stay where they stood.
             // On the left they begin under the way back.
-            if (choosing && Hand.left) put(choices, left, top + px(24), left + px(270), foot - px(28));
+            if (choosing && Hand.left) put(choices, left, top + px(32), left + px(270), foot - px(28));
             else if (choosing) put(choices, right - px(270), edge.top + px(8), right, foot - px(28));
         } else {
             // On a wide upright screen only the picture takes all of it.
@@ -877,22 +877,23 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(name, left, under - px(12), right, under + titleHigh + px(12));
             openable();
             if (choosing) put(choices, left, under + titleHigh, right, Math.max(under + titleHigh, times - px(picking && adding ? 98 : 56)));
+            int both = left + right;
             if (queued) {
                 // Six in a row, 48dp each; pause in the middle where there is room.
                 int end6 = right - px(4), after = Math.min(w / 2 + px(50), end6 - px(96)), middle = Math.min(w / 2, after - px(48));
                 int before = 2 * middle - after;
-                narrow(back, turned(Math.min(left + px(16), before - px(48)), w), foot);
+                narrow(back, turned(Math.min(left + px(16), before - px(48)), both), foot);
                 // Previous stays before next.
-                narrow(previous, Hand.left ? w - after : before, foot);
-                narrow(pause, turned(middle, w), foot);
-                narrow(next, Hand.left ? w - before : after, foot);
-                narrow(choose, turned((after + end6) / 2, w), foot);
-                narrow(full, turned(end6, w), foot);
+                narrow(previous, Hand.left ? both - after : before, foot);
+                narrow(pause, turned(middle, both), foot);
+                narrow(next, Hand.left ? both - before : after, foot);
+                narrow(choose, turned((after + end6) / 2, both), foot);
+                narrow(full, turned(end6, both), foot);
             } else {
-                middle(back, turned(left + px(36), w), foot);
+                middle(back, turned(left + px(36), both), foot);
                 middle(pause, w / 2, foot);
-                middle(choose, turned(right - px(96), w), foot);
-                middle(full, turned(right - px(36), w), foot);
+                middle(choose, turned(right - px(96), both), foot);
+                middle(full, turned(right - px(36), both), foot);
             }
             // The line runs edge to edge; its padding is room for the dot.
             put(line, left - line.getPaddingLeft(), times - px(42), right + line.getPaddingRight(), times + px(6));
@@ -948,9 +949,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         name.setStateDescription(more ? getContext().getString(whole ? R.string.expanded : R.string.collapsed) : null);
     }
 
-    /** Where what stands at {@code x} for the right hand stands for this one. */
-    private static int turned(int x, int w) {
-        return Hand.left ? w - x : x;
+    /** Where what stands at {@code x} for the right hand stands for this one, between edges that make {@code both}. */
+    private static int turned(int x, int both) {
+        return Hand.left ? both - x : x;
     }
 
     private void middle(View v, int x, int y) {

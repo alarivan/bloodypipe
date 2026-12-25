@@ -110,8 +110,6 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         water = findViewById(R.id.water);
         surface = findViewById(R.id.surface);
         question = findViewById(R.id.question);
-        // Before the first frame says so, too.
-        unchosen = Brain.it.isNew() && Hand.isNew(this);
         results = findViewById(R.id.results);
         wordList = findViewById(R.id.words);
         field = findViewById(R.id.field);
@@ -187,7 +185,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         });
         // On the empty page all the water is the search field.
         water.setOnClickListener(v -> {
-            if (!asks() && !over && (query == null || query.isEmpty())) type();
+            if (!asks() && !over && query != null && query.isEmpty()) type();
         });
         water.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         message.setOnClickListener(v -> Brain.it.tell("retry"));
@@ -668,7 +666,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             // It counts with the new space only once laid out.
             wordList.post(this::toBest);
         }
-        surface.setVisibility(asks && !question.isGoing() ? View.INVISIBLE : View.VISIBLE);
+        surface.setVisibility(query == null || asks && !question.isGoing() ? View.INVISIBLE : View.VISIBLE);
         question.show(asks && (!page.isOpen() || sink.under()), under);
         surface.set(field, down, top, held || over && find == null);
         water.set(down < 1 || (state.equals("loading") && videos.getCount() == 0 && !field.hasFocus()), middle + 32 * dp);

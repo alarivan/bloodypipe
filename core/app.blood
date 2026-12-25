@@ -249,7 +249,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "start" => {
             a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
             // Kept at once: an update before it was answered asks on.
-            if e.ok && a.saved.hand.is_empty() {
+            // What was brought along from another phone is no first start.
+            if e.ok && e.text.is_empty() {
                 a.saved.hand = "ask"
                 a.save = true
             }

@@ -42,6 +42,12 @@ test "who had the app before is not asked and has the right hand, also with noth
     }
 }
 
+test "who brings what was kept to a new phone is not asked, nor is one whose file holds something else" {
+    for saved in ["{}", "{\"searches\":[\"dogs\"]}", "{\"hand\":\"up\"}"] {
+        for new in [true, false] { assert first_hand(saved, new) == "right" }
+    }
+}
+
 test "the hand is changed in the settings" {
     let a = begun("{}", false)
     set_do(mut a, "settings", "")

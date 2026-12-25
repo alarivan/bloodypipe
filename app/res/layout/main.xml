@@ -20,7 +20,8 @@
             android:layout_gravity="center" android:padding="24dp" android:gravity="center" android:textColor="@color/text"
             android:textSize="18sp" android:textFontWeight="300" android:lineSpacingMultiplier="1.2"
             android:accessibilityLiveRegion="polite" android:visibility="gone" />
-        <EditText android:id="@+id/field" android:layout_width="match_parent" android:layout_height="wrap_content"
+        <!-- Not before Blood said whether there is something to ask first. -->
+        <EditText android:id="@+id/field" android:visibility="invisible" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginHorizontal="64dp" android:minHeight="48dp" android:background="@null" android:gravity="center"
             android:padding="0dp" android:includeFontPadding="false" android:hint="@string/search" android:textColorHint="@color/accent"
             android:textColor="@color/accent" android:textCursorDrawable="@drawable/caret" android:textFontWeight="200"

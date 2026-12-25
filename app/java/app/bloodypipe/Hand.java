@@ -21,7 +21,8 @@ final class Hand {
     static boolean isNew(Context context) {
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return info.firstInstallTime == info.lastUpdateTime;
+            // For a second user of the phone the first may be the later.
+            return info.firstInstallTime >= info.lastUpdateTime;
         } catch (PackageManager.NameNotFoundException e) {
             throw new AssertionError(e);
         }
