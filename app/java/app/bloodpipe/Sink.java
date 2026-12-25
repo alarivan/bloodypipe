@@ -44,6 +44,8 @@ final class Sink {
     private float from, by;
     /** Whether a finger has it; and where it was sent before the page was there. */
     private boolean holding, sent;
+    /** Whether it goes down by itself, or else up. */
+    private boolean sinking;
     private int seen;
 
     /** @param held whether a video is held, so that "back" only lets go of it */
@@ -115,8 +117,8 @@ final class Sink {
     /** "back" from the page: down the same way. */
     void down() {
         if (held.getAsBoolean()) Brain.it.tell("small");
-        else if (!holding && way == null && at == 0) {
-            page.preview(strip);
+        else if (!holding && (way == null ? at == 0 : !sinking)) {
+            if (way == null) page.preview(strip);
             settle(true);
         }
     }
@@ -144,12 +146,7 @@ final class Sink {
 
     /** The page stands where it belongs again, at once: it was closed, turned or made another. */
     void reset() {
-        if (way != null) {
-            way.removeAllListeners();
-            way.removeAllUpdateListeners();
-            way.cancel();
-            way = null;
-        }
+        halt();
         holding = false;
         if (at != 0) {
             at = 0;
@@ -158,7 +155,17 @@ final class Sink {
         tellShown();
     }
 
+    private void halt() {
+        if (way == null) return;
+        way.removeAllListeners();
+        way.removeAllUpdateListeners();
+        way.cancel();
+        way = null;
+    }
+
     private void settle(boolean down) {
+        halt();
+        sinking = down;
         float to = down ? 1 : 0;
         if (at == to) {
             arrived(down);

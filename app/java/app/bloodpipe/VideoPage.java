@@ -96,6 +96,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private boolean wordy;
     /** How long the comments were when more was asked for: once for each length. */
     private int askedAt;
+    /** Whether the list was scrolled by hand for this video: before that its comments stand at their start. */
+    private boolean scrolled;
     private final Line line;
     /** The lines at the end of what the channel wrote. */
     private final LinearLayout facts;
@@ -182,6 +184,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         list.setOnItemLongClickListener((l, row, i, id) -> Videos.hold(rows.getItem(i)));
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView l, int now) {
+                scrolled |= now != SCROLL_STATE_IDLE;
                 // A held video is let go.
                 if (now == SCROLL_STATE_TOUCH_SCROLL) Brain.it.tell("scrolled");
             }
@@ -197,7 +200,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         queueWords.set(R.style.Word_Small, (i, text, on) -> Brain.it.tell("order", Integer.toString(i)));
         newPlaylist = findViewById(R.id.new_playlist);
         naming = Naming.playlist(newPlaylist);
-        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, list, queueHead, wordRow);
+        menu = new Motion(choices, dim, (ViewGroup) newPlaylist, details, byline, list, queueHead, wordRow);
         previous = findViewById(R.id.previous);
         next = findViewById(R.id.next);
         previous.setOnClickListener(v -> {
@@ -351,8 +354,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         String open = playing.optString("word");
         boolean turned = !open.equals(word);
         if (turned) list.callOff();
-        if (!turned && open.equals("comments")) Anchor.set(list, rows, playing.optJSONArray("rows"));
+        // Replies were closed: at this length more may be asked for again.
+        if (playing.optJSONArray("rows").length() < rows.rows()) askedAt = 0;
+        if (!turned && scrolled && open.equals("comments")) Anchor.set(list, rows, playing.optJSONArray("rows"));
         else rows.set(playing.optJSONArray("rows"));
+        if (!turned && !scrolled && open.equals("comments")) list.setSelectionFromTop(0, 0);
         if (turned) {
             askedAt = 0;
             // The queue and the chapters open at the one playing, clear of the faded edge.
@@ -421,8 +427,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     private void open(long id, String image) {
+        // The way down was the video's before.
+        if (isOpen()) host.sink().reset();
         this.id = id;
         askedAt = 0;
+        scrolled = false;
         details.scrollTo(0, 0);
         still.setVisibility(VISIBLE);
         Pictures.show(still, image);
