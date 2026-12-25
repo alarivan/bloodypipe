@@ -723,3 +723,19 @@ test "the field for a new group closes once the group is named" {
     send(mut a, "join", "Science")
     assert a.frame().naming.is_none() && a.saved.followed[0].groups.contains("Science")
 }
+
+test "with the queue moving on, its page stays open but the comments of the video before do not" {
+    let a = searched()
+    for id in ["peSv5IT5Ve4", "HuP9HDzVJi8"] {
+        send(mut a, "hold", id)
+        send(mut a, "tab", "1")
+    }
+    send(mut a, "large", "")
+    a.more.comments.next = "MORE"
+    a.reading = "comments"
+    send(mut a, "next", "")
+    assert a.queue.at == 1 && page_open(a) == "about"
+    send(mut a, "read", "0")
+    send(mut a, "previous", "0")
+    assert a.queue.at == 0 && page_open(a) == "queue"
+}

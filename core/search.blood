@@ -19,6 +19,11 @@ pub struct Video {
     pub mark: bool = false
     /// It has a handle to drag it by.
     pub drag: bool = false
+    /// Of a comment: what it says, the times in that, "6 replies" to tap, and whether all of a long one is shown.
+    pub text: str = ""
+    pub times: Vec<Time> = []
+    pub replies: str = ""
+    pub whole: bool = false
 }
 
 struct Found {

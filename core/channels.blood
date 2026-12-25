@@ -357,6 +357,10 @@ fn lockup(v: std.json.Value) -> Option<Video> {
             under = under.slice(1, under.len())
         }
     }
+    // Beside a playing video YouTube writes the views as a bare number.
+    if under.len() > 1 && under[1].ends_with(" ago") && std.text.is_ascii_digit(under[0].byte(0)) && !under[0].contains(" ") {
+        under[0].push(" views")
+    }
     if marks.any({ m => m.lower() == "upcoming" }) { out.about = "Upcoming"; return .Some(move out) }
     if marks.any({ m => m.lower() == "live" }) { about.push("Live") }
     for m in marks { if m.contains(":") { about.push(m.clone()) } }

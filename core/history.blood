@@ -48,11 +48,12 @@ fn keep_history(mut a: App) {
 /// Closes the video, or makes way for another.
 fn leave(mut a: App) {
     if std.mem.take(mut a.playing) is .Some(p) { a.history.left = .Some(move p) }
+    a.more = More {}
 }
 
-fn opening(a: App, id: u64) -> Option<view Playing> from { a } {
-    if a.playing is .Some(p) && p.id == id { return .Some(p) }
-    if a.history.left is .Some(p) && p.id == id { return .Some(p) }
+fn opening(a: App, id: u64) -> Option<Playing> {
+    if a.playing is .Some(p) && p.id == id { return .Some(p.clone()) }
+    if a.history.left is .Some(p) && p.id == id { return .Some(p.clone()) }
     .None
 }
 

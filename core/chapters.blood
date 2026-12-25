@@ -1,0 +1,93 @@
+/// A video's chapters, and the times written in texts about it.
+namespace bloodpipe.core
+
+@derive(std.Json)
+pub struct Chapter {
+    /// The second it starts at.
+    pub at: u64 = 0
+    pub title: str = ""
+}
+
+/// A time in a text that can be jumped to.
+@derive(Copy, std.Json)
+pub struct Time {
+    /// Where it stands, as the host counts: in UTF-16.
+    pub from: u64 = 0
+    pub to: u64 = 0
+    /// The second it names.
+    pub at: u64 = 0
+}
+
+/// The chapters the channel made, or else those YouTube found, once each and in order.
+fn chapters(root: std.json.Value) -> Vec<Chapter> {
+    let made = markers(root, "engagement-panel-macro-markers-description-chapters")
+    if made.is_empty() { markers(root, "engagement-panel-macro-markers-auto-chapters") } else { made }
+}
+
+fn markers(root: std.json.Value, name: str) -> Vec<Chapter> {
+    let out: Vec<Chapter> = []
+    let .Some(panels) = root.get_view("engagementPanels") else { return out }
+    for i in 0..panels.len() {
+        let .Some(one) = child(panels, i) else { continue }
+        if words(one, "engagementPanelSectionListRenderer.panelIdentifier") != name { continue }
+        let .Some(all) = dig(one, "engagementPanelSectionListRenderer.content.macroMarkersListRenderer.contents") else { continue }
+        for j in 0..all.len() {
+            let .Some(c) = child(all, j) else { continue }
+            let .Some(m) = c.get_view("macroMarkersListItemRenderer") else { continue }
+            let .Some(at) = in_seconds(words(m, "timeDescription")) else { continue }
+            if out.is_empty() || at > out[out.len() - 1].at { out.push(Chapter { at, title: words(m, "title") }) }
+        }
+    }
+    out
+}
+
+/// "0:15", "12:07" or "1:02:03" in seconds.
+fn in_seconds(time: str) -> Option<u64> {
+    let parts = time.split(":")
+    if parts.len() < 2 || parts.len() > 3 { return .None }
+    let total: u64 = 0
+    for i in 0..parts.len() {
+        if parts[i].len() > 3 || (i > 0 && parts[i].len() != 2) { return .None }
+        let .Some(n) = (try std.num.parse_u64(parts[i])).ok() else { return .None }
+        if i > 0 && n > 59 { return .None }
+        total = total * 60 + n
+    }
+    .Some(total)
+}
+
+/// Whether "am" or "pm" follows.
+fn of_day(rest: str) -> bool {
+    let t = rest.trim_start()
+    if t.len() < 2 || !t.is_char_boundary(2) || (t.len() > 2 && std.text.is_ascii_alnum(t.byte(2))) { return false }
+    let word = t[0..2].lower()
+    word == "am" || word == "pm"
+}
+
+/// The times written in `text` that lie within a video `length` seconds long.
+fn times(text: str, length: u64) -> Vec<Time> {
+    let out: Vec<Time> = []
+    let i: u64 = 0
+    // What stands before `i`, in UTF-16.
+    let before: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if !std.text.is_ascii_digit(c) {
+            // One for each character, two for one past the first 65536.
+            if c < 0x80 || c >= 0xC0 { before += 1 }
+            if c >= 0xF0 { before += 1 }
+            i += 1
+            continue
+        }
+        let end = i
+        while end < text.len() && (std.text.is_ascii_digit(text.byte(end)) || text.byte(end) == ':') { end += 1 }
+        let to = end
+        while text.byte(to - 1) == ':' { to -= 1 }
+        // Not the end of a word, nor an hour of the day.
+        if !of_day(text[end..]) && (i == 0 || !std.text.is_ascii_alnum(text.byte(i - 1))) && in_seconds(text[i..to]) is .Some(at) && at < length {
+            out.push(Time { from: before, to: before + to - i, at })
+        }
+        before += end - i
+        i = end
+    }
+    out
+}

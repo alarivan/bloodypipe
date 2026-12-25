@@ -56,8 +56,10 @@
     <string name="clear">Clear search</string>
     <string name="forget">Forget %s</string>
     <string name="nothing">Nothing found</string>
+    <string name="loading">Loading…</string>
     <string name="back">Back</string>
     <string name="play">Play</string>
+    <string name="playing">Playing</string>
     <string name="pause">Pause</string>
     <string name="full">Fullscreen</string>
     <string name="small">Leave fullscreen</string>

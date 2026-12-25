@@ -24,8 +24,11 @@ pub struct Playing {
     pub start: u64 = 0
     /// It goes on where it was left.
     pub resumed: bool = false
-    /// What the channel wrote about it.
+    /// What the channel wrote about it, and the times in that which can be jumped to.
     pub text: str = ""
+    pub times: Vec<Time> = []
+    /// In seconds, once the player has answered; 0 for a live stream.
+    pub length: u64 = 0
     /// Its address, to share.
     pub link: str = ""
     /// The playback choices shown, none while closed, and what the player is to do; both made for each frame.
@@ -34,11 +37,14 @@ pub struct Playing {
     /// The words on its page and the rows of the open one, made for each frame too.
     pub tabs: Vec<Tab> = []
     pub rows: Vec<Video> = []
+    /// The rows are the replies to a comment.
+    pub inside: bool = false
+    /// Its chapters, to mark the time line with, and what is said at the end of `text`.
+    pub chapters: Vec<Chapter> = []
+    pub facts: Vec<Fact> = []
     /// In the strip under the lists, not on its page.
     pub small: bool = false
     pub automatic: Vec<Caption> = []
-    /// Its length in seconds as the player's answer has it; 0 before and for a live stream.
-    pub length: u64 = 0
     /// The queue came to it by itself: refused, it is passed over.
     pub passing: bool = false
     /// Another each time it is to go back to its start.
@@ -165,6 +171,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
     }
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     describe(mut p, root)
+    a.more.tags = tags(root)
     let video = p.video.id.clone()
     let url = words(root, "streamingData.hlsManifestUrl")
     if words(root, "playabilityStatus.status") == "OK" && !url.is_empty() {
@@ -173,6 +180,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
         a.queue.passed = 0
         learn(mut a)
+        ask_beside(mut a, video)
         // A live stream's would be the day it was announced.
         if is_live(root) { return }
         a.dating = new_id(mut a)
@@ -190,14 +198,23 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
 fn describe(mut p: Playing, root: std.json.Value) {
     let .Some(d) = dig(root, "videoDetails") else { return }
     p.text = words(d, "shortDescription")
-    p.channel_id = words(d, "channelId")
     if !is_live(root) { p.length = std.num.parse_u64(words(d, "lengthSeconds")) ?? 0 }
+    p.times = times(p.text, p.length)
+    p.channel_id = words(d, "channelId")
     if p.video.title.is_empty() { p.video.title = words(d, "title") }
     if p.video.channel.is_empty() { p.video.channel = words(d, "author") }
     if is_live(root) {
         // The list also knew how many are watching.
         if p.video.about.is_empty() { p.video.about = "Live" }
     } else if (try std.num.parse_u64(words(d, "viewCount"))).ok() is .Some(n) && n > 0 { p.video.about = views(n) }
+}
+
+fn tags(root: std.json.Value) -> str {
+    let out: Vec<str> = []
+    if dig(root, "videoDetails.keywords") is .Some(all) {
+        for i in 0..all.len() { if child(all, i) is .Some(k) && k.as_str() is .Some(s) { out.push(s) } }
+    }
+    std.text.join(out, ", ")
 }
 
 fn is_live(root: std.json.Value) -> bool { dig(root, "videoDetails.isLive") is .Some(live) && (live.as_bool() ?? false) }
@@ -231,6 +248,7 @@ fn views(n: u64) -> str {
 /// The web player's answer: adds the day, "Nov 10, 2014".
 fn dated(mut a: App, body: [u8]) {
     let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    a.more.category = words(root, "microformat.playerMicroformatRenderer.category")
     let when = words(root, "microformat.playerMicroformatRenderer.publishDate")
     if when.len() < 10 || !when.is_char_boundary(10) { return }
     let d = std.time.parse_date(when[0..10]) catch { std.Malformed { .. } => return }
