@@ -14,7 +14,8 @@ import UIKit
     private let look = Look.page
     let ground = CAGradientLayer()
     let picture = Picture.it
-    private let shade = Gradient([0xB00C1317, 0x900C1317, 0xD00C1317]), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
+    /// Darkens the picture a little in fullscreen while the controls show; light and even, so it stays well visible.
+    private let shade = UIView(), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
     private let jump: Jump, gauge: Gauge, captions = Captions(), levels: Levels
     private let name, at, length, title, channel, about: UILabel
     private let why: UILabel
@@ -176,6 +177,8 @@ import UIKit
         // From back to front.
         for v in [picture, shade, dim, jump, captions, name, details, queueHead, list, words, why, choices, naming, at, length, back, pause,
                   previous, onward, choose, full, chapter, line, fold, again, gauge, levels.volume] as [UIView] { addSubview(v) }
+        shade.backgroundColor = UIColor(0x730C1317)
+        shade.isUserInteractionEnabled = false
         shade.alpha = 0
 
         let once = UITapGestureRecognizer(target: self, action: #selector(tapped)), twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
@@ -345,12 +348,24 @@ import UIKit
             host?.sink.reset()
             // The field for a playlist's name has no place there.
             endEditing(true)
-        } else { gauge.hide() }
+        } else {
+            gauge.hide()
+            // Not over the page, not even on its way out.
+            shade.layer.removeAllAnimations()
+            shade.alpha = 0
+        }
         isFull = on
         full.setImage((on ? Sign.small : .full).image(look.accent), for: .normal)
         full.accessibilityLabel = on ? "Leave fullscreen" : "Fullscreen"
         for v in [at, length] { v.textColor = on ? look.accent : look.soft }
         chapter.setTitleColor(on ? look.accent : look.soft, for: .normal)
+        // The shade is light: over a bright picture the thin letters need a little more.
+        for v in [name, at, length, chapter.titleLabel, again.titleLabel] {
+            v?.layer.shadowColor = UIColor.black.cgColor
+            v?.layer.shadowOffset = .zero
+            v?.layer.shadowRadius = 3
+            v?.layer.shadowOpacity = on ? 1 : 0
+        }
         // There it only says where one is.
         chapter.isUserInteractionEnabled = !on
         ground.isHidden = on
@@ -622,7 +637,7 @@ import UIKit
             // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
             let high = min((w - safe.left - safe.right) / shape, !choosing && h > 560 ? h / 2 : h / 3).rounded(), y = safe.top + high
             film(safe.left, safe.top, w - safe.right, y)
-            for v in [jump, shade] as [UIView] { put(v, 0, safe.top, w, y) }
+            put(jump, 0, safe.top, w, y)
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
             let foot = foot0 - 32, times = foot - 46, headed = choosing || word != "about"
             // The words end where the line can be touched.
@@ -665,15 +680,18 @@ import UIKit
             below(again, (left + right) / 2, times + line1 / 2 - 16, right - left)
             below(chapter, (left + right) / 2, times + line1 / 2 - 16, right - left - 2 * (beside + long + 8))
         }
-        gauge.center = CGPoint(x: w / 2, y: h / 2)
+        gauge.place()
         let p = CGRect(x: picture.center.x - picture.bounds.width / 2, y: picture.center.y - picture.bounds.height / 2, width: picture.bounds.width, height: picture.bounds.height)
         captions.fit(p.size)
         let low = isFull && revealed ? min(p.maxY, h - max(safe.bottom, 12) - 76) : p.maxY
         put(captions, p.minX, p.minY, isFull && choosing ? min(p.maxX, right - 270) : p.maxX, low - 8)
-        let high = why.high(p.width - 48) + 48
-        // Above the signs for the next and the one before, which a queue has there.
-        let up = isFull && now?.queue != nil ? high / 2 + 32 : 0
-        put(why, p.minX + 24, p.midY - up - high / 2, p.maxX - 24, p.midY - up + high / 2)
+        // In fullscreen as wide as the screen: beside a tall picture there is room as well.
+        let from = isFull ? left + 40 : p.minX + 24, to = isFull ? right - 40 : p.maxX - 24, high = why.high(to - from)
+        // There above the signs for the next and the one before, which a queue has in the middle, and never off the top.
+        let over = isFull ? max(safe.top + 8, now?.queue != nil ? p.midY - 56 - high : p.midY - high / 2) : p.midY - high / 2
+        put(why, from, over - 24, to, over + high + 24)
+        // It has the title's place first.
+        name.isHidden = isFull && !why.isHidden && over < name.frame.maxY
         if !isFull { write(right - left) }
         host?.sink.laid()
     }

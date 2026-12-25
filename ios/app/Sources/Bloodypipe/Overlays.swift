@@ -116,6 +116,7 @@ import UIKit
     private let sign = UIImageView(), words = UILabel()
     private let look: Palette
     private var hiding: Timer?
+    private var right = false
 
     init(_ look: Palette) {
         self.look = look
@@ -147,7 +148,10 @@ import UIKit
     required init?(coder: NSCoder) { fatalError() }
 
     /// - Parameter level: 0 to 1: how far the ring is filled
-    func show(_ icon: Sign, _ level: CGFloat, _ text: String) {
+    /// - Parameter right: the half of the picture it stands on, the finger's
+    func show(_ icon: Sign, _ level: CGFloat, _ text: String, right: Bool) {
+        self.right = right
+        place()
         sign.image = icon.image(look.accent)
         words.text = text
         CATransaction.begin()
@@ -156,6 +160,12 @@ import UIKit
         CATransaction.commit()
         hiding?.invalidate()
         if alpha < 1 { UIView.animate(withDuration: 0.1) { self.alpha = 1 } }
+    }
+
+    /// In the middle of its half.
+    func place() {
+        guard let b = superview?.bounds else { return }
+        center = CGPoint(x: b.width * (right ? 0.75 : 0.25), y: b.height / 2)
     }
 
     /// The finger is gone: a moment longer, then away.
@@ -243,7 +253,7 @@ import UIKit
 
     private func write() {
         let percent = String(Int((100 * level).rounded()))
-        if sound { gauge.show(level == 0 ? .muted : .speaker, level, percent) } else { gauge.show(.sun, level, level == 0 ? "auto" : percent) }
+        if sound { gauge.show(level == 0 ? .muted : .speaker, level, percent, right: true) } else { gauge.show(.sun, level, level == 0 ? "auto" : percent, right: false) }
     }
 }
 
