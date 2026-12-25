@@ -110,7 +110,7 @@ fn page_words(a: App) -> Vec<str> {
     if coming || !a.more.related.is_empty() { out.push("related") }
     // A file may bring nothing of it. What the date's answer says too is waited for.
     let told = if a.playing is .Some(p) { !p.text.is_empty() || (a.dating > 0 && p.state != "failed") } else { false }
-    if a.iphone || coming || told || !facts(a).is_empty() { out.push("about") }
+    if coming || told || !facts(a).is_empty() { out.push("about") }
     if !a.more.chapters.is_empty() { out.push("chapters") }
     if !a.queue.clips.is_empty() { out.push("queue") }
     out
@@ -119,14 +119,11 @@ fn page_words(a: App) -> Vec<str> {
 /// The open word: the one chosen, or none when none was or it is gone; then there is only the player.
 fn page_open(a: App) -> str {
     let all = page_words(a)
-    if all.contains(a.reading) { a.reading.clone() }
-    // shortcut: the iPhone's page still opens with the first, until it is built the same way.
-    else if a.iphone { all[0].clone() } else { "" }
+    if all.contains(a.reading) { a.reading.clone() } else { "" }
 }
 
 /// The menu behind the arrow goes: something of it was chosen, or something else takes its place.
-/// shortcut: the iPhone's words stay, until its page is built the same way.
-fn fold(mut a: App) { if !a.iphone { a.unfolded = false } }
+fn fold(mut a: App) { a.unfolded = false }
 
 /// The rows of the open word; none for `about`.
 fn page_rows(a: App) -> Vec<Video> {
@@ -149,11 +146,10 @@ fn page_rows(a: App) -> Vec<Video> {
 }
 
 /// A tap on a word, by its place: it opens, and the open one closes.
-/// shortcut: on the iPhone it stays open, until its page is built the same way.
 fn read(mut a: App, i: u64) {
     let all = page_words(a)
     if i >= all.len() { return }
-    a.reading = if all[i] == page_open(a) && !a.iphone { "" } else { all[i].clone() }
+    a.reading = if all[i] == page_open(a) { "" } else { all[i].clone() }
     fold(mut a)
 }
 

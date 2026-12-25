@@ -103,6 +103,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private final View sheet;
     private final ImageButton fold;
     private boolean unfolded;
+    /** What was last asked of the menu, or said of it by Blood: a second tap may come before the answer to the first. */
+    private boolean wanted;
     private final Runnable faint;
     /** How long the comments were when more was asked for: once for each length. */
     private int askedAt;
@@ -179,7 +181,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         });
 
         fold = findViewById(R.id.fold);
-        fold.setOnClickListener(v -> Brain.it.tell("unfold", unfolded ? "shut" : "open"));
+        fold.setOnClickListener(v -> unfold(!wanted));
         fold.setOnTouchListener(new Aside(line));
         Spot.behind(fold);
         faint = () -> fold.animate().alpha(FAINT).setDuration(600);
@@ -415,6 +417,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         // A foot that goes keeps its words.
         if (lines != null) newPlaylist.findViewById(R.id.download).setVisibility(keep ? VISIBLE : GONE);
         boolean wordy = tabs.length() > 0, menued = playing.optBoolean("unfolded");
+        wanted = menued;
         if (choosing != chosen || picking != (lines != null) || adding != add || typing != named || queued != (queue != null) || turned || this.wordy != wordy || unfolded != menued) {
             // Only then are they called for; other words below the picture change nothing about them.
             boolean call = another || choosing != chosen;
@@ -492,7 +495,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         host.sink().reset();
         // Back again, the open word starts where it should.
         word = "";
-        wordy = unfolded = false;
+        wordy = unfolded = wanted = false;
         drawer.stand(false, false);
         removeCallbacks(sink);
         if (isFull) host.full(false, true);
@@ -607,7 +610,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     void slideMenu() {
         drawer.grab();
         // What is in it comes from Blood.
-        Brain.it.tell("unfold", "open");
+        unfold(true);
     }
 
     void slideMenu(float y) {
@@ -620,15 +623,20 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         if (!drawer.held()) return;
         boolean up = drawer.drop(speed);
         drawer.stand(up, true);
-        Brain.it.tell("unfold", up ? "open" : "shut");
+        unfold(up);
+    }
+
+    private void unfold(boolean open) {
+        wanted = open;
+        Brain.it.tell("unfold", open ? "open" : "shut");
     }
 
     boolean unfolded() {
-        return unfolded;
+        return wanted;
     }
 
     private void closeMenu() {
-        if (unfolded) Brain.it.tell("unfold", "shut");
+        if (wanted) unfold(false);
     }
 
     void setEdge(Insets edge) {
@@ -640,7 +648,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         // The playlists' lines go as the choices do.
         if (choosing) Brain.it.tell("choices_back");
         else if (isFull) host.full(false, shape > 1);
-        else if (unfolded) closeMenu();
+        else if (wanted) closeMenu();
         else host.sink().down();
     }
 

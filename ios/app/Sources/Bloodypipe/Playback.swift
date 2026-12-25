@@ -41,6 +41,8 @@ import VideoToolbox
     /// What Blood last heard of this video.
     private var told: Found?
     private var looping = false
+    /// Runs while it goes from its end to its start by itself, for which iOS stops it for a moment.
+    private var round: Timer?
     private(set) var ended = false
     /// Whether a screen is there to see the picture, or the popup.
     private var seen = true
@@ -181,6 +183,10 @@ import VideoToolbox
     /// Whether it is set to play, as a pause button shows.
     var on: Bool { going && !ended && !failed }
     var playing: Bool { player.timeControlStatus == .playing }
+    /// The same to who looks on: the short stop between two rounds is none. One that lasts longer is.
+    var runs: Bool { playing || round != nil && on }
+    /// Whether what is there broke off, or was given up.
+    var broken: Bool { brokeTold || failed }
     var waiting: Bool { !failed && (item?.status != .readyToPlay || player.timeControlStatus == .waitingToPlayAtSpecifiedRate) }
     /// Whether there is something to play.
     var begun: Bool { item != nil && !failed }
@@ -331,6 +337,8 @@ import VideoToolbox
         wished = nil
         master = nil
         rewound = now?.rewound ?? 0
+        round?.invalidate()
+        round = nil
         ended = false
         interrupted = false
         player.pause()
@@ -509,6 +517,13 @@ import VideoToolbox
 
     private func finished() {
         if looping {
+            round?.invalidate()
+            round = .scheduledTimer(withTimeInterval: 1, repeats: false) { _ in
+                main {
+                    Playback.it.round = nil
+                    Playback.it.news()
+                }
+            }
             stayAwake()
             seek(0)
             player.play()

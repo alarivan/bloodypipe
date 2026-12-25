@@ -3,10 +3,8 @@ import UIKit
 /// A video on night water: the picture above, what moves it near the thumb. In fullscreen the picture is everything.
 @MainActor final class Page: UIView, UIGestureRecognizerDelegate {
     private static let jumps = 10
-    /// How long the controls stay in fullscreen.
-    private static let shownSeconds = 3.0
-    /// How far into a video that went on "start over" is offered.
-    private static let againSeconds = 8.0
+    /// How long the controls stay in fullscreen; and once a video starts or goes on.
+    private static let shownSeconds = 3.0, startedSeconds = 0.6
     /// Past this, "previous" has the start to go back to; Blood counts the same five seconds.
     private static let begunSeconds = 6.0
 
@@ -14,19 +12,26 @@ import UIKit
     private let look = Look.page
     let ground = CAGradientLayer()
     let picture = Picture.it
-    private let shade = Gradient([0xB00C1317, 0x900C1317, 0xD00C1317]), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
+    /// Darkens the picture a little in fullscreen while the controls show; light and even, so it stays well visible.
+    private let shade = UIView(), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
     private let jump: Jump, gauge: Gauge, captions = Captions(), levels: Levels
-    private let name, at, length, title, channel, about: UILabel
+    private let name = Name()
+    private let at, length, channel, about: UILabel
     private let why: UILabel
     private let details = Fading(), text = Linked()
     private var facts: [(UILabel, UILabel)] = []
-    private let byline = UIView(), by = Press()
-    private var plus, popup, share, browser: Press!
+    /// The channel, under the name.
+    private let by = Press()
+    private var visit, plus, popup, share, browser: Tool!
+    private var drawer: Drawer!
     private let words: TabRow, list: Rows, queueHead = UIView(), place: UILabel, queueWords: TabRow
     private let naming: Naming, choices: Choices
     private let line: Line
-    private var chapter, again: Press!
-    private var back, previous, onward, choose, full, fold: Press!
+    private var chapter: Press!
+    private var back, previous, onward, choose, full: Press!
+    /// Opens the menu and closes it; faint when it was not used for a moment.
+    private var arrow: Arrow!
+    private var resting: Timer?
     private var pause: PlayPause!
     private var menu: Motion!
 
@@ -36,30 +41,35 @@ import UIKit
     private var now: Playing?
     /// Whether playlists' lines stand as the choices, "new playlist" under them, and a name is typed.
     private var choosing = false, picking = false, adding = false, typing = false
-    /// The open word, and whether the words are shown.
-    private var word = "", wordy = false
+    /// The open word, whether there are words to show, and whether the menu stands.
+    private var word = "", wordy = false, unfolded = false
     /// What all that stands on the page goes by.
     private var arranged: [Bool] = []
     /// How long the comments were when more was asked for: once for each length.
     private var askedAt = 0
     private var revealed = true, dragging = false
-    /// Whether "start over" is offered, and the place the video went on from.
-    private var offered = false, from = 0.0
+    /// Whether it played when last looked at; and whether, the next time it does, it was begun, and has not just caught up.
+    private var played = false, starting = false
     private var hiding: Timer?, tick: Timer?
     private var shape: CGFloat = 16 / 9
+    /// Whether the shape is still to be told: until then it is taken to be wide.
+    private var unshaped = false
     /// How far the keyboard comes up.
     var keyboard: CGFloat = 0 { didSet { if keyboard != oldValue { setNeedsLayout() } } }
-    private var sinking = false, sliding: CGFloat = 0
+    /// What a finger sliding up or down has: the menu, the page itself, or else brightness and volume; and where it was last.
+    private var menuing = false, sinking = false, sliding: CGFloat = 0
+    /// Where on the screen it came down: iOS counts only from where it took it for a slide.
+    private var landed = CGPoint.zero
 
     init(_ host: Home) {
         self.host = host
         jump = Jump(look)
         gauge = Gauge(look)
         levels = Levels(gauge)
-        name = label(18, look.text, .light)
+        name.font = font(18, .light)
+        name.textColor = look.text
         at = label(13, look.soft, digits: true)
         length = label(13, look.soft, digits: true)
-        title = label(22, look.text, .light, lines: 0)
         channel = label(15, look.text)
         about = label(13, look.soft, lines: 0)
         why = label(16, look.accent, .light, lines: 0)
@@ -77,7 +87,10 @@ import UIKit
         ground.colors = [look.waterTop.cgColor, look.waterBottom.cgColor]
         layer.addSublayer(ground)
         build()
-        NotificationCenter.default.addObserver(self, selector: #selector(changed), name: Playback.changed, object: nil)
+        // The app back in front may have a turn to make up for.
+        for n in [Playback.changed, UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(changed), name: n, object: nil)
+        }
         for n in [UIAccessibility.voiceOverStatusDidChangeNotification, UIAccessibility.switchControlStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(aided), name: n, object: nil)
         }
@@ -87,21 +100,29 @@ import UIKit
 
     private func build() {
         let tell = { (t: String) in { Brain.it.tell(t) } }
-        plus = signButton(.plus, look.accent, "Save", tell("add"))
-        popup = signButton(.popup, look.accent, "Popup") { [weak self] in self?.picture.pop() }
-        share = signButton(.share, look.accent, "Share") { [weak self] in if let self, let now, let url = URL(string: now.link) { host?.share([url], from: share) } }
-        browser = signButton(.browser, look.accent, "Open in browser") { [weak self] in
-            if let link = self?.now?.link, let url = URL(string: link) { browse(url) }
+        visit = Tool(.person, "Channel", look, tell("channel"))
+        plus = Tool(.plus, "Save", look, tell("add"))
+        popup = Tool(.popup, "Popup", look) { [weak self] in
+            self?.closeMenu()
+            self?.picture.pop()
         }
+        share = Tool(.share, "Share", look) { [weak self] in
+            // The menu goes, and what it came from stays.
+            if let self, let now, let url = URL(string: now.link) { host?.share([url], from: arrow) }
+            self?.closeMenu()
+        }
+        browser = Tool(.browser, "Browser", look, says: "Open in browser") { [weak self] in
+            if let link = self?.now?.link, let url = URL(string: link) { browse(url) }
+            self?.closeMenu()
+        }
+        drawer = Drawer(look, words, [visit, plus, popup, share, browser])
         by.tint = look.blank
-        by.accessibilityTraits = .button
         by.onTap(tell("channel"))
         for v in [channel, about] {
             v.isAccessibilityElement = false
             by.addSubview(v)
         }
-        for v in [by, plus, popup, share, browser] as [UIView] { byline.addSubview(v) }
-        for v in [title, byline, text] { details.addSubview(v) }
+        details.addSubview(text)
         details.contentInsetAdjustmentBehavior = .never
         details.showsVerticalScrollIndicator = false
 
@@ -135,16 +156,18 @@ import UIKit
         onward = signButton(.next, look.accent, "Next") { [weak self] in Brain.it.tell("next"); self?.reveal(true) }
         choose = signButton(.choices, look.accent, "Playback choices", tell("choices"))
         full = signButton(.full, look.accent, "Fullscreen") { [weak self] in if let self { host?.full(!isFull, wide: shape > 1) } }
-        fold = signButton(.up, look.accent, "Show what else there is", tell("unfold"))
+        arrow = Arrow()
+        arrow.adjustsImageWhenHighlighted = false
+        arrow.accessibilityLabel = "Menu"
+        arrow.onTap { [weak self] in if let self, arrow.tapped { unfold(!unfolded) } }
+        arrow.free = { [weak self] in self?.line.isEnabled == true }
+        arrow.onAlong = { [weak self] in self?.line.lead($0, begins: $1) }
+        arrow.onLet = { [weak self] in self?.line.leave() }
         pause = PlayPause(small: false, look) { [weak self] in
             Brain.it.tell("let_go")
             Playback.it.toggle()
-            self?.reveal(true)
-        }
-        again = wordButton("start over", 13, look) { [weak self] in
-            Playback.it.seek(0)
-            self?.offered = false
-            self?.reveal(true)
+            // Once it plays, they follow that.
+            if !Playback.it.on { self?.reveal(true) }
         }
         chapter = wordButton("", 13, look, tell("chapters"))
         chapter.contentEdgeInsets = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
@@ -170,12 +193,14 @@ import UIKit
         }
         line.onStep = { by in Playback.it.jump(Double(by * Page.jumps)) }
         for v in [at, length] { v.isAccessibilityElement = false }
-        name.accessibilityTraits = .header
+        name.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedName)))
 
-        menu = Motion(choices, shade: dim, foot: naming, under: [details, byline, list, queueHead, words])
+        menu = Motion(choices, shade: dim, foot: naming, under: [details, by, list, queueHead])
         // From back to front.
-        for v in [picture, shade, dim, jump, captions, name, details, queueHead, list, words, why, choices, naming, at, length, back, pause,
-                  previous, onward, choose, full, chapter, line, fold, again, gauge, levels.volume] as [UIView] { addSubview(v) }
+        for v in [picture, shade, dim, jump, captions, name, by, details, queueHead, list, drawer, why, choices, naming, at, length, back, pause,
+                  previous, onward, choose, full, chapter, line, arrow, gauge, levels.volume] as [UIView] { addSubview(v) }
+        shade.backgroundColor = UIColor(0x730C1317)
+        shade.isUserInteractionEnabled = false
         shade.alpha = 0
 
         let once = UITapGestureRecognizer(target: self, action: #selector(tapped)), twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
@@ -200,11 +225,7 @@ import UIKit
         guard let playing else { close(); return }
         now = playing
         let another = id != playing.id
-        if another {
-            open(playing)
-            offered = playing.resumed
-            from = Double(playing.start)
-        }
+        if another { open(playing) }
         if picture.superview !== self {
             insertSubview(picture, belowSubview: shade)
             picture.transform = .identity
@@ -213,17 +234,23 @@ import UIKit
         }
         let failed = playing.state == "failed"
         picture.show(playing, failed: failed)
-        title.text = playing.video.title
         name.text = playing.video.title
         channel.text = playing.video.channel
         about.text = playing.video.about
         by.accessibilityLabel = [playing.video.channel, playing.video.about].filter { !$0.isEmpty }.joined(separator: ", ")
+        // A file or a video that failed does not say whose it is.
+        by.isEnabled = !playing.channel_id.isEmpty
+        by.accessibilityTraits = by.isEnabled ? .button : .staticText
         text.say(playing.text, playing.times, font(14), look.soft, link: look.text)
         note(playing.facts)
         line.gaps = playing.chapters.map { Double($0.at) }
         // Nothing to share before there is an address.
-        for b in [share, browser, plus] { b?.isHidden = playing.link.isEmpty }
-        popup.isHidden = !Picture.popups || failed
+        for b in [share, browser, plus] { b?.still = playing.link.isEmpty }
+        popup.place = Picture.popups && !failed
+        // While it loads the channel's place is kept, so nothing moves under the finger.
+        visit.still = playing.channel_id.isEmpty
+        visit.place = !visit.still || playing.state == "loading"
+        drawer.setNeedsLayout()
         able()
         why.text = !failed ? "" : playing.why.isEmpty ? "Couldn't reach YouTube.\nTap to try again." : playing.why
         if failed && why.isHidden { UIAccessibility.post(notification: .announcement, argument: why.text) }
@@ -231,8 +258,12 @@ import UIKit
         why.isHidden = !failed
         for b in [pause, choose] as [Press?] { b?.isEnabled = !failed }
         // Over the picture the words stand where the pause sign does.
-        if other, isFull { reveal(revealed) }
-        words.show(playing.tabs)
+        if other, isFull { controls() }
+        // Those that go are seen out.
+        if !playing.tabs.isEmpty || playing.unfolded {
+            words.show(playing.tabs)
+            words.isHidden = playing.tabs.isEmpty
+        }
         let turned = another || playing.word != word
         var opens: Int?
         if turned { list.callOff() }
@@ -247,6 +278,8 @@ import UIKit
             opens = playing.word == "chapters" ? max(0, list.here) : list.marked
         }
         let options = frame.lines ?? playing.choices, chosen = frame.lines != nil || !options.isEmpty, named = frame.lines != nil && frame.naming != nil
+        // Only then are the controls called for; other words below the picture change nothing about them.
+        let call = another || choosing != chosen
         menu.still = another
         menu.fill(chosen ? options : nil, frame.depth)
         if let queue = playing.queue {
@@ -256,21 +289,21 @@ import UIKit
         }
         // A foot that goes keeps its words.
         if frame.lines != nil { naming.keep(frame.download) }
-        // One word alone chooses nothing.
-        let several = playing.tabs.count > 1
-        if several && !wordy { DispatchQueue.main.async { self.words.seeOpen() } }
+        // Shown anew, the row starts at its first word.
+        if !playing.tabs.isEmpty && !wordy { DispatchQueue.main.async { self.words.seeOpen() } }
         choosing = chosen
         picking = frame.lines != nil
         adding = frame.add
         typing = named
-        wordy = several
+        wordy = !playing.tabs.isEmpty
+        unfolded = playing.unfolded
         word = playing.word
-        fold.accessibilityLabel = wordy ? "Hide the words" : "Show what else there is"
-        UIView.animate(withDuration: another ? 0 : 0.18, delay: 0, options: .allowUserInteraction) { self.fold.transform = self.wordy ? CGAffineTransform(rotationAngle: .pi) : .identity }
         naming.show(picking ? frame.naming : nil)
-        let state = [choosing, picking, adding, typing, wordy, playing.queue != nil, playing.several]
-        // Not for each word from Blood: in fullscreen the controls come with it.
-        if turned || state != arranged { arrange() } else {
+        let state = [choosing, picking, adding, typing, wordy, unfolded, playing.queue != nil, playing.link.isEmpty]
+        if turned || state != arranged {
+            arrange()
+            if call { reveal(true) }
+        } else {
             for b in [onward, choose] as [Press] where b.alpha > 0 { b.alpha = b.isEnabled ? 1 : 0.3 }
             setNeedsLayout()
         }
@@ -291,8 +324,14 @@ import UIKit
         askedAt = 0
         details.contentOffset = .zero
         shape = Playback.it.shape ?? 16 / 9
+        unshaped = true
         line.now = 0
+        line.letGo()
+        dragging = false
+        name.numberOfLines = 1
         pause.forget()
+        played = Playback.it.runs
+        starting = !played
         captions.write()
         isHidden = false
         revealed = true
@@ -305,6 +344,9 @@ import UIKit
         host?.sink.reset()
         // Back again, the open word starts where it should.
         word = ""
+        wordy = false
+        unfolded = false
+        drawer.stand(false, softly: false)
         hiding?.invalidate()
         tick?.invalidate()
         if isFull { host?.full(false, wide: true) }
@@ -345,37 +387,60 @@ import UIKit
             host?.sink.reset()
             // The field for a playlist's name has no place there.
             endEditing(true)
-        } else { gauge.hide() }
+        } else {
+            gauge.hide()
+            // Not over the page, not even on its way out.
+            shade.layer.removeAllAnimations()
+            shade.alpha = 0
+        }
         isFull = on
         full.setImage((on ? Sign.small : .full).image(look.accent), for: .normal)
         full.accessibilityLabel = on ? "Leave fullscreen" : "Fullscreen"
         for v in [at, length] { v.textColor = on ? look.accent : look.soft }
         chapter.setTitleColor(on ? look.accent : look.soft, for: .normal)
+        // The shade is light: over a bright picture the thin letters need a little more.
+        for v in [name, at, length, chapter.titleLabel] {
+            v?.layer.shadowColor = UIColor.black.cgColor
+            v?.layer.shadowOffset = .zero
+            v?.layer.shadowRadius = 3
+            v?.layer.shadowOpacity = on ? 1 : 0
+        }
         // There it only says where one is.
         chapter.isUserInteractionEnabled = !on
         ground.isHidden = on
         backgroundColor = on ? .black : nil
         arrange()
+        reveal(true)
     }
 
     /// What stands where follows from fullscreen and whether the choices are open.
     private func arrange() {
         let reading = !isFull && !choosing
-        // The channel and the buttons head the comments and the related videos; in `about` they stand in the text.
-        let to: UIView = reading && (word == "comments" || word == "related") ? self : details
-        if byline.superview !== to {
-            // On its way down it fades by itself only as a part of the page.
-            byline.layer.removeAnimation(forKey: "fade")
-            if to === self { insertSubview(byline, belowSubview: why) } else { to.addSubview(byline) }
+        by.isHidden = isFull
+        details.isHidden = isFull || word != "about"
+        list.isHidden = isFull || word.isEmpty || word == "about"
+        queueHead.isHidden = isFull || word != "queue"
+        for v in [by, details, list, queueHead] as [UIView] { v.isUserInteractionEnabled = reading }
+        // What the menu covers is not to be found under it.
+        for v in [details, list, queueHead] as [UIView] { v.accessibilityElementsHidden = unfolded }
+        // What goes down stays as it is; a held video has words alone. Where other things take its place it is gone at once.
+        let up = reading && (wordy || unfolded)
+        if up { drawer.tooled = unfolded }
+        setNeedsLayout()
+        if up { layoutIfNeeded() }
+        if up != drawer.open, reading { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
+        drawer.stand(up, softly: reading)
+        // A held video's words stand where it would; and a link that was none has nothing to offer but the queue.
+        arrow.isHidden = !(reading && (unfolded || !wordy) && (now?.queue != nil || now?.link.isEmpty == false))
+        arrow.setImage((unfolded ? Sign.shut : .up).image(look.accent), for: .normal)
+        arrow.accessibilityValue = unfolded ? "open" : "closed"
+        resting?.invalidate()
+        UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.arrow.alpha = 1 }
+        if !arrow.isHidden, !unfolded {
+            resting = .scheduledTimer(withTimeInterval: Page.shownSeconds, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { UIView.animate(withDuration: 0.6, delay: 0, options: .allowUserInteraction) { self?.arrow.alpha = 0.4 } }
+            }
         }
-        let gone = isFull
-        details.isHidden = gone || word != "about"
-        list.isHidden = gone || word == "about"
-        for v in [details, list] as [UIView] { v.isUserInteractionEnabled = reading }
-        fold.isHidden = !(reading && now?.several == true)
-        queueHead.isHidden = gone || word != "queue"
-        words.isHidden = gone || !wordy
-        words.isUserInteractionEnabled = reading
         // The lines come one by one, those that are in sight.
         if choosing {
             setNeedsLayout()
@@ -384,28 +449,45 @@ import UIKit
         menu.stand(choosing, shaded: isFull, footed: picking && adding && !isFull)
         // Over the picture it is brighter than as the choices' heading.
         name.textColor = isFull ? look.accent : look.text
-        reveal(true)
+        controls()
         setNeedsLayout()
     }
 
     func goBack() {
         // The playlists' lines go as the choices do.
-        if choosing { Brain.it.tell("choices_back") } else if isFull { host?.full(false, wide: shape > 1) } else { host?.sink.down() }
+        if choosing { Brain.it.tell("choices_back") } else if isFull { host?.full(false, wide: shape > 1) } else if unfolded { closeMenu() } else { host?.sink.down() }
+    }
+
+    private func closeMenu() { if unfolded { unfold(false) } }
+
+    /// Known here at once: the next tap may come before Blood's answer.
+    private func unfold(_ open: Bool) {
+        unfolded = open
+        Brain.it.tell("unfold", open ? "open" : "shut")
     }
 
     /// In fullscreen the controls show for a moment; otherwise, and while choosing, they stay.
-    private func reveal(_ show: Bool) {
+    private func reveal(_ show: Bool, for moment: Double? = nil) {
         hiding?.invalidate()
         revealed = show || !isFull || choosing
+        controls()
+        // The captions make way for the controls.
+        if isFull { setNeedsLayout() }
+        // A screen reader's finger has no eye to see them go, and a switch could not bring them back.
+        guard isFull, !choosing, revealed, !dragging, Playback.it.runs, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
+        hiding = .scheduledTimer(withTimeInterval: moment ?? Page.shownSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(false) } }
+    }
+
+    /// Which of the controls stand there, while they are revealed.
+    private func controls() {
         let queued = now?.queue != nil
-        for v in [shade, name, line, at, length, chapter, again, back, previous, pause, onward, choose, full] as [UIView] {
+        for v in [shade, name, line, at, length, chapter, back, previous, pause, onward, choose, full] as [UIView] {
             var seen = revealed
             switch v {
             case shade: seen = seen && isFull
-            case again: seen = seen && offered
             // On the page it heads the choices or a list; in fullscreen the choices take its room, and the middle.
             // While a name is typed its field may stand where the title would.
-            case name: seen = seen && !typing && (isFull ? !choosing : choosing || word != "about")
+            case name: seen = seen && !typing && !(isFull && choosing)
             case pause: seen = seen && !(isFull && (choosing || !why.isHidden))
             case previous, onward: seen = seen && queued && !(isFull && choosing)
             default: break
@@ -413,17 +495,12 @@ import UIKit
             let faint = (v === onward && !onward.isEnabled) || (v === choose && !choose.isEnabled)
             let to: CGFloat = seen ? faint ? 0.3 : 1 : 0
             // Unseen, it is not there to be tapped.
-            v.isUserInteractionEnabled = seen && v !== shade && v !== name && !(v === chapter && isFull)
+            v.isUserInteractionEnabled = seen && v !== shade && (v !== name || name.more) && !(v === chapter && isFull)
             v.accessibilityElementsHidden = !seen
             v.isAccessibilityElement = seen && v !== shade && v !== at && v !== length
             if v.alpha != to { UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { v.alpha = to } }
         }
         time()
-        // The captions make way for the controls.
-        if isFull { setNeedsLayout() }
-        // A screen reader's finger has no eye to see them go, and a switch could not bring them back.
-        guard isFull, !choosing, revealed, !dragging, Playback.it.playing, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return }
-        hiding = .scheduledTimer(withTimeInterval: Page.shownSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(false) } }
     }
 
     private func able() {
@@ -439,19 +516,39 @@ import UIKit
             shape = s
             setNeedsLayout()
         }
+        // After a tall video in the queue the screen is turned for a wide one; it stays so for a tall one after that. Away
+        // from the app iOS turns nothing: then on the way back.
+        if unshaped, let s = Playback.it.shape, UIApplication.shared.applicationState == .active {
+            unshaped = false
+            if isFull, s > 1, bounds.height > bounds.width, !picture.isPopup { host?.full(true, wide: true) }
+        }
         able()
+        let p = Playback.it
+        // Stopped, over or broken off, it is begun anew; one that waits for what is to come only catches up.
+        if !p.on || p.broken { starting = true } else if played && p.runs { starting = false }
+        guard p.runs != played else { time(); return }
+        played = p.runs
         // Where it stops, the controls come.
-        if !Playback.it.playing && !revealed { reveal(true) } else if isFull && revealed && hiding?.isValid != true { reveal(true) } else { time() }
+        reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil)
+        if played { starting = false }
     }
 
     private func time() {
         tick?.invalidate()
         guard id != 0 else { return }
         let p = Playback.it, live = p.live, end = p.length ?? 0, here = p.position
+        // Without a length the line rests, and so does the finger on it.
+        if end <= 0 {
+            line.letGo()
+            dragging = false
+        }
         if !dragging {
             line.end = max(1, end.rounded())
             line.now = end > 0 ? here : 0
-            at.text = live ? "Live" : clock(Int(here))
+            let said = live ? "Live" : clock(Int(here))
+            // The chapter's name stands beside it.
+            if said.count != at.text?.count { setNeedsLayout() }
+            at.text = said
             mark(Int(here))
             let named = chapter.title(for: .normal) ?? ""
             line.accessibilityValue = live ? "Live" : "\(clock(Int(here))) / \(clock(Int(end.rounded())))\(named.isEmpty ? "" : ", \(named)")"
@@ -461,14 +558,10 @@ import UIKit
             length.text = long
             setNeedsLayout()
         }
-        // Gone once the video is past its first moments here, however it got there.
-        if offered && p.begun && !p.waiting && (here < from - 1 || here > from + Page.againSeconds) { offered = false }
-        again.isHidden = !offered || !revealed || !p.begun
         // Back to the start of one begun, or else to the one before.
         previous.isEnabled = now?.queue?.previous == true || pause.isEnabled && here >= Page.begunSeconds
         if previous.alpha > 0 { previous.alpha = previous.isEnabled ? 1 : 0.3 }
-        // "start over" has the place first.
-        chapter.isHidden = (chapter.title(for: .normal) ?? "").isEmpty || !again.isHidden || !revealed
+        chapter.isHidden = (chapter.title(for: .normal) ?? "").isEmpty || !revealed
         line.isEnabled = end > 0
         pause.show(p.on, begun: p.begun)
         // Faint while there is nothing to pause yet.
@@ -498,10 +591,16 @@ import UIKit
 
     @objc private func retry() { Brain.it.tell("retry") }
 
+    @objc private func tappedName() {
+        name.numberOfLines = name.numberOfLines == 1 ? 0 : 1
+        setNeedsLayout()
+        reveal(true)
+    }
+
     @objc private func tapped() {
-        // Beside a held video or the playlists' lines.
+        // Beside a held video, the playlists' lines or the menu.
         Brain.it.tell("let_go")
-        if isFull { reveal(!revealed) }
+        if isFull { reveal(!revealed) } else { closeMenu() }
     }
 
     @objc private func tappedTwice(_ g: UITapGestureRecognizer) {
@@ -509,27 +608,46 @@ import UIKit
         guard by != 0, Playback.it.length != nil || Playback.it.live else { return }
         Playback.it.jump(Double(by))
         jump.show(by)
-        time()
+        // A file is there at once: nothing else would call the controls to stay.
+        if isFull && revealed { reveal(true) } else { time() }
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         // While it is on its way, nothing on it is to be tapped.
         guard host?.sink.busy != true else { return false }
-        if g === slider { return true }
+        if g === slider {
+            if slider.numberOfTouches == 0 { landed = touch.location(in: window) }
+            return true
+        }
         // A tap is the page's own where nothing else takes it.
         guard let v = touch.view else { return true }
-        return v === self || v === details || v === shade || v === dim || v === byline || v === queueHead
+        return v === self || v === details || v === shade || v === dim || v === queueHead || v === drawer.sheet
     }
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g === slider else { return super.gestureRecognizerShouldBegin(g) }
-        let by = slider.translation(in: self), p = slider.location(in: self), start = CGPoint(x: p.x - by.x, y: p.y - by.y)
+        let p = slider.location(in: window), by = CGPoint(x: p.x - landed.x, y: p.y - landed.y), start = convert(landed, from: window)
         guard abs(by.y) > abs(by.x), !choosing, let host else { return false }
         sinking = !isFull
+        menuing = false
         if sinking {
-            // Downwards on the picture or the words right under it, it takes the page down.
-            let onTitle = !details.isHidden && details.contentOffset.y <= 0 && details.convert(title.frame, to: self).contains(start)
-            guard by.y > 0, host.sink.may, picture.frame.contains(start) || onTitle || (name.alpha > 0 && name.frame.contains(start)) else { return false }
+            // The menu is taken up at the arrow, or as far beside it as a thumb may miss it by; and down there, at the line and
+            // on itself. Up once more it stays, and is no tap.
+            let near = !arrow.isHidden && arrow.frame.insetBy(dx: -20, dy: -20).contains(start)
+            menuing = near && (unfolded || by.y < 0) || unfolded && by.y > 0 && (line.frame.contains(start) || drawer.frame.contains(start))
+            if menuing {
+                // The line had the finger first, and goes back to where it was.
+                line.letGo()
+                dragging = false
+                time()
+                sliding = slider.translation(in: window).y
+                drawer.grab()
+                // What is in it comes from Blood.
+                unfold(true)
+                return true
+            }
+            // Downwards on the picture or the name right under it, it takes the page down.
+            guard by.y > 0, host.sink.may, picture.frame.contains(start) || (name.alpha > 0 && name.frame.contains(start)) else { return false }
             host.sink.grab()
             return true
         }
@@ -549,12 +667,19 @@ import UIKit
         let y = g.translation(in: window).y
         switch g.state {
         case .began, .changed:
+            if menuing { drawer.drag(y - sliding); return }
             if sinking { host?.sink.drag(y) }
             // This much of the height is the whole range. Turned out of fullscreen, the finger may still be down.
             else if isFull { levels.move((sliding - y) / (bounds.height * 2 / 3)) }
             sliding = y
         default:
-            if sinking { host?.sink.drop(g.state == .ended ? g.velocity(in: window).y : 0) } else { levels.end() }
+            if menuing {
+                // Fullscreen or a closed page took it from the finger.
+                guard drawer.held else { return }
+                let up = drawer.drop(g.location(in: window).y - landed.y, g.state == .ended ? g.velocity(in: window).y : 0)
+                drawer.stand(up, softly: true)
+                unfold(up)
+            } else if sinking { host?.sink.drop(g.state == .ended ? g.velocity(in: window).y : 0) } else { levels.end() }
         }
     }
 
@@ -594,13 +719,16 @@ import UIKit
             put(v, x - a / 2, top, x + a / 2, top + 32)
         }
         let line1 = ceil(at.font.lineHeight), long = ceil(length.sizeThatFits(.zero).width), named = ceil(name.font.lineHeight)
+        // Also while it is not seen: a phone turned by hand would let it grow from what it was.
+        put(shade, 0, 0, w, h)
         if isFull {
             film(0, 0, w, h)
-            for v in [jump, shade] as [UIView] { put(v, 0, 0, w, h) }
+            put(jump, 0, 0, w, h)
             put(dim, max(0, w - safe.right - 480), 0, w, h)
             let top = max(safe.top, 0) + 36, foot = h - max(safe.bottom, 12) - 44
             middle(back, left + 8, top)
-            put(name, left + 44, top - named / 2, right, top + named / 2)
+            // Its first line beside the arrow, however many there are.
+            put(name, left + 44, top - named / 2, right, top - named / 2 + name.high(right - left - 44))
             middle(pause, w / 2, h / 2, 80)
             middle(previous, w / 2 - 88, h / 2)
             middle(onward, w / 2 + 88, h / 2)
@@ -610,7 +738,6 @@ import UIKit
             put(length, right - 100 - long, foot - line1 / 2, right - 100, foot + line1 / 2)
             put(line, left + 44, foot - 24, right - 152, foot + 24)
             let x = (left + 44 + right - 152) / 2
-            below(again, x, foot + 12, right - left)
             below(chapter, x, foot + 12, right - left - 196)
             // Only while chosen: on their way out they stay where they stood.
             if choosing { put(choices, right - 270, safe.top + 8, right, foot - 28) }
@@ -622,18 +749,21 @@ import UIKit
             // A tall picture takes at most half the page; a third of a short one, or to leave the choices their room.
             let high = min((w - safe.left - safe.right) / shape, !choosing && h > 560 ? h / 2 : h / 3).rounded(), y = safe.top + high
             film(safe.left, safe.top, w - safe.right, y)
-            for v in [jump, shade] as [UIView] { put(v, 0, safe.top, w, y) }
+            put(jump, 0, safe.top, w, y)
             // From below: the buttons, the times, the line, and the words when they are shown, close to each other.
-            let foot = foot0 - 32, times = foot - 46, headed = choosing || word != "about"
-            // The words end where the line can be touched.
-            put(words, max(l, (w - words.wide) / 2), times - 90, min(r, (w + words.wide) / 2), times - 42)
-            let end = times - (wordy ? 86 : 28), under = y + 16, title1 = headed ? named : 0
-            put(details, l, y, r, max(y, end))
-            let byHigh = byline.superview === self ? bylineHigh(right - left) : 0
-            // As the details have them, the last button reaches 14 into the side.
-            if byHigh > 0 { put(byline, left, under + title1, right + 14, under + title1 + byHigh) }
-            let listed = under + title1 + byHigh + (word == "queue" ? 48 : 0)
-            put(queueHead, left, under + title1, right, under + title1 + 48)
+            let foot = foot0 - 32, times = foot - 46, end = times - 28, under = y + 16, title1 = name.high(right - left)
+            // The menu ends at the time line, and is as wide as the page.
+            drawer.side = l
+            put(drawer, 0, times - 18 - drawer.high, w, times - 18)
+            let c = channel.high(right - left), d = about.high(right - left), headed = under + title1 + max(48, c + d)
+            put(by, left, under + title1, right, headed)
+            // In a low window the menu covers it too.
+            by.isAccessibilityElement = by.accessibilityLabel?.isEmpty == false && !(unfolded && headed > drawer.frame.minY + 18)
+            channel.frame = CGRect(x: 0, y: (by.bounds.height - c - d) / 2, width: right - left, height: c)
+            about.frame = CGRect(x: 0, y: channel.frame.maxY, width: right - left, height: d)
+            put(details, l, headed, r, max(headed, end))
+            put(queueHead, left, headed, right, headed + 48)
+            let listed = headed + (word == "queue" ? 48 : 0)
             put(list, l, listed, r, max(listed, end))
             // At the foot of the lines, where the words are.
             put(naming, l, times - 90, r, times - 42)
@@ -657,39 +787,54 @@ import UIKit
             // The line runs edge to edge; its ends are room for the dot.
             put(line, left - 16, times - 42, right + 16, times + 6)
             put(at, left, times, right, times + line1)
-            // The arrow ends the times, so that it takes no room from what is read.
-            let beside: CGFloat = now?.several == true ? 26 : 0
-            put(length, right - beside - long, times, right - beside, times + line1)
-            middle(fold, right - 7, times + line1 / 2, 48, 40)
-            // Down to where the buttons' signs begin; its words at the height of the times.
-            below(again, (left + right) / 2, times + line1 / 2 - 16, right - left)
-            below(chapter, (left + right) / 2, times + line1 / 2 - 16, right - left - 2 * (beside + long + 8))
+            put(length, right - long, times, right, times + line1)
+            // The arrow between them, close under the line and down to where the buttons' signs begin; the chapter beside
+            // the time, up to it, its words at the same height.
+            middle(arrow, w / 2, times + 4, 72, 40)
+            let beside = left + ceil(at.sizeThatFits(.zero).width) + 2, room = max(0, w / 2 - 36 - beside)
+            put(chapter, beside, times + line1 / 2 - 16, beside + min(room, max(48, ceil(chapter.sizeThatFits(.zero).width))), times + line1 / 2 + 16)
         }
-        gauge.center = CGPoint(x: w / 2, y: h / 2)
+        gauge.place()
         let p = CGRect(x: picture.center.x - picture.bounds.width / 2, y: picture.center.y - picture.bounds.height / 2, width: picture.bounds.width, height: picture.bounds.height)
         captions.fit(p.size)
         let low = isFull && revealed ? min(p.maxY, h - max(safe.bottom, 12) - 76) : p.maxY
         put(captions, p.minX, p.minY, isFull && choosing ? min(p.maxX, right - 270) : p.maxX, low - 8)
-        let high = why.high(p.width - 48) + 48
-        // Above the signs for the next and the one before, which a queue has there.
-        let up = isFull && now?.queue != nil ? high / 2 + 32 : 0
-        put(why, p.minX + 24, p.midY - up - high / 2, p.maxX - 24, p.midY - up + high / 2)
+        // In fullscreen as wide as the screen: beside a tall picture there is room as well.
+        var from = 0.0, to = 0.0, high = 0.0, over = 0.0
+        func stand(_ side: CGFloat) {
+            from = (isFull ? left : p.minX + 24) + side
+            to = (isFull ? right : p.maxX - 24) - side
+            high = why.high(to - from)
+            // There above the signs for the next and the one before, which a queue has in the middle, and never off the top.
+            over = !isFull ? p.midY - high / 2 : max(safe.top + 8, now?.queue != nil ? p.midY - 56 - high : p.midY - high / 2)
+            // Beside the way back, where it reaches that high.
+            if isFull, side == 0, over < back.center.y + 24 { stand(40) }
+        }
+        why.font = font(16, .light)
+        stand(0)
+        // Large words on a small screen may find no room above the signs or the time line: then they are less large.
+        let floor = now?.queue != nil ? h / 2 - 32 : h - max(safe.bottom, 12) - 72
+        while isFull, !why.isHidden, over + high > floor, why.font.pointSize > 16 {
+            why.font = why.font.withSize(max(16, why.font.pointSize - 2))
+            stand(0)
+        }
+        put(why, from, over - 24, to, over + high + 24)
+        // It has the title's place first, and an opened title ends above it.
+        if isFull, !why.isHidden {
+            let top = name.frame.minY
+            name.isHidden = over < top + named
+            if over < name.frame.maxY { put(name, left + 44, top, right, max(top + named, over)) }
+        } else { name.isHidden = false }
+        name.fit()
+        name.isUserInteractionEnabled = name.more && name.accessibilityElementsHidden == false
         if !isFull { write(right - left) }
         host?.sink.laid()
     }
 
-    /// Beside its buttons, in the room between the sides.
-    private func bylineHigh(_ wide: CGFloat) -> CGFloat {
-        let left = wide + 14 - 48 * CGFloat([browser, share, popup, plus].filter { $0?.isHidden == false }.count)
-        return max(48, channel.high(left) + about.high(left))
-    }
-
-    /// What the channel wrote, and what stands over and under it.
+    /// What the channel wrote, and what stands under it; and what stands over the queue.
     private func write(_ wide: CGFloat) {
-        let x = (details.bounds.width - wide) / 2, a = title.high(wide), b = bylineHigh(wide)
-        title.frame = CGRect(x: x, y: 20, width: wide, height: a)
-        if byline.superview === details { byline.frame = CGRect(x: x, y: 20 + a + 6, width: wide + 14, height: b) }
-        text.frame = CGRect(x: x, y: 20 + a + 6 + b + 14, width: wide, height: text.high(wide))
+        let x = (details.bounds.width - wide) / 2
+        text.frame = CGRect(x: x, y: 12, width: wide, height: text.high(wide))
         var y = text.frame.maxY + 10
         for (name, value) in facts {
             let high = max(name.high(74), value.high(wide - 78))
@@ -701,16 +846,24 @@ import UIKit
         let queued = ceil(queueWords.wide)
         queueWords.frame = CGRect(x: queueHead.bounds.width - queued + 12, y: 0, width: queued, height: 48)
         place.frame = CGRect(x: 0, y: 0, width: max(0, queueHead.bounds.width - queued), height: 48)
-        var end = byline.bounds.width
-        for v in [browser, share, popup, plus] where v?.isHidden == false {
-            v!.frame = CGRect(x: end - 48, y: (b - 48) / 2, width: 48, height: 48)
-            end -= 48
-        }
-        by.frame = CGRect(x: 0, y: 0, width: max(0, end), height: b)
-        let c = channel.high(end), d = about.high(end)
-        channel.frame = CGRect(x: 0, y: (b - c - d) / 2, width: end, height: c)
-        about.frame = CGRect(x: 0, y: channel.frame.maxY, width: end, height: d)
     }
+}
+
+/// The video's name: one that is cut off opens to all its lines with a tap and closes with another. Else it is as what
+/// lies behind it.
+private final class Name: UILabel {
+    /// Whether there is more of it to open, or to close.
+    private(set) var more = false
+
+    func fit() {
+        let whole = numberOfLines != 1
+        more = whole ? sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height > font.lineHeight * 1.5 : sizeThatFits(.zero).width > bounds.width + 0.5
+        accessibilityTraits = more ? [.header, .button] : .header
+        accessibilityValue = !more ? nil : whole ? "expanded" : "collapsed"
+    }
+
+    /// 48 high for a finger.
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: min(0, (font.lineHeight - 48) / 2)).contains(p) }
 }
 
 /// A scrolling text that fades at its ends.
@@ -727,6 +880,9 @@ final class Gradient: UIView {
     /// What a screen reader does with it, whatever lies over its middle.
     var act: (() -> Void)?
     override func accessibilityActivate() -> Bool { act?(); return act != nil }
+
+    /// Where its colours stand, from 0 to 1.
+    func stops(_ all: [CGFloat]) { (layer as! CAGradientLayer).locations = all.map { NSNumber(value: $0) } }
 
     convenience init(_ colors: [UInt32], sideways: Bool = false) { self.init(colors.map { UIColor($0) }, sideways: sideways) }
 
