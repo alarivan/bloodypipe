@@ -1,12 +1,17 @@
 /// The app's state. The host sends one `Event` at a time and shows the `Frame` it gets back.
 namespace bloodpipe.core
 
-/// `t`: `start` (text: what was last to be saved), `typing` (text: the search field now), `forget` (text: a search made
-/// before), `search` (text; empty goes back to the empty page), `restore` (text: the same, not made by hand), `more` (the list's end is near), `play` (text: a listed
-/// row's id: a video plays, a channel or playlist opens), `link` (text: an address opened or shared from another app), `works` (its picture came), `broken` (its stream stopped working), `close` (the video), `retry` (what failed last), `answer`
-/// (id, ok: a request came back, its body beside the event), `channel` (the playing video's), `back` (from the page over
-/// the search), `tab` (text: which word at the foot), `subscribe` (the page's channel, or no longer), `group` (text: a
-/// group to put it in or take it out of) or `join` (text: a new group's name).
+/// What `t` may be, with what is in `text`:
+/// - `start`: what was last to be saved.
+/// - `typing`: the search field now. `forget`: a search made before.
+/// - `search`: what for; empty goes back to the empty page. `restore`: the same, not made by hand.
+/// - `more`: the list's end is near. `retry`: once more what failed last.
+/// - `play`: a listed row's id; a video plays, a channel or playlist opens. `link`: an address from another app.
+/// - `works`: the video's picture came. `broken`: its stream stopped working. `close`: the video.
+/// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
+/// - `subscribe`: to the page's channel, or no longer. `group`: one to put it in or take it out of. `join`: a new one.
+/// - `answer`: a request came back (`id`, `ok`), its body beside the event.
+/// - Those of the playback choices are at `choosing`.
 @derive(std.Json)
 pub struct Event {
     pub t: str = ""
@@ -53,6 +58,11 @@ pub struct Saved {
     /// The searches made, newest first.
     pub searches: Vec<str> = []
     pub followed: Vec<Followed> = []
+    /// The picture's height chosen on an unmetered and on a metered network; 0 for Auto.
+    pub quality_wifi: u64 = 0
+    pub quality_mobile: u64 = 0
+    /// The language of the subtitles chosen; empty for none.
+    pub subtitles: str = ""
 }
 
 pub struct App {
@@ -66,6 +76,9 @@ pub struct App {
     next: str = ""
     state: str = "ready"
     playing: Option<Playing> = .None
+    choosing: Choosing = Choosing {}
+    /// Whether the phone's network is one where data costs.
+    metered: bool = false
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
     visitor: str = ""
     renewed: bool = false
@@ -128,7 +141,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             }
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
-        "play" => for v in rows(a) {
+        "play" => for v in shown_rows(a) {
             if v.id == e.text { tapped(mut a, v.clone()); break }
         }
         "channel" => if a.playing is .Some(p) && !p.channel_id.is_empty() {
@@ -149,6 +162,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         // The playlist's address lasts some hours, and on one network; a new one may do.
         "broken" => if a.playing is .Some(_) && !renew(mut a) { fail_playing(mut a, "") }
         "close" => a.playing = .None
+        "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         "retry" => if a.playing is .Some(p) {
             if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
         } else if !a.pages.is_empty() { again(mut a) }
@@ -181,7 +195,7 @@ fn found(mut a: App, ok: bool, body: [u8]) {
 }
 
 /// The rows of the list shown.
-fn rows(a: App) -> Vec<Video> {
+fn shown_rows(a: App) -> Vec<Video> {
     let n = a.pages.len()
     if n == 0 { a.videos.clone() }
     else if a.pages[n - 1].kind == "feed" { feed_rows(a) }
@@ -191,8 +205,8 @@ fn rows(a: App) -> Vec<Video> {
 pub fn App.frame(mut a: App) -> Frame {
     let save = if std.mem.take(mut a.save) { std.json.encode(a.saved) } else { "" }
     let f = Frame {
-        query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: rows(a), state: a.state.clone()
-        playing: a.playing.clone(), asks: std.mem.take(mut a.asks), save, page: a.search_key
+        query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
+        playing: with_choices(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
     }
     let n = a.pages.len()
     if n == 0 {

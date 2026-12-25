@@ -1,0 +1,261 @@
+/// Playback choices: what the player found, what was chosen, what the choices show and what the player is to do.
+namespace bloodpipe.core
+
+/// What Auto stays within where data costs.
+const METERED: u64 = 720
+/// In percent.
+const SPEEDS: [u64; 9] = [50, 75, 100, 125, 150, 175, 200, 250, 300]
+/// In half-steps.
+const PITCHES: [i64; 7] = [-4, -2, -1, 0, 1, 2, 4]
+
+/// A sound or subtitles, as the playlist has them.
+@derive(std.Json)
+pub struct Track {
+    pub name: str = ""
+    pub language: str = ""
+    /// The language's name for itself, for where the playlist gives only its code.
+    pub own: str = ""
+    /// Playing now.
+    pub on: bool = false
+}
+
+/// What the player found in the video it plays.
+@derive(std.Json)
+pub struct Tracks {
+    /// The heights of its pictures as YouTube names them: 1080 for each of 1920x1080, 1080x1920 and 1920x804.
+    pub heights: Vec<u64> = []
+    pub sounds: Vec<Track> = []
+    pub subtitles: Vec<Track> = []
+    /// The height playing now.
+    pub now: u64 = 0
+    pub live: bool = false
+}
+
+/// What belongs to the video opened; what is chosen for good is in `Saved`.
+struct Choosing {
+    found: Tracks = Tracks {}
+    /// Empty while closed, `rows`, or the row whose options are shown.
+    level: str = ""
+    sound: str = ""
+    /// The one tapped, among several of a language.
+    subtitle: str = ""
+    speed: u64 = 100
+    pitch: i64 = 0
+}
+
+/// A row of the choices, or an option of one.
+@derive(std.Json)
+pub struct Choice {
+    pub key: str = ""
+    pub name: str = ""
+    /// What a row is set to; empty for an option.
+    pub value: str = ""
+    /// The option chosen.
+    pub on: bool = false
+    /// A row with nothing to choose from.
+    pub off: bool = false
+    /// Opens the phone's own caption settings.
+    pub phone: bool = false
+}
+
+/// What the player is to do.
+@derive(std.Json)
+pub struct Wish {
+    /// 0 to adapt to the network, then not above `most`, if that is not 0.
+    pub height: u64 = 0
+    pub most: u64 = 0
+    /// Names of tracks: an empty sound is the video's own, empty subtitles are none.
+    pub sound: str = ""
+    pub subtitles: str = ""
+    pub speed: u64 = 100
+    pub pitch: i64 = 0
+}
+
+/// The video playing, with its choices and what they ask of the player.
+fn with_choices(a: App) -> Option<Playing> {
+    let .Some(p) = a.playing.clone() else { return .None }
+    let level = a.choosing.level.clone()
+    let choices: Vec<Choice> = if level.is_empty() || p.state == "failed" { [] } else if level == "rows" { rows(a) } else { options(a) }
+    .Some(Playing { choices: move choices, wish: wish(a), ..p })
+}
+
+/// The events of the choices: `choices` (their button), `choices_back`, `choose` (text: the key tapped), `tracks` (text:
+/// the player's `Tracks`) and `network` (text: `metered` where data costs).
+fn choosing(mut a: App, e: Event) {
+    match e.t {
+        "choices" => a.choosing.level = if a.choosing.level.is_empty() { "rows" } else { "" }
+        "choices_back" => a.choosing.level = if a.choosing.level.is_empty() || a.choosing.level == "rows" { "" } else { "rows" }
+        "choose" => if a.choosing.level == "rows" {
+            if rows(a).any({ r => r.key == e.text && !r.off }) { a.choosing.level = e.text.clone() }
+        } else if !a.choosing.level.is_empty() {
+            // What is chosen already may only stand in for what is remembered, which stays.
+            if !options(a).any({ o => o.key == e.text && o.on }) { pick(mut a, e.text) }
+            a.choosing.level = "rows"
+        }
+        "tracks" => if (try std.json.decode<Tracks>(e.text)).ok() is .Some(found) { a.choosing.found = found.clone() }
+        "network" => a.metered = e.text == "metered"
+        _ => {}
+    }
+}
+
+fn pick(mut a: App, key: str) {
+    match a.choosing.level {
+        "quality" => if (try std.num.parse_u64(key)).ok() is .Some(h) {
+            if a.metered { a.saved.quality_mobile = h } else { a.saved.quality_wifi = h }
+            a.save = true
+        }
+        "subtitles" => if key.is_empty() {
+            a.saved.subtitles = ""
+            a.save = true
+        } else {
+            for t in a.choosing.found.subtitles {
+                if t.name != key { continue }
+                a.saved.subtitles = t.language.clone()
+                a.choosing.subtitle = key.clone()
+                a.save = true
+            }
+        }
+        "sound" => a.choosing.sound = key.clone()
+        "speed" => if (try std.num.parse_u64(key)).ok() is .Some(s) { a.choosing.speed = s }
+        "pitch" => if (try std.num.parse_i64(key)).ok() is .Some(p) { a.choosing.pitch = p }
+        _ => {}
+    }
+}
+
+fn wish(a: App) -> Wish {
+    let height = height(a)
+    let most = if height == 0 && a.metered { METERED } else { 0 }
+    let subtitles = if subtitle(a) is .Some(t) { t.name.clone() } else { "" }
+    let live = a.choosing.found.live
+    let speed = if live { 100 } else { a.choosing.speed }
+    let pitch = if live { 0 } else { a.choosing.pitch }
+    Wish { height, most, sound: a.choosing.sound.clone(), subtitles, speed, pitch }
+}
+
+/// The heights the video has, highest first.
+fn heights(a: App) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for h in a.choosing.found.heights { if h > 0 && !out.contains(h) { out.push(h) } }
+    out.sort_by { x, y => y.cmp(x) }
+    out
+}
+
+/// The height remembered for this kind of network; 0 for Auto.
+fn remembered(a: App) -> u64 { if a.metered { a.saved.quality_mobile } else { a.saved.quality_wifi } }
+
+/// The height to play: the one remembered, or the nearest below it that the video has, or else its lowest; 0 for Auto.
+fn height(a: App) -> u64 {
+    let want = remembered(a)
+    if want == 0 { return 0 }
+    let out = want
+    for h in heights(a) {
+        out = h
+        if h <= want { break }
+    }
+    out
+}
+
+/// The language without its region: `en` of `en-us`.
+fn main_language(language: str) -> str { language[0..language.find("-") ?? language.len()].lower() }
+
+/// The subtitles to show: those of the language remembered, or of a variant of it.
+fn subtitle(a: App) -> Option<Track> {
+    let want = a.saved.subtitles.lower()
+    if want.is_empty() { return .None }
+    let all = a.choosing.found.subtitles.clone()
+    for t in all { if t.name == a.choosing.subtitle && main_language(t.language) == main_language(want) { return .Some(t.clone()) } }
+    for t in all { if t.language.lower() == want { return .Some(t.clone()) } }
+    for t in all { if main_language(t.language) == main_language(want) { return .Some(t.clone()) } }
+    .None
+}
+
+/// Each name once: the playlist lists a track once for each of its bit rates.
+fn once(all: Vec<Track>) -> Vec<Track> {
+    let out: Vec<Track> = []
+    for t in all { if !out.any({ had => had.name == t.name }) { out.push(t.clone()) } }
+    out
+}
+
+/// The sound chosen for this video, or else the one playing.
+fn sound(a: App, all: Vec<Track>) -> str {
+    for t in all { if t.name == a.choosing.sound { return t.name.clone() } }
+    for t in all { if t.on { return t.name.clone() } }
+    ""
+}
+
+/// Where the playlist gives only the language's code, its name for itself.
+fn read_as(name: str, t: Track) -> str {
+    if name.lower() == t.language.lower() && !t.own.is_empty() { t.own.clone() } else { name.clone() }
+}
+
+/// "Deutsch - dubbed" reads as "Deutsch", "bn - dubbed" as the language's name, and the one that is no dub says so.
+fn sound_name(t: Track) -> str {
+    let end = t.name.find(" - original") ?? t.name.find(" - dubbed") ?? t.name.len()
+    let name = read_as(t.name[0..end].clone(), t)
+    if t.name.ends_with(" - original") { name.push(", original") }
+    name
+}
+
+fn speed_name(percent: u64) -> str {
+    let whole = percent / 100
+    let rest = percent % 100
+    if rest == 0 { "$whole×" } else if rest % 10 == 0 { "$whole.${rest / 10}×" } else { "$whole.$rest×" }
+}
+
+fn pitch_name(steps: i64) -> str {
+    if steps == 0 { return "Natural" }
+    let size = if steps < 0 { -steps } else { steps }
+    let unit = if size == 1 { "half-step" } else { "half-steps" }
+    let way = if steps < 0 { "lower" } else { "higher" }
+    "$size $unit $way"
+}
+
+fn setting(key: str, name: str, value: str) -> Choice { Choice { key: key.clone(), name: name.clone(), value: value.clone() } }
+
+fn choice(key: str, name: str, on: bool) -> Choice { Choice { key: key.clone(), name: name.clone(), on } }
+
+fn rows(a: App) -> Vec<Choice> {
+    let h = height(a)
+    let now = a.choosing.found.now
+    let quality = if h > 0 { "${h}p" } else if now > 0 { "Auto, ${now}p" } else { "Auto" }
+    let out: Vec<Choice> = [setting("quality", "Quality", quality)]
+    let none = a.choosing.found.subtitles.is_empty()
+    let subtitles = if subtitle(a) is .Some(t) { read_as(t.name, t) } else if none { "None" } else { "Off" }
+    out.push(Choice { off: none, ..setting("subtitles", "Subtitles", subtitles) })
+    let all = once(a.choosing.found.sounds)
+    let chosen = sound(a, all)
+    let name = "Original"
+    if all.len() > 1 { for t in all { if t.name == chosen { name = sound_name(t) } } }
+    out.push(Choice { off: all.len() <= 1, ..setting("sound", "Sound", name) })
+    if a.choosing.found.live { return out }
+    out.push(setting("speed", "Speed", speed_name(a.choosing.speed)))
+    out.push(setting("pitch", "Pitch", pitch_name(a.choosing.pitch)))
+    out
+}
+
+fn options(a: App) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    match a.choosing.level {
+        "quality" => {
+            let h = height(a)
+            for x in heights(a) { out.push(choice("$x", "${x}p", x == h)) }
+            let now = a.choosing.found.now
+            out.push(choice("0", if now > 0 { "Auto, now ${now}p" } else { "Auto" }, h == 0))
+        }
+        "subtitles" => {
+            let chosen = if subtitle(a) is .Some(t) { t.name.clone() } else { "" }
+            out.push(choice("", "Off", chosen.is_empty()))
+            for t in once(a.choosing.found.subtitles) { out.push(choice(t.name, read_as(t.name, t), t.name == chosen)) }
+            out.push(Choice { phone: true, ..choice("style", "Size and style", false) })
+        }
+        "sound" => {
+            let all = once(a.choosing.found.sounds)
+            let chosen = sound(a, all)
+            for t in all { out.push(choice(t.name, sound_name(t), t.name == chosen)) }
+        }
+        "speed" => for s in SPEEDS { out.push(choice("$s", speed_name(s), s == a.choosing.speed)) }
+        "pitch" => for p in PITCHES { out.push(choice("$p", pitch_name(p), p == a.choosing.pitch)) }
+        _ => {}
+    }
+    out
+}

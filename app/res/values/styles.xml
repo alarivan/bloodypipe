@@ -51,5 +51,7 @@
     <string name="video">Video</string>
     <string name="position">Position</string>
     <string name="live">Live</string>
+    <string name="choices">Playback choices</string>
+    <string name="chosen">%s, chosen</string>
     <string name="failed">Couldn\'t reach YouTube.\nTap to try again.</string>
 </resources>

@@ -1,0 +1,233 @@
+namespace bloodpipe.core
+
+/// As the player reports them: a landscape video with each height in two codecs, three subtitles and one sound.
+const FILM: str = """
+    {"heights":[1080,144,720,720,480,1080],
+    "sounds":[{"name":"Default","on":true}],
+    "subtitles":[{"name":"English","language":"en"},{"name":"Deutsch (Deutschland)","language":"de-de"},{"name":"日本語","language":"ja"}],
+    "now":1080}
+    """
+
+/// An upright one with dubbed sounds, each listed for both bit rates, and no subtitles.
+const SHORT: str = """
+    {"heights":[1080,720,144],
+    "sounds":[{"name":"bn - dubbed","language":"bn","own":"বাংলা"},{"name":"Deutsch - dubbed","language":"de","own":"Deutsch"},
+    {"name":"American English - original","language":"en-us","own":"English (United States)","on":true},
+    {"name":"bn - dubbed","language":"bn","own":"বাংলা"},{"name":"American English - original","language":"en-us","own":"English (United States)","on":true}],
+    "now":720}
+    """
+
+fn hear(mut a: App, t: str, text: str) {
+    let _ = a.frame()
+    a.event(Event { t: t.clone(), text: text.clone() }, "")
+}
+
+/// A video from the list, playing, with what the player found in it.
+fn watching(mut a: App, found: str) {
+    hear(mut a, "play", "peSv5IT5Ve4")
+    if a.visitor.is_empty() { answered(mut a, VISITOR) }
+    answered(mut a, PLAYER)
+    hear(mut a, "tracks", found)
+}
+
+/// Taps the choices' button, then each key.
+fn tap(mut a: App, keys: str) {
+    if a.choosing.level.is_empty() { hear(mut a, "choices", "") }
+    for key in keys.split(" ") { hear(mut a, "choose", key) }
+}
+
+/// The rows as "name value", the options by name with the chosen one starred; what cannot be opened in brackets.
+fn menu(mut a: App) -> str {
+    let out = ""
+    if a.frame().playing is .Some(p) {
+        for c in p.choices {
+            let line = if c.value.is_empty() { c.name.clone() } else { "${c.name} ${c.value}" }
+            if c.on { line.push("*") }
+            out.push(if c.off { "[$line]; " } else { "$line; " })
+        }
+    }
+    out
+}
+
+/// What the player is to do: "height/most subtitles|sound speed pitch".
+fn wished(mut a: App) -> str {
+    let .Some(p) = a.frame().playing else { return "none" }
+    let w = p.wish
+    "${w.height}/${w.most} ${w.subtitles}|${w.sound} ${w.speed} ${w.pitch}"
+}
+
+test "the rows of a video, and its heights highest first" {
+    let a = searched()
+    watching(mut a, FILM)
+    assert menu(mut a) == ""
+    tap(mut a, "")
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Speed 1×; Pitch Natural; "
+    tap(mut a, "quality")
+    assert menu(mut a) == "1080p; 720p; 480p; 144p; Auto, now 1080p*; "
+    watching(mut a, SHORT)
+    tap(mut a, "")
+    assert menu(mut a) == "Quality Auto, 720p; [Subtitles None]; Sound American English, original; Speed 1×; Pitch Natural; "
+    tap(mut a, "quality")
+    assert menu(mut a) == "1080p; 720p; 144p; Auto, now 720p*; "
+}
+
+test "quality is remembered for each kind of network, and switching applies the other one's" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "quality 1080")
+    assert menu(mut a).starts_with("Quality 1080p; ")
+    assert wished(mut a) == "1080/0 | 100 0"
+    // Over to mobile data: Auto there, held to 720p.
+    hear(mut a, "network", "metered")
+    assert wished(mut a) == "0/720 | 100 0"
+    tap(mut a, "quality 480")
+    assert wished(mut a) == "480/0 | 100 0"
+    hear(mut a, "network", "")
+    assert wished(mut a) == "1080/0 | 100 0"
+    tap(mut a, "quality 0")
+    assert wished(mut a) == "0/0 | 100 0"
+    hear(mut a, "network", "metered")
+    assert wished(mut a) == "480/0 | 100 0"
+}
+
+test "a height a video lacks falls back to the one below, or else to its lowest" {
+    let a = searched()
+    a.event(Event { t: "start", text: "{\"quality_wifi\":2160,\"quality_mobile\":100}" }, "")
+    watching(mut a, SHORT)
+    assert wished(mut a) == "1080/0 | 100 0"
+    tap(mut a, "quality")
+    assert menu(mut a) == "1080p*; 720p; 144p; Auto, now 720p; "
+    // Tapping what stands in for the remembered height forgets nothing.
+    hear(mut a, "choose", "1080")
+    assert a.frame().save == ""
+    hear(mut a, "network", "metered")
+    assert wished(mut a) == "144/0 | 100 0"
+}
+
+test "the subtitles' language is remembered for videos that have it" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "subtitles")
+    assert menu(mut a) == "Off*; English; Deutsch (Deutschland); 日本語; Size and style; "
+    hear(mut a, "choose", "Deutsch (Deutschland)")
+    assert menu(mut a).contains("; Subtitles Deutsch (Deutschland); ")
+    assert wished(mut a) == "0/0 Deutsch (Deutschland)| 100 0"
+    watching(mut a, SHORT)
+    assert wished(mut a) == "0/0 | 100 0"
+    // Another region of the language will do.
+    watching(mut a, FILM.replace("Deutsch (Deutschland)", "Deutsch (Schweiz)").replace("de-de", "de-CH"))
+    assert wished(mut a) == "0/0 Deutsch (Schweiz)| 100 0"
+    watching(mut a, FILM.replace("de-de", "fr"))
+    tap(mut a, "")
+    assert menu(mut a).contains("; Subtitles Off; ")
+    // Turned off, they stay off.
+    watching(mut a, FILM)
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "")
+    assert a.frame().save.contains("\"subtitles\":\"\"")
+    watching(mut a, FILM)
+    assert wished(mut a) == "0/0 | 100 0"
+    // A live stream names them by code, and may list one twice.
+    watching(mut a, FILM.replace("\"English\",\"language\":\"en\"}", "\"en\",\"language\":\"en\",\"own\":\"English\"},{\"name\":\"en\",\"language\":\"en\",\"own\":\"English\"}"))
+    tap(mut a, "subtitles")
+    assert menu(mut a) == "Off*; English; Deutsch (Deutschland); 日本語; Size and style; "
+}
+
+test "of two subtitles of one language the one tapped shows" {
+    let a = searched()
+    watching(mut a, FILM.replace("日本語\",\"language\":\"ja", "English (CC)\",\"language\":\"en"))
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "English (CC)")
+    assert wished(mut a) == "0/0 English (CC)| 100 0"
+    // The very variant remembered comes before the others.
+    a.event(Event { t: "start", text: "{\"subtitles\":\"en-GB\"}" }, "")
+    watching(mut a, FILM.replace("Deutsch (Deutschland)\",\"language\":\"de-de", "English (UK)\",\"language\":\"en-GB"))
+    assert wished(mut a) == "0/0 English (UK)| 100 0"
+}
+
+test "each sound is listed once, named for reading, the original marked and chosen for every new video" {
+    let a = searched()
+    watching(mut a, SHORT)
+    tap(mut a, "sound")
+    assert menu(mut a) == "বাংলা; Deutsch; American English, original*; "
+    assert wished(mut a) == "0/0 | 100 0"
+    hear(mut a, "choose", "Deutsch - dubbed")
+    assert wished(mut a) == "0/0 |Deutsch - dubbed 100 0"
+    assert menu(mut a).contains("; Sound Deutsch; ")
+    hear(mut a, "tracks", SHORT)
+    assert wished(mut a) == "0/0 |Deutsch - dubbed 100 0"
+    watching(mut a, SHORT)
+    assert wished(mut a) == "0/0 | 100 0"
+    tap(mut a, "")
+    assert menu(mut a).contains("; Sound American English, original; ")
+}
+
+test "speed and pitch are normal again for the next video, but stay over a reopened stream" {
+    let a = searched()
+    watching(mut a, SHORT)
+    tap(mut a, "speed")
+    assert menu(mut a) == "0.5×; 0.75×; 1×*; 1.25×; 1.5×; 1.75×; 2×; 2.5×; 3×; "
+    hear(mut a, "choose", "150")
+    tap(mut a, "pitch")
+    assert menu(mut a) == "4 half-steps lower; 2 half-steps lower; 1 half-step lower; Natural*; 1 half-step higher; 2 half-steps higher; 4 half-steps higher; "
+    hear(mut a, "choose", "-2")
+    tap(mut a, "sound")
+    hear(mut a, "choose", "Deutsch - dubbed")
+    hear(mut a, "broken", "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    assert wished(mut a) == "0/0 |Deutsch - dubbed 150 -2"
+    assert menu(mut a).ends_with("Speed 1.5×; Pitch 2 half-steps lower; ")
+    watching(mut a, SHORT)
+    assert menu(mut a) == ""
+    assert wished(mut a) == "0/0 | 100 0"
+}
+
+test "a live stream offers no speed or pitch" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "speed")
+    hear(mut a, "choose", "200")
+    hear(mut a, "tracks", FILM.replace("\"now\"", "\"live\":true,\"now\""))
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; "
+    assert wished(mut a) == "0/0 | 100 0"
+}
+
+test "back goes from options to rows to the page, and what cannot be opened does not" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "sound")
+    assert menu(mut a).starts_with("Quality ")
+    tap(mut a, "quality")
+    hear(mut a, "choices_back", "")
+    assert menu(mut a).starts_with("Quality ")
+    hear(mut a, "choices_back", "")
+    assert menu(mut a) == ""
+    tap(mut a, "")
+    hear(mut a, "choices", "")
+    assert menu(mut a) == ""
+    tap(mut a, "")
+    hear(mut a, "link", "nowhere")
+    assert menu(mut a) == ""
+}
+
+test "the choices kept are saved, and loaded at the next start" {
+    let a = searched()
+    watching(mut a, FILM)
+    tap(mut a, "quality")
+    hear(mut a, "choose", "720")
+    let first = a.frame().save
+    assert first.contains("\"quality_wifi\":720")
+    tap(mut a, "subtitles")
+    hear(mut a, "choose", "日本語")
+    let kept = a.frame().save
+    let b = searched()
+    b.event(Event { t: "start", text: kept.clone() }, "")
+    watching(mut b, FILM)
+    assert wished(mut b) == "720/0 日本語| 100 0"
+    // A file from before there were choices.
+    let c = searched()
+    c.event(Event { t: "start", text: "{\"searches\":[\"cats\"]}" }, "")
+    watching(mut c, FILM)
+    assert wished(mut c) == "0/0 | 100 0"
+}
