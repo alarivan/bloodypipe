@@ -40,6 +40,22 @@ final class Clock implements HlsExtractorFactory {
         return Math.abs(offset - from) < OTHER ? time + offset - from : time;
     }
 
+    // What the source asks of its factory: subtitles made ready while they are fetched, which is all the player shows.
+
+    @Override public HlsExtractorFactory experimentalParseSubtitlesDuringExtraction(boolean on) {
+        made.experimentalParseSubtitlesDuringExtraction(on);
+        return this;
+    }
+
+    @Override public HlsExtractorFactory experimentalSetCodecsToParseWithinGopSampleDependencies(int codecs) {
+        made.experimentalSetCodecsToParseWithinGopSampleDependencies(codecs);
+        return this;
+    }
+
+    @Override public Format getOutputTextFormat(Format format) {
+        return made.getOutputTextFormat(format);
+    }
+
     @Override public HlsMediaChunkExtractor createExtractor(Uri uri, Format format, List<Format> captions, TimestampAdjuster times,
             Map<String, List<String>> headers, ExtractorInput input, PlayerId player) throws IOException {
         return new Timed(made.createExtractor(uri, format, captions, times, headers, input, player), times);
