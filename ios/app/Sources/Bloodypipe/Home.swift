@@ -676,8 +676,8 @@ private final class WordLine: UIView {
         super.init(frame: .zero)
         forget = signButton(.forget, look.soft, "") { [weak self] in if let self { Brain.it.tell("forget", self.word) } }
         line.titleLabel?.lineBreakMode = .byTruncatingTail
+        line.contentHorizontalAlignment = .left
         line.tint = look.blank
-        line.contentEdgeInsets = UIEdgeInsets(top: 0, left: 64, bottom: 0, right: 64)
         // The word meant is the one touched: another may take its place before the finger is up.
         line.addAction(UIAction { [weak self] _ in self?.touched = self?.word }, for: .touchDown)
         line.onTap { [weak self] in
@@ -700,11 +700,14 @@ private final class WordLine: UIView {
         line.setAttributedTitle(text, for: .normal)
         forget.isHidden = !next.mine
         forget.accessibilityLabel = "Forget \(word)"
+        setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         line.frame = bounds
+        // From where the videos' pictures start, up to the cross; at the left its room stays free, so all start at one edge.
+        line.contentEdgeInsets = UIEdgeInsets(top: 0, left: Hand.left ? 60 : 20, bottom: 0, right: Hand.left || forget.isHidden ? 20 : 60)
         forget.center = CGPoint(x: Hand.turned(bounds.width - 36, bounds.width), y: bounds.midY)
     }
 }
