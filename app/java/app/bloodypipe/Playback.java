@@ -23,8 +23,10 @@ import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.Util;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.FilteringMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
@@ -110,6 +112,9 @@ final class Playback {
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 // Paused for longer than a live stream looks back: on from now.
                 player.seekToDefaultPosition();
+                player.prepare();
+            } else if (error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) {
+                // Paused in the background, Android took the decoder for another app: a new one.
                 player.prepare();
             } else Brain.it.tell("broken", playing.startsWith("content:") ? Store.trouble(app, Uri.parse(playing)) : "");
         }
@@ -266,15 +271,22 @@ final class Playback {
             player.setMediaItem(new MediaItem.Builder().setUri(url).setMediaMetadata(about(now)).build(), start > 0 ? start : C.TIME_UNSET);
         } else {
             DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
-            MediaSource.Factory from = new DefaultMediaSourceFactory(Subtitles.forgiving(net, files));
-            MediaSource all = from.createMediaSource(item);
-            // The picture as a source of its own: out of one for both, the player begins the sound anew when the picture
-            // comes back. The subtitles stay with the sound.
-            // shortcut: a live one still stops for a moment then; its two sources would have to agree on where it begins.
-            if (now.optLong("length") > 0) {
-                MediaSource picture = from.createMediaSource(item.buildUpon().setSubtitleConfigurations(List.of()).build());
-                all = new MergingMediaSource(new FilteringMediaSource(all, Set.of(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)),
-                        new FilteringMediaSource(picture, C.TRACK_TYPE_VIDEO));
+            DataSource.Factory from = Subtitles.forgiving(net, files);
+            MediaSource all;
+            // shortcut: coming back to a live one, the sound still stops for a moment; its two sources would have to agree on
+            // where it begins.
+            if (now.optLong("length") == 0) all = new DefaultMediaSourceFactory(from).createMediaSource(item);
+            else {
+                // The picture as a source of its own: out of one for both, the player begins the sound anew when the picture
+                // comes back. The subtitles stay with the sound.
+                MediaSource.Factory both = new HlsMediaSource.Factory(from).setExtractorFactory(new Clock());
+                List<MediaSource> parts = new ArrayList<>(List.of(
+                        new FilteringMediaSource(both.createMediaSource(item), Set.of(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)),
+                        new FilteringMediaSource(both.createMediaSource(item), C.TRACK_TYPE_VIDEO)));
+                // Media3 fetches a file of subtitles only once chosen, but only beside something else: an empty sound.
+                if (!beside.isEmpty()) parts.add(new FilteringMediaSource(new DefaultMediaSourceFactory(from).createMediaSource(
+                        new MediaItem.Builder().setUri(Subtitles.EMPTY).setSubtitleConfigurations(beside).build()), C.TRACK_TYPE_TEXT));
+                all = new MergingMediaSource(parts.toArray(new MediaSource[0]));
             }
             player.setMediaSource(all, start > 0 ? start : C.TIME_UNSET);
         }

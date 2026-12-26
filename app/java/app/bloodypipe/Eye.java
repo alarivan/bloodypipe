@@ -33,6 +33,8 @@ final class Eye extends MediaCodecVideoRenderer {
     /** Whether it was seen at the last look, and since when it is again: no picture from before that is shown. */
     private boolean was;
     private long since = C.TIME_UNSET;
+    /** Whether the sound runs and the picture is on its way back to it. Media3 forgets that over a pause or a jump. */
+    private boolean coming;
 
     private Eye(Builder builder) {
         super(builder);
@@ -57,7 +59,10 @@ final class Eye extends MediaCodecVideoRenderer {
      */
     @Override public void render(long position, long now) throws ExoPlaybackException {
         boolean seen = Playback.isSeen();
-        if (seen && !was) since = position;
+        if (seen && !was) {
+            since = position;
+            coming = getState() == STATE_STARTED;
+        }
         was = seen;
         if (!seen && getCodec() != null) {
             // The last pictures may be in the decoder already, and not have been due yet.
@@ -90,6 +95,7 @@ final class Eye extends MediaCodecVideoRenderer {
 
     @Override protected void onPositionReset(long position, boolean joining, boolean whole) throws ExoPlaybackException {
         since = C.TIME_UNSET;
+        coming = false;
         super.onPositionReset(position, joining, whole);
     }
 
@@ -97,8 +103,15 @@ final class Eye extends MediaCodecVideoRenderer {
         return Playback.isSeen() && super.shouldInitCodec(codec);
     }
 
-    /** Unseen there is no picture to wait for. */
+    @Override protected void onStopped() {
+        coming = false;
+        super.onStopped();
+    }
+
+    /** Unseen there is no picture to wait for, and one that comes back is not waited for either. */
     @Override public boolean isReady() {
-        return !Playback.isSeen() || super.isReady();
+        boolean ready = super.isReady();
+        if (ready && getCodec() != null) coming = false;
+        return ready || coming || !was;
     }
 }

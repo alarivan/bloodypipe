@@ -20,6 +20,9 @@ import java.util.Set;
  * one, so the video plays on. To the player any other failure there would be the video's.
  */
 final class Subtitles implements DataSource {
+    /** The address of an empty sound, for what has to stand beside one: an AMR file with a frame that says nothing. */
+    static final Uri EMPTY = Uri.parse("empty:sound");
+    private static final byte[] SOUND = {'#', '!', 'A', 'M', 'R', '\n', 0x7C};
     /** A file without a line. */
     private static final byte[] NONE = {'\n'};
 
@@ -40,20 +43,24 @@ final class Subtitles implements DataSource {
 
     @Override public long open(DataSpec spec) throws IOException {
         from = net;
-        if (!files.contains(spec.uri)) return net.open(spec);
-        byte[] file = NONE;
+        boolean empty = spec.uri.equals(EMPTY);
+        if (!empty && !files.contains(spec.uri)) return net.open(spec);
+        from = new ByteArrayDataSource(empty ? SOUND : fetched(spec));
+        return from.open(spec);
+    }
+
+    private byte[] fetched(DataSpec spec) {
         try {
             net.open(spec);
             byte[] got = DataSourceUtil.readToEnd(net);
             // YouTube may answer with nothing at all.
-            if (got.length > 0) file = got;
+            if (got.length > 0) return got;
         } catch (IOException e) {
             Log.w("Bloodypipe", "no subtitles", e);
         } finally {
             DataSourceUtil.closeQuietly(net);
         }
-        from = new ByteArrayDataSource(file);
-        return from.open(spec);
+        return NONE;
     }
 
     @Override public int read(byte[] buffer, int offset, int length) throws IOException {
