@@ -26,6 +26,9 @@ import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.FilteringMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -56,8 +59,8 @@ final class Playback {
     private static Session.Outside outside;
     /** How often this video was sent back to its start. */
     private static long rewound;
-    /** Whether a screen is there to see the picture; without one only the sound is fetched. */
-    private static boolean seen;
+    /** Whether a screen is there to see the picture. Read on the player's thread too. */
+    private static volatile boolean seen;
     /** Which opening of a video is played; 0 for none. */
     private static long opened;
     private static String playing = "";
@@ -153,6 +156,10 @@ final class Playback {
         if (player != null) apply();
     }
 
+    static boolean isSeen() {
+        return seen;
+    }
+
     /** Plays what Blood says is playing, whether a screen shows it or not; null for nothing. */
     static void follow(Context context, JSONObject now) {
         app = context;
@@ -193,7 +200,7 @@ final class Playback {
         else {
             AudioAttributes film = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
             // Stops for calls and other apps' sound, and when headphones are pulled out. Plays on with the screen off.
-            player = new ExoPlayer.Builder(app).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true)
+            player = new ExoPlayer.Builder(app, Eye.factory(app)).setAudioAttributes(film, true).setHandleAudioBecomingNoisy(true)
                     .setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build();
             player.setVolume(loud);
             player.addListener(listener);
@@ -237,7 +244,7 @@ final class Playback {
         playing = url;
         told = "";
         // A live one goes on from now.
-        long from = player.isCurrentMediaItemLive() ? 0 : player.getCurrentPosition() > 0 ? player.getCurrentPosition() : now.optLong("start") * 1000;
+        long start = player.isCurrentMediaItemLive() ? 0 : player.getCurrentPosition() > 0 ? player.getCurrentPosition() : now.optLong("start") * 1000;
         // The language its sound was made in: without it, the player takes the phone's or any.
         String language = now.optString("language");
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
@@ -256,11 +263,20 @@ final class Playback {
                 .setSubtitleConfigurations(beside).setMediaMetadata(about(now)).build();
         // A downloaded file is read as it is.
         if (url.startsWith("content:")) {
-            player.setMediaItem(new MediaItem.Builder().setUri(url).setMediaMetadata(about(now)).build(), from > 0 ? from : C.TIME_UNSET);
+            player.setMediaItem(new MediaItem.Builder().setUri(url).setMediaMetadata(about(now)).build(), start > 0 ? start : C.TIME_UNSET);
         } else {
             DefaultHttpDataSource.Factory net = new DefaultHttpDataSource.Factory().setUserAgent(now.optString("agent"));
-            player.setMediaSource(new DefaultMediaSourceFactory(Subtitles.forgiving(net, files)).createMediaSource(item),
-                    from > 0 ? from : C.TIME_UNSET);
+            MediaSource.Factory from = new DefaultMediaSourceFactory(Subtitles.forgiving(net, files));
+            MediaSource all = from.createMediaSource(item);
+            // The picture as a source of its own: out of one for both, the player begins the sound anew when the picture
+            // comes back. The subtitles stay with the sound.
+            // shortcut: a live one still stops for a moment then; its two sources would have to agree on where it begins.
+            if (now.optLong("length") > 0) {
+                MediaSource picture = from.createMediaSource(item.buildUpon().setSubtitleConfigurations(List.of()).build());
+                all = new MergingMediaSource(new FilteringMediaSource(all, Set.of(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)),
+                        new FilteringMediaSource(picture, C.TRACK_TYPE_VIDEO));
+            }
+            player.setMediaSource(all, start > 0 ? start : C.TIME_UNSET);
         }
         player.prepare();
         if (!again) player.play();
@@ -362,8 +378,10 @@ final class Playback {
         int height = wished.optInt("height"), most = wished.optInt("most");
         String sound = wished.optString("sound"), subtitles = wished.optString("subtitles");
         TrackSelectionParameters now = player.getTrackSelectionParameters();
+        // Unseen, the picture is not fetched. Of a file it stays chosen, only not decoded: there is nothing to save, and to
+        // take it in again the player would go back in the sound too.
         TrackSelectionParameters.Builder next = now.buildUpon().clearOverrides().setMaxVideoSize(Integer.MAX_VALUE, Integer.MAX_VALUE)
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !seen);
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !seen && !playing.startsWith("content:"));
         // The longest sides among the pictures within `most`.
         int wide = 0, high = 0;
         // Only the subtitles wished for: the player is never to pick some itself, nor fetch a file not chosen.
