@@ -53,10 +53,17 @@ final class Words extends BaseAdapter {
         if (at >= 0 && at + typed.length() <= text.length()) {
             words.setSpan(new ForegroundColorSpan(list.getContext().getColor(R.color.soft)), at, at + typed.length(), 0);
         }
-        ((TextView) row.findViewById(R.id.text)).setText(words);
+        boolean mine = word(i).optBoolean("mine");
+        TextView line = row.findViewById(R.id.text);
+        line.setText(words);
+        // From the edge of the videos' pictures, and as wide as the row but for the cross. With that at the left, every
+        // line keeps its room, so all begin at one edge.
+        float dp = list.getResources().getDisplayMetrics().density;
+        int edge = Math.round(20 * dp), cross = Math.round(60 * dp);
+        line.setPadding(Hand.left ? cross : edge, 0, mine && !Hand.left ? cross : edge, 0);
         View forget = row.findViewById(R.id.forget);
         Hand.stand(forget, true, Gravity.CENTER_VERTICAL);
-        forget.setVisibility(word(i).optBoolean("mine") ? View.VISIBLE : View.GONE);
+        forget.setVisibility(mine ? View.VISIBLE : View.GONE);
         forget.setContentDescription(list.getContext().getString(R.string.forget, text));
         forget.setOnClickListener(v -> Brain.it.tell("forget", text));
         return row;
