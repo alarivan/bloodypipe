@@ -119,6 +119,12 @@ public final class Strip extends LinearLayout implements Player.Listener {
         box().setVisibility(INVISIBLE);
         line.setVisibility(INVISIBLE);
         sign.show(Playback.on(Playback.player()), false);
+        pause.setImageAlpha(waiting(Playback.player()) ? 80 : 255);
+    }
+
+    /** Whether there is nothing to pause yet, as the page has it. */
+    private static boolean waiting(Player p) {
+        return p.getPlaybackState() == Player.STATE_IDLE || p.getPlaybackState() == Player.STATE_BUFFERING;
     }
 
     void expect(Bitmap frame) {
@@ -191,8 +197,8 @@ public final class Strip extends LinearLayout implements Player.Listener {
         line.setMax(kept != null ? Math.max(1, kept.optInt("length")) : known ? (int) Math.max(1, p.getDuration() / 1000) : 1);
         line.setProgress(kept != null ? kept.optInt("start") : known ? (int) (p.getCurrentPosition() / 1000) : 0);
         sign.show(Playback.on(p), p.getPlaybackState() != Player.STATE_IDLE);
-        // Faint where there is nothing to pause: given up, or still on its way.
-        pause.setImageAlpha(!pause.isEnabled() || Playback.outside().coming() ? 80 : 255);
+        // Faint where there is nothing to pause: given up, or not sounding yet. One kept from before, a tap takes up.
+        pause.setImageAlpha(!pause.isEnabled() || kept == null && waiting(p) ? 80 : 255);
         // The sound goes on without the screen; then there is nothing to move.
         if (p.isPlaying() && getWindowVisibility() == VISIBLE) postDelayed(tick, 500);
     }
