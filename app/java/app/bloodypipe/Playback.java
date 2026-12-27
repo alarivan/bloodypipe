@@ -70,6 +70,8 @@ final class Playback {
     /** Which opening of a video is played; 0 for none. */
     private static long opened;
     private static String playing = "";
+    /** Whether Blood takes the video as resting, over or given up, and has not heard that it was set going again. */
+    private static boolean rested;
     /** Whether Blood gave the video up. */
     private static boolean failed;
     /** Whether it only waits, from before the app ended: nothing is loaded, and nothing stands outside the app. */
@@ -103,7 +105,7 @@ final class Playback {
         // Told apart from loading: the sleep timer pauses only what was set to play.
         @Override public void onPlayWhenReadyChanged(boolean on, int reason) {
             // Playing by itself, there is nothing left to begin once the call is over.
-            if (on) after = false;
+            if (on) after = rested = false;
             Brain.it.tell("sounds", on ? "on" : "off", opened);
         }
 
@@ -112,6 +114,11 @@ final class Playback {
             main.removeCallbacks(telling);
             if (on) main.postDelayed(telling, TELL_MS);
             else tellPlace(true);
+            // Tried again, or played over from its end, it was set to play all along: the sleep timer has to know.
+            if (on && rested) {
+                rested = false;
+                Brain.it.tell("sounds", "on", opened);
+            }
             // Android may have ended the service while the video rested.
             if (on && seen) Session.follow(app, outside);
         }
@@ -120,6 +127,7 @@ final class Playback {
         @Override public void onPlaybackStateChanged(int now) {
             if (failed && now == Player.STATE_BUFFERING) Brain.it.tell("again");
             if (now != Player.STATE_ENDED) return;
+            rested = true;
             // The next one is asked for while nothing plays.
             if (outside.queued()) stayAwake();
             Brain.it.tell("ended", "", opened);
@@ -267,6 +275,7 @@ final class Playback {
         // Tried again, a file has the address it had.
         // Nothing is waited for any more: tried again, it plays as one opened by hand.
         if (failed) {
+            rested = true;
             playing = "";
             waited = false;
         }
@@ -303,6 +312,7 @@ final class Playback {
         playing = "";
         told = "";
         failed = false;
+        rested = false;
         after = false;
         waited = false;
         wished = null;
