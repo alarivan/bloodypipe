@@ -26,7 +26,7 @@ import VideoToolbox
     private var aim: Double?, sought: Double?, seeks = 0
     /// Whether Blood was told that this address broke: it is, in more than one way.
     private var brokeTold = false
-    /// Whether taking the sound at the tap stopped another app's.
+    /// Whether another app's sound was stopped for this one, and nothing has been heard since.
     private var hushed = false
     /// Which opening of a video is played; 0 for none.
     private(set) var opened = 0
@@ -322,11 +322,15 @@ import VideoToolbox
             player.pause()
             write([])
             rest()
-            // Nothing was ever to be heard of it: what was stopped for it may go on.
-            if item == nil && hushed { Session.give() }
+            // Nothing was heard of it: what was stopped for it may go on.
+            if hushed { Session.give() }
         }
-        // Tried again, it is the same opening, and may be locked away from as quickly.
-        if failed && !gaveUp { take() }
+        // Tried again, it is the same opening: it is to play, whatever paused it meanwhile (headphones taken out), and
+        // may be locked away from as quickly.
+        if failed && !gaveUp {
+            going = true
+            take()
+        }
         failed = gaveUp
         lightUp()
         if now.state == "ready" { play(now) }
@@ -340,8 +344,8 @@ import VideoToolbox
         // Paused on a video still coming, which the queue then passes over: the next one waits too. "play all" comes to its
         // first by itself as well, but large, from a page under a small one.
         let rests = opened != 0 && item == nil && !going && now?.passing == true && now?.small == self.now?.small
-        // One asked for while another was still on its way: what that one stopped is still stopped.
-        hushed = now != nil && hushed && item == nil
+        // One asked for before anything was heard: what was stopped is still stopped.
+        hushed = now != nil && hushed
         // Before anything else: what the player still says is not of the next one.
         item = nil
         coming = nil
@@ -519,6 +523,7 @@ import VideoToolbox
     private func turned() {
         telling?.invalidate()
         if playing {
+            hushed = false
             letSleep()
             // Set going by the popup's own button.
             if Picture.it.isPopup { ended = false; going = true }
