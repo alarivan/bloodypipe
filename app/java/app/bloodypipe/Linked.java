@@ -69,6 +69,8 @@ public final class Linked extends TextView {
         String first = path.isEmpty() ? "" : path.get(0);
         if (host.equals("youtu.be")) return true;
         if (!List.of("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com").contains(host)) return false;
+        // One joins a channel in a browser only.
+        if ("join".equals(address.getLastPathSegment())) return false;
         if (first.equals("playlist")) {
             String list = address.getQueryParameter("list");
             return list != null && (!list.startsWith("RD") || list.startsWith("RDCLAK"));

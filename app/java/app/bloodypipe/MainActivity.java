@@ -12,6 +12,7 @@ import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextPaint;
 import android.text.TextWatcher;
@@ -341,9 +342,22 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         Brain.it.tell("shown");
     }
 
+    /** Whether the app is in front to be seen and used: not in the popup. */
+    private static boolean front;
+
+    static boolean isFront() {
+        return front;
+    }
+
     @Override protected void onResume() {
         super.onResume();
         unpopped = false;
+        front = true;
+    }
+
+    @Override protected void onPause() {
+        front = false;
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -591,8 +605,18 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     private OrientationEventListener upright() {
         if (upright == null) upright = new OrientationEventListener(this) {
+            private long since;
+
             @Override public void onOrientationChanged(int degrees) {
-                if (degrees == ORIENTATION_UNKNOWN || degrees > 20 && degrees < 340) return;
+                if (degrees == ORIENTATION_UNKNOWN || degrees > 20 && degrees < 340) {
+                    since = 0;
+                    return;
+                }
+                // Upright for a second: Android takes a moment to see it too, and until then would turn back.
+                long now = SystemClock.uptimeMillis();
+                if (since == 0) since = now;
+                if (now - since < 1000) return;
+                since = 0;
                 disable();
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
