@@ -802,3 +802,40 @@ test "closing the video empties what is kept, and what cannot be read is no queu
     c.event(Event { t: "at", text: "42 120 stopped", id: opening_id(c) }, "")
     assert saved_as(c.frame(), "queue.json") == ""
 }
+
+/// An `at` of the video playing, at `now` on the phone's clock, and what queue.json was asked to hold.
+fn placed(mut a: App, now: u64, text: str) -> str {
+    a.event(Event { t: "at", text: text.clone(), id: opening_id(a), now }, "")
+    saved_as(a.frame(), "queue.json")
+}
+
+fn kept_start(kept: str) -> u64 {
+    let b = started_again(kept)
+    if b.frame().playing is .Some(p) { p.start } else { 999 }
+}
+
+test "the place is written once a minute too, as the app may be ended while it plays" {
+    let a = queue_of_three()
+    let _ = a.frame()
+    assert kept_start(placed(mut a, 1000, "10 120")) == 10
+    assert placed(mut a, 1059, "69 120") == ""
+    assert kept_start(placed(mut a, 1060, "70 120")) == 70
+}
+
+test "a place heard before there is a queue is the one kept when one is made" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    player(mut a, OK_PLAYER)
+    assert placed(mut a, 1000, "30 60 stopped") == ""
+    send(mut a, "small", "")
+    held_do(mut a, "c", "add to queue")
+    assert kept_start(lineup(a)) == 30
+}
+
+test "left at its end it starts over, and a live stream comes back live" {
+    let a = queue_of_three()
+    let _ = a.frame()
+    assert kept_start(placed(mut a, 1000, "110 120 stopped")) == 0
+    assert kept_start(placed(mut a, 2000, "14000 0 stopped")) == 0
+    assert kept_start(placed(mut a, 3000, "50 120 stopped")) == 50
+}

@@ -1,5 +1,7 @@
 package app.bloodypipe;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -21,6 +23,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -95,6 +98,10 @@ final class Brain {
 
     /** Hands Blood the queue as it was when the app ended. */
     void queued() {
+        // Swiped away with no service to hear it, as while the queue only waited, it is gone too: Android says so at the
+        // next start. It says the same of a forced stop, and before Android 14 of an update.
+        List<ApplicationExitInfo> ended = app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
+        if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED) new AtomicFile(new File(folder, "queue.json")).delete();
         tell("queue_file", read("queue.json"));
     }
 
@@ -145,6 +152,12 @@ final class Brain {
                     JSONObject ask = asks.getJSONObject(i);
                     net.execute(() -> send(ask));
                 }
+                // Written before anything is done about it: a swipe's last word may be all the process still does.
+                JSONArray files = frame.getJSONArray("save");
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject file = files.getJSONObject(i);
+                    save(file.getString("name"), file.getString("text"));
+                }
                 main.post(() -> {
                     last = frame;
                     JSONObject errand = frame.optJSONObject("errand");
@@ -158,11 +171,6 @@ final class Brain {
                     if (!note.isEmpty()) Toast.makeText(app, note, Toast.LENGTH_SHORT).show();
                     if (!done && screen != null) screen.run(errand);
                 });
-                JSONArray files = frame.getJSONArray("save");
-                for (int i = 0; i < files.length(); i++) {
-                    JSONObject file = files.getJSONObject(i);
-                    save(file.getString("name"), file.getString("text"));
-                }
             } catch (JSONException e) {
                 throw new AssertionError(e);
             }

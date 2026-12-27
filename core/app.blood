@@ -30,8 +30,8 @@ namespace bloodypipe.core
 ///   `twice`, which plays one at double speed at most. An Android phone says nothing.
 /// - `new_playlist`: asks for a name; `named`: it was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
-/// - `queue_file`: what was last to be saved in queue.json, at a start of the app that no link made. `resume`: play, on the
-///   video that file brought back, whose state is `kept`.
+/// - `queue_file`: what was last to be saved in queue.json, at the app's start and before a link that started it.
+///   `resume`: play, on the video that file brought back, whose state is `kept`.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
 /// - `downloads`: what was last to be saved in downloads.json. Those of the downloads are at `downloads_event`.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.

@@ -257,6 +257,8 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         a.since = .None
         learn(mut a)
         ask_beside(mut a, video)
+        // A playlist's rest that did not come, as after a start without a network, is asked for again.
+        if a.queue.asked == 0 { fetch_rest(mut a) }
         // Known before the player says so: it is never handed over at a speed kept.
         if is_live(root) { a.choosing.found.live = true; return }
         a.dating = new_id(mut a)

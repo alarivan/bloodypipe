@@ -151,6 +151,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
             frame = null;
             attach();
         }
+        kept = playing.optString("state").equals("kept") ? playing : null;
         boolean failed = playing.optString("state").equals("failed");
         String why = playing.optString("why");
         ((TextView) findViewById(R.id.strip_title)).setText(video.optString("title"));
@@ -179,13 +180,17 @@ public final class Strip extends LinearLayout implements Player.Listener {
         p.clearVideoTextureView(picture);
     }
 
+    /** The video that waits from before the app ended, or null. */
+    private JSONObject kept;
+
     private void time() {
         removeCallbacks(tick);
         if (!isOpen()) return;
         Player p = Playback.player();
         boolean known = !p.isCurrentMediaItemLive() && p.getDuration() != C.TIME_UNSET;
-        line.setMax(known ? (int) Math.max(1, p.getDuration() / 1000) : 1);
-        line.setProgress(known ? (int) (p.getCurrentPosition() / 1000) : 0);
+        // One that waits has no player to ask: where it was left is said instead.
+        line.setMax(kept != null ? Math.max(1, kept.optInt("length")) : known ? (int) Math.max(1, p.getDuration() / 1000) : 1);
+        line.setProgress(kept != null ? kept.optInt("start") : known ? (int) (p.getCurrentPosition() / 1000) : 0);
         sign.show(Playback.on(p), p.getPlaybackState() != Player.STATE_IDLE);
         // The sound goes on without the screen; then there is nothing to move.
         if (p.isPlaying() && getWindowVisibility() == VISIBLE) postDelayed(tick, 500);

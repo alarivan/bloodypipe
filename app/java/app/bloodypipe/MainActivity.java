@@ -265,8 +265,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (fresh && !typing && searched.isEmpty() && Intent.ACTION_MAIN.equals(getIntent().getAction())) Brain.it.tell("opens");
         // Swiped away and opened again, the process may be the same: it is a new start all the same.
         if (saved == null && Playback.player() == null) Playback.loud(1);
-        // The queue comes back; a link that starts the app plays as ever, and the queue kept waits for another start.
-        if (fresh && (saved != null || sent(getIntent()) == null)) Brain.it.queued();
+        // Before the link that started it, which joins the queue as any does.
+        if (fresh) Brain.it.queued();
         if (saved == null) receive(getIntent());
     }
 
@@ -280,18 +280,13 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     /** A video opened or shared from another app. */
     private void receive(Intent intent) {
-        CharSequence text = sent(intent);
+        // Reopened from the recent apps, it brings its old link again.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        // Shared text may be styled.
+        CharSequence text = Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : intent.getDataString();
         if (text == null) return;
         stopTyping.run();
         Brain.it.tell("link", text.toString());
-    }
-
-    /** What another app sent along, or null. */
-    private static CharSequence sent(Intent intent) {
-        // Reopened from the recent apps, it brings its old link again.
-        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
-        // Shared text may be styled.
-        return Intent.ACTION_SEND.equals(intent.getAction()) ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : intent.getDataString();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -450,7 +445,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         arrange(started);
         if (open != page.isOpen()) opened();
         // Closed, perhaps before the page it was asked for came.
-        if (playing == null) sink.reset();
+        // Or a page sent up by a finger that a video by another number answered, which nothing would settle.
+        if (playing == null || !open && page.isOpen() && !enlarged) sink.reset();
         else if (enlarged) {
             if (last != null) page.lastFrame(last);
             sink.rise();

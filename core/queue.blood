@@ -61,6 +61,8 @@ struct Queue {
     repeat: Repeat = .Off
     /// The second the current one was last said to be at.
     second: u64 = 0
+    /// When the place was last written.
+    written: u64 = 0
     /// Videos passed over in a row: once round is enough.
     passed: u64 = 0
     /// Of a YouTube playlist played whole: its id, where the rest begins, the request out and whether it is mixed.
@@ -337,11 +339,13 @@ fn load_queue(mut a: App, text: str) {
     let l = std.json.decode<Lineup>(text) catch { std.json.Bad { .. } => return }
     if l.at >= l.clips.len() { return }
     let repeat: Repeat = match l.repeat { 1 => .All, 2 => .One, _ => .Off }
-    a.queue = Queue { clips: l.clips.clone(), at: l.at, repeat, second: l.second, list: l.list.clone(), next: l.next.clone(), mixed: l.mixed }
-    let c = a.queue.clips[a.queue.at].clone()
+    let c = l.clips[l.at].clone()
+    // Left at its end, it starts over: begun there it would be over before anything showed.
+    let second = if c.length > 0 && l.second + 10 >= c.length { 0 } else { l.second }
+    a.queue = Queue { clips: l.clips.clone(), at: l.at, repeat, second, list: l.list.clone(), next: l.next.clone(), mixed: l.mixed }
     let link = "https://youtu.be/${c.id}"
     let video = row_of(c)
-    a.playing = .Some(Playing { id: new_id(mut a), video: move video, state: "kept", small: true, link, file: c.file, start: l.second, length: c.length })
+    a.playing = .Some(Playing { id: new_id(mut a), video: move video, state: "kept", small: true, link, file: c.file, start: second, length: c.length })
 }
 
 /// Starts the video that waited since the app's end, where it was.
@@ -357,15 +361,19 @@ fn wake(mut a: App) {
 
 fn unstarted(a: App) -> bool { if a.playing is .Some(p) { p.state == "kept" } else { false } }
 
-/// The queue's place, from the player's `at`; written once it rests.
+/// The place, from the player's `at`: heard without a queue too, as one may be made of this video. Written once it
+/// rests, and once a minute, as it may be ended while it plays.
 fn queue_place(mut a: App, id: u64, text: str) {
-    if a.queue.clips.is_empty() { return }
     let .Some(p) = a.playing.clone() else { return }
-    if p.id != id || p.video.id != a.queue.clips[a.queue.at].id { return }
     let parts = std.text.split_whitespace(text)
-    if parts.is_empty() { return }
-    a.queue.second = std.num.parse_u64(parts[0]) ?? 0
-    if parts.len() > 2 { a.requeued = true }
+    if p.id != id || parts.len() < 2 { return }
+    // A live stream, which has no length, goes on from now.
+    a.queue.second = if parts[1] == "0" { 0 } else { std.num.parse_u64(parts[0]) ?? 0 }
+    if a.queue.clips.is_empty() || p.video.id != a.queue.clips[a.queue.at].id { return }
+    if parts.len() > 2 || a.now >= a.queue.written + 60 || a.now < a.queue.written {
+        a.requeued = true
+        a.queue.written = a.now
+    }
 }
 
 fn turns(a: App) -> Option<Turns> {
