@@ -15,6 +15,8 @@ import UIKit
     /// Swiped away while it plays.
     func applicationWillTerminate(_ app: UIApplication) {
         Playback.it.over()
+        // Swiped away it is done with, the queue too. A suspended app iOS ends without a word, and then the queue stays.
+        Brain.it.tell("close")
         Brain.it.settle()
     }
 }
@@ -47,6 +49,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if !SceneDelegate.begun {
             SceneDelegate.begun = true
             if !searched.isEmpty { Brain.it.tell("restore", searched) } else if link == nil, typed == nil { Brain.it.tell("opens") }
+            Brain.it.bringBack()
         }
         draw(typed)
         window.makeKeyAndVisible()

@@ -112,7 +112,7 @@ import UIKit
         tick?.invalidate()
         guard isOpen else { return }
         let p = Playback.it
-        far = p.length.map { CGFloat(p.position / $0) } ?? 0
+        far = p.keptAt ?? p.length.map { CGFloat(p.position / $0) } ?? 0
         pause.show(p.on, begun: p.begun)
         lay()
         guard p.playing, window != nil, UIApplication.shared.applicationState != .background else { return }

@@ -19,7 +19,13 @@ import VideoToolbox
     var loud: Float = 1 { didSet { player.volume = loud } }
     private var item: AVPlayerItem?, coming: AVPlayerItem?
     /// Whether it is to play: what was asked for last, whatever the player can do just now.
-    private var going = false
+    private var going = false { didSet { sounding() } }
+    /// What Blood was last told of whether the player is set to sound, what a call holds included: the sleep timer goes
+    /// by it. Nil for a new opening, which is told in any case.
+    private var sounds: Bool?
+    /// How often the sleep timer ran out, and what wakes Blood when it or the wait for the network is over.
+    private var slept = 0
+    private var waking: Timer?
     /// Whether this item played at all.
     private var played = false
     /// Where to go once there is something to play, and where the player is on its way to.
@@ -51,7 +57,7 @@ import VideoToolbox
     /// Whether a screen is there to see the picture, or the popup.
     private var seen = true
     /// Whether iOS stopped it for a call or another app.
-    private var interrupted = false
+    private var interrupted = false { didSet { sounding() } }
     private var watching: [NSKeyValueObservation] = []
     private var telling: Timer?
     /// Reads the playing item's subtitles: iOS lets one serve a single item only.
@@ -208,6 +214,12 @@ import VideoToolbox
 
     func play() {
         guard opened != 0 else { return }
+        // Waiting since the app ended: Blood starts it, where it was. The sound first, while iOS has the press in mind.
+        if now?.state == "kept" {
+            Session.wake()
+            Brain.it.tell("resume")
+            return
+        }
         going = true
         interrupted = false
         // With the screen off there may be something to be fetched first.
@@ -277,6 +289,22 @@ import VideoToolbox
         } else { seek(min(position + by, length ?? .greatestFiniteMagnitude)) }
     }
 
+    private func sounding() {
+        let on = going || interrupted
+        guard on != sounds, opened != 0 else { return }
+        sounds = on
+        Brain.it.tell("sounds", on ? "on" : "off", opened)
+    }
+
+    /// Whether it waits for the network, to go on by itself.
+    var waits: Bool { now?.waits == true }
+
+    /// How far it was, while it only waits since the app ended.
+    var keptAt: CGFloat? {
+        guard let now, now.state == "kept", now.length > 0 else { return nil }
+        return CGFloat(now.start) / CGFloat(now.length)
+    }
+
     /// Blood says from how far in it goes back to the start.
     func previous() { Brain.it.tell("previous", String(Int(position))) }
 
@@ -302,11 +330,16 @@ import VideoToolbox
     func follow(_ now: Playing?) {
         let id = now?.id ?? 0
         if id != opened { open(id, now) }
+        let waited = waits
         self.now = now
         lightUp()
+        waking?.invalidate()
         guard let now else { return }
-        // One opened by its link has a name only once it was fetched.
-        Session.it.name(now)
+        if now.tick_in > 0 {
+            waking = .scheduledTimer(withTimeInterval: Double(now.tick_in), repeats: false) { _ in Brain.it.tell("tick") }
+        }
+        // One opened by its link has a name only once it was fetched. One that only waits is not shown outside the app.
+        if now.state != "kept" { Session.it.name(now) }
         looping = now.queue?.looping ?? false
         player.actionAtItemEnd = looping ? .none : .pause
         Session.it.queued(now.queue)
@@ -336,6 +369,12 @@ import VideoToolbox
         failed = gaveUp
         lightUp()
         if now.state == "ready" { play(now) }
+        // The sleep timer ran out. One given up only counts it: tried again, it would come back paused.
+        if now.slept != slept {
+            slept = now.slept
+            if !failed { pause() }
+        }
+        if waits != waited { Session.it.refresh() }
         wish(now.wish)
         NotificationCenter.default.post(name: Playback.changed, object: nil)
     }
@@ -354,7 +393,10 @@ import VideoToolbox
         aim = nil
         sought = nil
         opened = id
-        going = now != nil && !rests
+        sounds = nil
+        // One that only waits since the app ended is neither fetched nor given the sound.
+        let kept = now?.state == "kept"
+        going = now != nil && !rests && !kept
         url = ""
         failed = false
         told = nil
@@ -374,7 +416,9 @@ import VideoToolbox
         automatic = Automatic()
         tick()
         write([])
-        if now != nil {
+        if kept {
+            rest()
+        } else if now != nil {
             // It is still to be fetched, and nothing plays meanwhile.
             stayAwake()
             take()

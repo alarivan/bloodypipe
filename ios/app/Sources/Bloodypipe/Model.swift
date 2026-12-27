@@ -118,6 +118,10 @@ struct Playing: Decodable {
     let word: String
     let passing: Bool
     let passed: Int
+    let length: Int
+    let waits: Bool
+    let tick_in: Int
+    let slept: Int
 }
 
 struct Chapter: Decodable, Equatable {

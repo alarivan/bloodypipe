@@ -56,6 +56,12 @@ final class Brain: @unchecked Sendable {
         Network.watch()
     }
 
+    /// Brings back the queue as it was when the app ended: once, and before a link that started the app, which comes
+    /// into it.
+    func bringBack() {
+        blood.run { self.take(self.event("queue_file", self.read("queue.json")), Data()) }
+    }
+
     /// Shows the frames on `screen` from now on.
     @MainActor func watch(_ screen: Screen) {
         self.screen = screen
@@ -84,7 +90,9 @@ final class Brain: @unchecked Sendable {
     private func event(_ type: String, _ text: String = "", _ id: Int = 0, ok: Bool = false) -> Data {
         // Blood counts days as the phone does.
         let now = Date(), local = Int(now.timeIntervalSince1970) + TimeZone.current.secondsFromGMT(for: now)
-        return try! JSONSerialization.data(withJSONObject: ["t": type, "text": text, "id": id, "ok": ok, "now": local] as [String: Any])
+        // A clock that goes on through the phone's sleep, for the sleep timer.
+        let up = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000_000
+        return try! JSONSerialization.data(withJSONObject: ["t": type, "text": text, "id": id, "ok": ok, "now": local, "up": up] as [String: Any])
     }
 
     /// On Blood's thread.
