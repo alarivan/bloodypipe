@@ -26,6 +26,8 @@ import VideoToolbox
     private var aim: Double?, sought: Double?, seeks = 0
     /// Whether Blood was told that this address broke: it is, in more than one way.
     private var brokeTold = false
+    /// Whether taking the sound at the tap stopped another app's.
+    private var hushed = false
     /// Which opening of a video is played; 0 for none.
     private(set) var opened = 0
     /// What it plays from, as Blood gave it; empty before and after Blood gave it up.
@@ -315,6 +317,8 @@ import VideoToolbox
             player.pause()
             write([])
             rest()
+            // Nothing was ever to be heard of it: what was stopped for it may go on.
+            if item == nil && hushed { Session.give() }
         }
         failed = gaveUp
         lightUp()
@@ -353,9 +357,15 @@ import VideoToolbox
         automatic = Automatic()
         tick()
         write([])
+        hushed = false
         if now != nil {
             // It is still to be fetched, and nothing plays meanwhile.
             stayAwake()
+            // The phone may be locked before it is here, and from the background iOS lets no sound be taken.
+            if UIApplication.shared.applicationState != .background {
+                hushed = AVAudioSession.sharedInstance().isOtherAudioPlaying
+                Session.wake()
+            }
         } else {
             rest()
             Session.it.end()

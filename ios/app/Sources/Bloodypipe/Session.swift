@@ -107,6 +107,9 @@ import UIKit
         about = [:]
         buttons()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Session.give()
     }
+
+    /// Lets the phone's sound go: what was stopped for it may go on.
+    static func give() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
 }
