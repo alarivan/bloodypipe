@@ -3,6 +3,7 @@ package app.bloodypipe;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -99,14 +100,24 @@ final class Brain {
     /** Hands Blood the queue as it was when the app ended. */
     void queued() {
         // Swiped away with no service to hear it, as while the queue only waited, it is gone too where Android says so at
-        // the next start; it says the same of a forced stop, and before Android 14 of an update. Its record may be older
-        // than the queue, as it is not written at once, and there is none when Android had ended the app before.
+        // the next start. It says the same of a forced stop, and before Android 14 of an update, which is told apart. Its
+        // record may be older than the queue, as it is not written at once, and there is none when Android had ended the
+        // app before.
         List<ApplicationExitInfo> ended = app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
         File queue = new File(folder, "queue.json");
-        if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED && ended.get(0).getTimestamp() > queue.lastModified()) {
+        if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED && ended.get(0).getTimestamp() > queue.lastModified()
+                && !updatedSince(queue.lastModified())) {
             new AtomicFile(queue).delete();
         }
         tell("queue_file", read("queue.json"));
+    }
+
+    private boolean updatedSince(long when) {
+        try {
+            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).lastUpdateTime > when;
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private String read(String name) {

@@ -603,6 +603,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (upright == null) upright = new OrientationEventListener(this) {
             private long since;
 
+            // What was seen before it was last left off says nothing of now.
+            @Override public void enable() {
+                since = 0;
+                super.enable();
+            }
+
             @Override public void onOrientationChanged(int degrees) {
                 // Upright for a second first: Android takes a moment to see it too, and until then would turn back.
                 // Only a changed angle is told, so a phone held still is found to have been upright once it turns again.

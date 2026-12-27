@@ -79,6 +79,8 @@ final class Playback {
     private static final Runnable waking = () -> Brain.it.tell("tick");
     /** Whether it waited for the network since it last began to play, when much may have changed around it. */
     private static boolean waited;
+    /** What sounded already when that wait began, which the video played along with: other sound, and a voice chat. */
+    private static boolean musicBefore, chatBefore;
     /** Whether it is to go on once a call is over, which "play" said during it. */
     private static boolean after;
     /** How often Blood said the sleep timer ran out. */
@@ -141,7 +143,7 @@ final class Playback {
     };
 
     private static final Set<Integer> HEADPHONES = Set.of(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID);
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID);
 
     private Playback() {}
 
@@ -234,8 +236,14 @@ final class Playback {
         long id = now == null ? 0 : now.optLong("id");
         kept = id != 0 && now.optString("state").equals("kept");
         waits = id != 0 && now.optBoolean("waits");
-        waited |= waits;
         if (id != opened) open(id, now);
+        // Also when a broken address is only renewed, as between Wi-Fi and mobile data.
+        if (waits && !waited) {
+            AudioManager audio = app.getSystemService(AudioManager.class);
+            musicBefore = audio.isMusicActive();
+            chatBefore = audio.getMode() == AudioManager.MODE_IN_COMMUNICATION;
+        }
+        waited |= waits;
         main.removeCallbacks(waking);
         if (id == 0) return;
         if (now.optLong("tick_in") > 0) main.postDelayed(waking, now.optLong("tick_in") * 1000);
@@ -253,7 +261,11 @@ final class Playback {
         // A file tried again is ready at once, with no wait that would ask for one.
         if (was && !failed) Session.follow(app, outside);
         // Tried again, a file has the address it had.
-        if (failed) playing = "";
+        // Nothing is waited for any more: tried again, it plays as one opened by hand.
+        if (failed) {
+            playing = "";
+            waited = false;
+        }
         if (now.optString("state").equals("ready")) play(now);
         boolean coming = playing.isEmpty() && !failed && !kept;
         boolean begins = coming && !outside.coming();
@@ -391,8 +403,11 @@ final class Playback {
         boolean on = again ? player.getPlayWhenReady() : !outside.held() && (seen || Session.front());
         // Back from a wait, it does not break into a call, or over what has begun to sound meanwhile.
         if (waited && on) {
+            AudioManager audio = app.getSystemService(AudioManager.class);
             boolean call = inCall();
-            on = !call && !app.getSystemService(AudioManager.class).isMusicActive();
+            // Nor into a voice chat, which the pause button does not count as a call.
+            boolean chat = !chatBefore && audio.getMode() == AudioManager.MODE_IN_COMMUNICATION;
+            on = !call && !chat && (musicBefore || !audio.isMusicActive());
             after = call && Build.VERSION.SDK_INT >= 31;
         }
         waited = false;
@@ -419,7 +434,8 @@ final class Playback {
         // Android says nothing of headphones taken off while nothing sounds: a video that waits would go on aloud.
         context.getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] gone) {
-                if (!waited || outside == null) return;
+                // Also one set to go on after a call, which the headphones will not be there for.
+                if (!waited && !after || outside == null) return;
                 for (AudioDeviceInfo device : gone) {
                     if (device.isSink() && HEADPHONES.contains(device.getType())) {
                         outside.pause();
@@ -429,7 +445,8 @@ final class Playback {
             }
         }, main);
         if (Build.VERSION.SDK_INT >= 31) context.getSystemService(AudioManager.class).addOnModeChangedListener(context.getMainExecutor(), mode -> {
-            if (!inCall() && after) {
+            // In this order: before anything has played there is no app to ask.
+            if (after && !inCall()) {
                 after = false;
                 if (player != null) player.play();
             }
