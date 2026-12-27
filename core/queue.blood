@@ -152,7 +152,7 @@ fn go(mut a: App, i: u64, by_itself: bool) {
     start_video(mut a, move v, 0, file)
     if queue_open { a.reading = "queue" }
     let .Some(p) = std.mem.take(mut a.playing) else { return }
-    a.playing = .Some(Playing { small, passing: by_itself, ..p })
+    a.playing = .Some(Playing { small, passing: by_itself, passed: a.queue.passed, ..p })
 }
 
 /// The place after the current one: the first again when all repeats.

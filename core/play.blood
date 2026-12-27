@@ -47,6 +47,8 @@ pub struct Playing {
     pub automatic: Vec<Caption> = []
     /// The queue came to it by itself: refused, it is passed over.
     pub passing: bool = false
+    /// How many videos the queue passed over, one after another, to come to this one.
+    pub passed: u64 = 0
     /// Another each time it is to go back to its start.
     pub rewound: u64 = 0
     /// The download it plays from; 0 when it comes from YouTube.
@@ -95,6 +97,8 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     let from = if start > 0 { 0 } else { resume_at(a, video.id) }
     a.playing = .Some(Playing { id: new_id(mut a), video: move video, start: start + from, resumed: from > 0, link, file })
     a.choosing = Choosing { speed: a.saved.speed }
+    a.broke = false
+    a.waiting = false
     a.reading = ""
     fold(mut a)
     a.guessing = 0
@@ -175,8 +179,19 @@ fn renew(mut a: App) -> bool {
     true
 }
 
+/// Holds the video that broke, for as long as the network is gone: it goes on by itself where it was, and does as it
+/// was told, to play or to rest.
+fn wait_for_network(mut a: App) {
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.opening = 0
+    a.waiting = true
+    a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
+}
+
 fn fail_playing(mut a: App, why: str) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.broke = false
+    a.waiting = false
     a.choosing.level = ""
     a.playing = .Some(Playing { state: "failed", why: why.clone(), url: "", ..p })
 }
@@ -197,7 +212,11 @@ fn original(root: std.json.Value) -> str {
 /// The answer to what `open` asked: a visitor's id, or the player's.
 fn opened(mut a: App, ok: bool, body: [u8]) {
     let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
-    if root.is_null() { fail_playing(mut a, ""); return }
+    if root.is_null() {
+        // No answer for want of a network, which a video that had been playing can wait for.
+        if a.broke && a.lost { wait_for_network(mut a) } else { fail_playing(mut a, "") }
+        return
+    }
     if a.knocking {
         a.visitor = words(root, "responseContext.visitorData")
         if a.visitor.is_empty() { fail_playing(mut a, "") } else { open(mut a) }
@@ -213,6 +232,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         let made = if is_live(root) { [] } else { captions(root, false) }
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
         a.queue.passed = 0
+        a.broke = false
         learn(mut a)
         ask_beside(mut a, video)
         // A live stream's would be the day it was announced.

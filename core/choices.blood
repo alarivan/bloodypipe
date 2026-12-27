@@ -118,6 +118,13 @@ fn choosing(mut a: App, e: Event) {
             if e.text != "gone" { a.metered = e.text.contains("metered") }
             // Only downloads wait for one that reaches the internet; a video is tried on whatever there is.
             a.networked = e.text != "gone" && !e.text.contains("unvalidated")
+            a.lost = !a.networked
+            // Back: one that waited for it is asked for again, once.
+            if a.networked && a.waiting {
+                a.waiting = false
+                a.renewed = false
+                open(mut a)
+            }
         }
         _ => {}
     }

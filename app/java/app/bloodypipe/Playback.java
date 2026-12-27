@@ -217,7 +217,7 @@ final class Playback {
         wished = null;
         rewound = 0;
         // Paused while waiting for one the queue then left behind: the next one waits too.
-        boolean rests = id != 0 && now.optBoolean("passing") && outside != null && outside.coming() && outside.held();
+        boolean rests = id != 0 && now.optBoolean("passing") && now.optLong("passed") > 0 && outside != null && outside.coming() && outside.held();
         outside = null;
         if (id == 0) Session.end(app);
         else {
@@ -271,7 +271,9 @@ final class Playback {
         playing = url;
         told = "";
         // A live one goes on from now.
-        long start = player.isCurrentMediaItemLive() ? 0 : player.getCurrentPosition() > 0 ? player.getCurrentPosition() : now.optLong("start") * 1000;
+        // Sent back to its start while it was still on its way, it does not go to where it was left.
+        long start = player.isCurrentMediaItemLive() ? 0 : player.getCurrentPosition() > 0 ? player.getCurrentPosition()
+                : rewound > 0 ? 0 : now.optLong("start") * 1000;
         // The language its sound was made in: without it, the player takes the phone's or any.
         String language = now.optString("language");
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()

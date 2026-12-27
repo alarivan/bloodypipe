@@ -78,7 +78,9 @@ public final class Session extends MediaSessionService {
         setMediaNotificationProvider(new DefaultMediaNotificationProvider(this) {
             @Override protected ImmutableList<CommandButton> getMediaButtons(MediaSession session, Player.Commands commands,
                     ImmutableList<CommandButton> preferences, boolean pause) {
-                List<CommandButton> all = new ArrayList<>(super.getMediaButtons(session, commands, preferences, pause));
+                // Its own list, not what the session makes of it: while a video loads that says back and forward are off,
+                // and "previous" and "next" would be put in their places too.
+                List<CommandButton> all = new ArrayList<>(super.getMediaButtons(session, commands, ImmutableList.copyOf(buttons()), pause));
                 for (int i = 1; i < all.size(); i++) {
                     if (all.get(i).icon == CommandButton.ICON_PREVIOUS) all.add(0, all.remove(i));
                 }

@@ -194,3 +194,50 @@ test "a small video that broke stays while a channel is opened, and gets a new a
     hear(mut a, "again", "")
     assert a.frame().asks.is_empty() && playing_id(a) == id
 }
+
+test "a video that was playing waits for a network that is gone, and is asked for once when it is back" {
+    let a = searched()
+    watching(mut a, FILM)
+    let id = playing_id(a)
+    hear(mut a, "network", "gone")
+    hear(mut a, "broken", "")
+    let f = a.frame()
+    assert shown(mut a) == "$id large loading" && f.asks.is_empty()
+    // A button that sets the broken one going again asks nothing while there is no network.
+    hear(mut a, "broken", "")
+    assert shown(mut a) == "$id large loading" && a.frame().asks.is_empty()
+    hear(mut a, "network", "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    assert shown(mut a) == "$id large ready"
+    // Gone while the new address was asked for: it waits all the same.
+    hear(mut a, "broken", "")
+    hear(mut a, "network", "gone")
+    answered(mut a, "")
+    assert shown(mut a) == "$id large loading"
+    hear(mut a, "network", "metered")
+    // With the network there, an ask that fails is the end of it.
+    answered(mut a, "")
+    assert shown(mut a) == "$id large failed"
+    hear(mut a, "network", "")
+    assert shown(mut a) == "$id large failed"
+}
+
+test "one that never played fails without a network, and one refused is not asked for by itself" {
+    let a = searched()
+    hear(mut a, "network", "gone")
+    hear(mut a, "play", "peSv5IT5Ve4")
+    answered(mut a, "")
+    let id = playing_id(a)
+    assert shown(mut a) == "$id large failed"
+    let b = searched()
+    watching(mut b, FILM)
+    hear(mut b, "broken", "")
+    answered(mut b, VISITOR)
+    answered(mut b, "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm you’re not a bot\"}}")
+    answered(mut b, VISITOR)
+    answered(mut b, "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm you’re not a bot\"}}")
+    hear(mut b, "network", "gone")
+    hear(mut b, "network", "")
+    assert shown(mut b).ends_with(" failed") && b.frame().asks.is_empty()
+}

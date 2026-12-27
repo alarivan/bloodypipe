@@ -313,3 +313,14 @@ test "the still page's words are for what there is, and each opens its own page"
     told(mut followed, "tab", "0")
     assert foot(followed.frame()) == "*All Channels "
 }
+
+test "the video that plays small, tapped in the history, comes large and does not start anew" {
+    let a = App {}
+    set_do(mut a, "history", history_file([entry(FILM_ID, 500, 150, NOON)]))
+    set_do(mut a, "link", "https://youtu.be/$FILM_ID")
+    let id = playing_id(a)
+    set_do(mut a, "small", "")
+    to_history(mut a)
+    told(mut a, "play", FILM_ID)
+    assert playing_id(a) == id && a.playing is .Some(p) && !p.small
+}

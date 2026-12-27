@@ -118,7 +118,7 @@ fn tapped(mut a: App, move v: Video) {
         "day" => {}
         "file" | "coming" | "halted" => tapped_download(mut a, v.id)
         // Its row says how far it was, which the video is not about.
-        "watched" => play(mut a, Video { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone() }, 0)
+        "watched" => if !enlarge(mut a, v.id) { play(mut a, Video { id: v.id.clone(), title: v.title.clone(), channel: v.channel.clone(), image: v.image.clone() }, 0) }
         "playlist" => {
             let key = new_key(mut a)
             a.pages.push(Page { key, kind: "playlist", id: v.id.clone(), name: v.title.clone(), image: v.image.clone(), channel: v.channel.clone() })
