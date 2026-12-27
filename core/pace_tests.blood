@@ -149,3 +149,55 @@ test "a file has every speed and pitch, whatever the phone does with streams" {
     hear(mut a, "choose", "pace")
     assert dials(mut a).contains("15/56; Pitch")
 }
+
+/// Turns the switch "Speed" under "Remember" from the settings, and closes them again.
+fn keeping(mut a: App) -> str {
+    set_do(mut a, "settings", "")
+    set_do(mut a, "choose", "remember")
+    set_do(mut a, "choose", "speed")
+    let lines = setting_lines(mut a)
+    set_do(mut a, "let_go", "")
+    let value = setting_lines(mut a)
+    set_do(mut a, "settings", "")
+    let at = value.find("remember=") ?? 0
+    "$lines| ${value[at..value.find(" downloads=") ?? value.len()]}"
+}
+
+test "with the setting on, the speed chosen counts for the videos after it, also after a restart; the pitch does not" {
+    let a = searched()
+    watching(mut a, SHORT)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 150")
+    hear(mut a, "choose", "pitch -2")
+    // Switched on while it plays, what is set now is kept.
+    assert keeping(mut a) == "searches* watched* speed* | remember=Searches, videos, speed"
+    watching(mut a, FILM)
+    assert wished(mut a) == "0/0 | 150 0"
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 125")
+
+    let b = searched()
+    set_do(mut b, "start", std.json.encode(a.saved))
+    watching(mut b, FILM)
+    assert wished(mut b) == "0/0 | 125 0"
+    tap(mut b, "pace")
+    hear(mut b, "choose", "reset")
+    watching(mut b, SHORT)
+    assert wished(mut b) == "0/0 | 100 0"
+}
+
+test "switched off, the next video is at normal speed again, and the one kept is forgotten" {
+    let a = searched()
+    assert keeping(mut a).ends_with("remember=Searches, videos, speed")
+    watching(mut a, SHORT)
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 200")
+    assert keeping(mut a) == "searches* watched* speed | remember=Searches, videos"
+    // The one playing goes on as it was set.
+    assert wished(mut a) == "0/0 | 200 0"
+    watching(mut a, FILM)
+    assert wished(mut a) == "0/0 | 100 0"
+    assert keeping(mut a).starts_with("searches* watched* speed* ")
+    watching(mut a, SHORT)
+    assert wished(mut a) == "0/0 | 100 0"
+}

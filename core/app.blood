@@ -144,6 +144,9 @@ pub struct Saved {
     /// What is no longer remembered.
     pub no_searches: bool = false
     pub no_watched: bool = false
+    /// Whether the speed chosen stays for the videos after it, and that speed in percent; 100 while it does not.
+    pub keep_speed: bool = false
+    pub speed: u64 = 100
     /// The folder chosen for downloads, its address and name; empty for Download/Bloodypipe.
     pub folder: str = ""
     pub folder_name: str = ""

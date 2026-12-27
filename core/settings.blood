@@ -58,9 +58,12 @@ fn words_value(a: App) -> str {
 }
 
 fn remember_value(a: App) -> str {
-    if a.saved.no_searches { if a.saved.no_watched { "Nothing" } else { "Videos" } }
-    else if a.saved.no_watched { "Searches" }
-    else { "Searches, videos" }
+    let kept = if a.saved.no_searches { if a.saved.no_watched { "" } else { "Videos" } }
+        else if a.saved.no_watched { "Searches" }
+        else { "Searches, videos" }
+    if !a.saved.keep_speed { if kept.is_empty() { "Nothing" } else { kept } }
+    else if kept.is_empty() { "Speed" }
+    else { "$kept, speed" }
 }
 
 /// How downloads can be named, the first unless chosen otherwise.
@@ -106,6 +109,7 @@ fn settings_lines(a: App) -> Option<Vec<Choice>> {
         "remember" => {
             out.push(switch_line("searches", "Searches", !a.saved.no_searches))
             out.push(switch_line("watched", "Watched videos", !a.saved.no_watched))
+            out.push(switch_line("speed", "Speed", a.saved.keep_speed))
         }
         _ => {
             out.push(setting("look", "Look", name_in(LOOKS, look(a))))
@@ -133,7 +137,15 @@ fn settle(mut a: App, key: str) {
             return
         }
         "remember" => {
-            if key == "searches" { a.saved.no_searches = !a.saved.no_searches } else { a.saved.no_watched = !a.saved.no_watched }
+            match key {
+                "searches" => a.saved.no_searches = !a.saved.no_searches
+                "watched" => a.saved.no_watched = !a.saved.no_watched
+                _ => {
+                    a.saved.keep_speed = !a.saved.keep_speed
+                    // Switched on, what is set now is the one; switched off, it is forgotten.
+                    a.saved.speed = if a.saved.keep_speed { a.choosing.speed } else { 100 }
+                }
+            }
             a.save = true
             return
         }

@@ -92,7 +92,7 @@ test "what is switched off is not remembered any more, what was stays" {
     set_do(mut a, "choose", "remember")
     set_do(mut a, "choose", "searches")
     set_do(mut a, "choose", "watched")
-    assert setting_lines(mut a) == "searches watched "
+    assert setting_lines(mut a) == "searches watched speed "
     set_do(mut a, "let_go", "")
     assert setting_lines(mut a).contains("remember=Nothing")
     set_do(mut a, "settings", "")

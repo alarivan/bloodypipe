@@ -58,6 +58,14 @@ fn pace(a: App) -> Pace {
 
 /// What the panel sends: `speed 125`, `pitch -2` or `reset`.
 fn turn_dial(mut a: App, text: str) {
+    dial(mut a, text)
+    if a.saved.keep_speed && a.saved.speed != a.choosing.speed {
+        a.saved.speed = a.choosing.speed
+        a.save = true
+    }
+}
+
+fn dial(mut a: App, text: str) {
     if text == "reset" {
         a.choosing.speed = 100
         a.choosing.pitch = 0
