@@ -343,9 +343,8 @@ import VideoToolbox
     private func open(_ id: Int, _ now: Playing?) {
         if opened != 0 { tellPlace(stopped: true) }
         telling?.invalidate()
-        // Paused on a video still coming, which the queue then passes over: the next one waits too. "play all" comes to its
-        // first by itself as well, but large, from a page under a small one.
-        let rests = opened != 0 && item == nil && !going && now?.passing == true && now?.small == self.now?.small
+        // Paused on a video still coming, which the queue then passes over: the next one waits too.
+        let rests = opened != 0 && item == nil && !going && now?.passing == true && (now?.passed ?? 0) > 0
         // One asked for before anything was heard: what was stopped is still stopped.
         hushed = now != nil && hushed
         // Before anything else: what the player still says is not of the next one.
@@ -375,10 +374,10 @@ import VideoToolbox
         automatic = Automatic()
         tick()
         write([])
-        if let now {
+        if now != nil {
             // It is still to be fetched, and nothing plays meanwhile.
             stayAwake()
-            if now.state != "failed" { take() }
+            take()
         } else {
             rest()
             Session.it.end()
@@ -399,6 +398,8 @@ import VideoToolbox
         url = now.url
         brokeTold = false
         told = nil
+        // A new address for a video that broke, when the network is back for one: nothing plays until it is fetched.
+        if on { stayAwake() }
         if let file = Store.opened(now.url) {
             opening = file
             start(AVURLAsset(url: file.url), from)

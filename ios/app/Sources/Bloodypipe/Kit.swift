@@ -145,7 +145,9 @@ extension UITextField {
     let list = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "list" }?.value ?? ""
     let mix = first == "playlist" && (list.isEmpty || list.hasPrefix("RD") && !list.hasPrefix("RDCLAK"))
     let named = ["shorts", "live", "channel", "c", "user"].contains(first) && url.pathComponents.count > 2
-    if host == "youtu.be" || known && !mix && (named || first.hasPrefix("@") || first == "watch" || first == "playlist") {
+    // One cannot join a channel on its page here.
+    let join = url.lastPathComponent == "join" && url.pathComponents.count > (first.hasPrefix("@") ? 2 : 3)
+    if host == "youtu.be" || known && !mix && !join && (named || first.hasPrefix("@") || first == "watch" || first == "playlist") {
         Brain.it.tell("link", url.absoluteString)
     } else { browse(url) }
 }
