@@ -192,6 +192,7 @@ fn open_file(mut a: App, move p: Playing, i: u64) {
 fn renew(mut a: App) -> bool {
     if a.renewed { return false }
     a.renewed = true
+    a.renewed_at = a.up
     a.visitor = ""
     open(mut a)
     true

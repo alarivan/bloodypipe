@@ -360,7 +360,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             open(playing.optLong("id"), video.optString("image"));
         }
         link = playing.optString("link");
-        write(name, video.optString("title"));
+        // A link does not say its name before YouTube does.
+        String called = video.optString("title");
+        write(name, called.isEmpty() && playing.optString("state").equals("loading") ? getContext().getString(R.string.loading) : called);
         // Rows of the lists have these ids too.
         write(byline.findViewById(R.id.channel), video.optString("channel"));
         write(byline.findViewById(R.id.about), video.optString("about"));
@@ -914,11 +916,11 @@ final class VideoPage extends ViewGroup implements Player.Listener {
             put(at, left, times, right, times + high);
             height(length, right - left);
             put(length, right - length.getMeasuredWidth(), times, right, times + high);
-            // The arrow between them, down to where the buttons' signs begin; the chapter beside the time, up to it.
+            // The arrow between them, down to where the buttons' signs begin; the chapter beside the time, up to its sign.
             // Its sign stands close under the line, and what is touched of it reaches further down than up.
             middle(fold, w / 2, times + px(12));
             int beside = left + Math.round(at.getPaint().measureText(at.getText(), 0, at.length())) + px(2);
-            height(chapter, Math.max(0, w / 2 - px(36) - beside));
+            height(chapter, Math.max(0, w / 2 - px(12) - beside));
             put(chapter, beside, times, beside + chapter.getMeasuredWidth(), times + px(32));
         }
         int low = picture.getBottom(), near = picture.getLeft(), far = picture.getRight();

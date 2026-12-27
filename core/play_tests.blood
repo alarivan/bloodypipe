@@ -293,3 +293,29 @@ test "a network that comes and goes does not make the wait longer, or end the ap
     a.event(Event { t: "answer", id, ok: false, now: 1545 }, "")
     assert waiting_says(mut a) == "failed false 0"
 }
+
+/// Plays, then breaks: `at` says it played before it did.
+fn hangs(mut a: App, up: u64) {
+    a.event(Event { t: "at", text: "10 213", id: playing_id(a), up }, "")
+    let _ = a.frame()
+    a.event(Event { t: "broken", up }, "")
+}
+
+test "a stream that keeps hanging is not asked for without end" {
+    let a = searched()
+    watching(mut a, FILM)
+    hangs(mut a, 100)
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    a.event(Event { t: "at", text: "0 213 stopped", id: playing_id(a), up: 101 }, "")
+    hangs(mut a, 118)
+    assert a.frame().asks.is_empty() && shown(mut a).ends_with(" failed")
+    // Once a minute has passed, one that plays on may be renewed again.
+    let b = searched()
+    watching(mut b, FILM)
+    hangs(mut b, 1000)
+    answered(mut b, VISITOR)
+    answered(mut b, PLAYER)
+    hangs(mut b, 1060)
+    assert !b.frame().asks.is_empty()
+}

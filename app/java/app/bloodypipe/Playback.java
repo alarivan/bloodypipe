@@ -102,6 +102,8 @@ final class Playback {
 
         // Told apart from loading: the sleep timer pauses only what was set to play.
         @Override public void onPlayWhenReadyChanged(boolean on, int reason) {
+            // Playing by itself, there is nothing left to begin once the call is over.
+            if (on) after = false;
             Brain.it.tell("sounds", on ? "on" : "off", opened);
         }
 

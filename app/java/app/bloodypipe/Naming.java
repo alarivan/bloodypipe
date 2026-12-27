@@ -1,5 +1,7 @@
 package app.bloodypipe;
 
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -12,6 +14,16 @@ final class Naming {
     Naming(View word, EditText field) {
         this.word = word;
         this.field = field;
+        // Over an empty field's word the caret would stand in its middle.
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                field.setCursorVisible(text.length() > 0);
+            }
+
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override public void afterTextChanged(Editable text) {}
+        });
         field.setOnEditorActionListener((v, action, key) -> {
             // The field and the keyboard stay while the name is refused.
             Brain.it.tell("named", field.getText().toString());

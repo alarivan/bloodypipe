@@ -158,11 +158,11 @@ test "a stream that worked may break again and again" {
     let a = searched()
     a.event(Event { t: "play", text: "peSv5IT5Ve4" }, "")
     answered(mut a, VISITOR)
-    for _ in 0..3 {
+    for k in 1u64..4 {
         answered(mut a, PLAYER)
-        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 } }, "")
+        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 }, up: 100 * k }, "")
         let _ = a.frame()
-        a.event(Event { t: "broken" }, "")
+        a.event(Event { t: "broken", up: 100 * k }, "")
         assert playing(mut a) == "loading  asks visitor"
         answered(mut a, VISITOR)
     }
@@ -269,12 +269,12 @@ test "a live stream says so, without a date, however often it breaks" {
     let live = PLAYER.replace("\"title\"", "\"isLive\":true,\"title\"")
     a.event(Event { t: "link", text: "https://youtu.be/HuP9HDzVJi8" }, "")
     answered(mut a, VISITOR)
-    for _ in 0..3 {
+    for k in 1u64..4 {
         answered(mut a, live)
         assert !a.frame().asks.any({ ask => ask.url.contains("microformat") })
         assert about(mut a) == "Live"
-        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 } }, "")
-        a.event(Event { t: "broken" }, "")
+        a.event(Event { t: "at", text: "10 213", id: if a.playing is .Some(p) { p.id } else { 0 }, up: 100 * k }, "")
+        a.event(Event { t: "broken", up: 100 * k }, "")
         answered(mut a, VISITOR)
     }
 }

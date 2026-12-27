@@ -201,6 +201,8 @@ pub struct App {
     /// Whether the video being opened waits for the visitor's id first.
     knocking: bool = false
     renewed: bool = false
+    /// When that was, by `up`.
+    renewed_at: u64 = 0
     /// The last request's id, and the ones each part waits for: other answers no longer matter.
     id: u64 = 0
     suggesting: u64 = 0
@@ -389,8 +391,9 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.note = "No YouTube link here"
         }
         "at" => {
-            // It works; should it break later, that is another matter.
-            if a.playing is .Some(p) && p.id == e.id { a.renewed = false }
+            // It works; should it break later, that is another matter. Not so soon after: a live stream that hangs plays
+            // its last seconds anew with each address, and would be asked for without end.
+            if a.playing is .Some(p) && p.id == e.id && a.up >= a.renewed_at + 60 { a.renewed = false }
             if a.playing is .Some(p) && p.id == e.id && !e.text.ends_with("stopped") { a.resting = false }
             queue_place(mut a, e.id, e.text)
             watched(mut a, e.id, e.text)
