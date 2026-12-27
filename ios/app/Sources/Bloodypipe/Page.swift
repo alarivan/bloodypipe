@@ -234,7 +234,8 @@ import UIKit
         }
         let failed = playing.state == "failed"
         picture.show(playing, failed: failed)
-        name.text = playing.video.title
+        // One opened by its link has no name until YouTube answers: the page is not to stand bare meanwhile.
+        name.text = playing.video.title.isEmpty && playing.state == "loading" ? "Loading…" : playing.video.title
         channel.text = playing.video.channel
         about.text = playing.video.about
         by.accessibilityLabel = [playing.video.channel, playing.video.about].filter { !$0.isEmpty }.joined(separator: ", ")

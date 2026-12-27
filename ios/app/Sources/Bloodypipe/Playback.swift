@@ -216,7 +216,7 @@ import VideoToolbox
         guard opened != 0 else { return }
         // Waiting since the app ended: Blood starts it, where it was. The sound first, while iOS has the press in mind.
         if now?.state == "kept" {
-            Session.wake()
+            take()
             Brain.it.tell("resume")
             return
         }
@@ -354,6 +354,8 @@ import VideoToolbox
             failed = true
             // Tried again, it plays.
             going = true
+            // Blood takes a video given up for resting: set going again, it is told so again.
+            sounds = nil
             player.pause()
             write([])
             rest()
@@ -368,6 +370,8 @@ import VideoToolbox
         }
         failed = gaveUp
         lightUp()
+        // Asked for anew after it broke: started again even if the address that comes is the one it had.
+        if now.state == "loading" && brokeTold { url = "" }
         if now.state == "ready" { play(now) }
         // The sleep timer ran out. One given up only counts it: tried again, it would come back paused.
         if now.slept != slept {
@@ -613,6 +617,8 @@ import VideoToolbox
         tellPlace(stopped: true)
         if now?.queue != nil { stayAwake() }
         Brain.it.tell("ended", "", opened)
+        // It rests for Blood now; begun again, it is told that it sounds.
+        sounds = nil
         news()
     }
 
@@ -627,10 +633,15 @@ import VideoToolbox
     private func interrupted(_ began: Bool, _ resume: Bool) {
         if began {
             interrupted = on
-            // With nothing to play yet there is nothing to stop, and it still plays when it is here.
-            if item != nil && !failed { going = false }
+            // With nothing to play yet there is nothing to stop, and it still plays when it is here. One that waits for
+            // the network is stopped all the same: minutes later it is not to start over what was begun meanwhile.
+            if (item != nil || waits) && !failed { going = false }
             news()
-        } else if interrupted && resume { play() }
+        } else if interrupted && resume {
+            // Blood first: the sleep timer may have run out in the call, and then it is paused again at once.
+            Brain.it.tell("tick")
+            play()
+        } else { interrupted = false }
     }
 
     /// Its page keeps the screen on, also where there is only sound.
