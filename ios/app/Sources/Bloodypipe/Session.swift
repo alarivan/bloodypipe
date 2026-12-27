@@ -109,14 +109,16 @@ import UIKit
     }
 
     /// The video was closed: other apps' sound may go on.
-    func end() {
+    func end(others: Bool = true) {
         id = 0
         about = [:]
         buttons()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        Session.give()
+        Session.give(others: others)
     }
 
-    /// Lets the phone's sound go: what was stopped for it may go on.
-    static func give() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    /// Lets the phone's sound go; what was stopped for it is told it may go on, unless `others` says not.
+    static func give(others: Bool = true) {
+        try? AVAudioSession.sharedInstance().setActive(false, options: others ? .notifyOthersOnDeactivation : [])
+    }
 }

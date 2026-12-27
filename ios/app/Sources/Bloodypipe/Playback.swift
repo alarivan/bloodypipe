@@ -256,11 +256,14 @@ import VideoToolbox
         // Before it is ready iOS takes no such wish.
         guard let item, item.status == .readyToPlay, !failed else {
             aim = to
+            // Nothing else may tell the lock screen for a while, and its line would jump back.
+            Session.it.refresh()
             return
         }
         let over = ended
         ended = false
         sought = to
+        Session.it.refresh()
         seeks += 1
         let mine = seeks
         player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { there in
@@ -358,14 +361,13 @@ import VideoToolbox
             failed = true
             // Tried again, it plays.
             going = true
-            // Blood takes a video given up for resting: set going again, it is told so again.
-            sounds = nil
             player.pause()
             write([])
             rest()
             // With no queue there is nothing left to do from outside the app; tried again, it is shown there anew.
-            // Else, where nothing was heard of it, what was stopped for it may go on.
-            if now.queue == nil { Session.it.end() } else if hushed { Session.give() }
+            // Else, where nothing was heard of it, what was stopped for it may go on. Other apps are told so only where
+            // nobody paused it: after a pause their sound is not to begin by itself.
+            if now.queue == nil { Session.it.end(others: was || hushed) } else if hushed { Session.give() }
         }
         // Tried again, it is the same opening: it is to play, whatever paused it meanwhile (headphones taken out), and
         // may be locked away from as quickly.
