@@ -320,6 +320,8 @@ import VideoToolbox
             // Nothing was ever to be heard of it: what was stopped for it may go on.
             if item == nil && hushed { Session.give() }
         }
+        // Tried again, it is the same opening, and may be locked away from as quickly.
+        if failed && !gaveUp { take() }
         failed = gaveUp
         lightUp()
         if now.state == "ready" { play(now) }
@@ -330,6 +332,8 @@ import VideoToolbox
     private func open(_ id: Int, _ now: Playing?) {
         if opened != 0 { tellPlace(stopped: true) }
         telling?.invalidate()
+        // One asked for while another was still on its way: what that one stopped is still stopped.
+        hushed = now != nil && hushed && item == nil
         // Before anything else: what the player still says is not of the next one.
         item = nil
         coming = nil
@@ -357,19 +361,22 @@ import VideoToolbox
         automatic = Automatic()
         tick()
         write([])
-        hushed = false
-        if now != nil {
+        if let now {
             // It is still to be fetched, and nothing plays meanwhile.
             stayAwake()
-            // The phone may be locked before it is here, and from the background iOS lets no sound be taken.
-            if UIApplication.shared.applicationState != .background {
-                hushed = AVAudioSession.sharedInstance().isOtherAudioPlaying
-                Session.wake()
-            }
+            if now.state != "failed" { take() }
         } else {
             rest()
             Session.it.end()
         }
+    }
+
+    /// Takes the phone's sound for a video on its way: it may be locked before the video is here, and from the background
+    /// iOS lets no sound be taken.
+    private func take() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        hushed = hushed || AVAudioSession.sharedInstance().isOtherAudioPlaying
+        Session.wake()
     }
 
     private func play(_ now: Playing) {
@@ -560,7 +567,8 @@ import VideoToolbox
     private func interrupted(_ began: Bool, _ resume: Bool) {
         if began {
             interrupted = on
-            going = false
+            // With nothing to play yet there is nothing to stop, and it still plays when it is here.
+            if item != nil && !failed { going = false }
             news()
         } else if interrupted && resume { play() }
     }
