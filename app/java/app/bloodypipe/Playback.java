@@ -158,7 +158,10 @@ final class Playback {
     /** Whether a screen is there to see the picture. */
     static void seen(boolean on) {
         seen = on;
-        if (player != null) apply();
+        if (player == null) return;
+        apply();
+        // There may be none yet: a video opened with the screen asleep got none.
+        if (on) Session.follow(app, outside);
     }
 
     static boolean isSeen() {
@@ -182,6 +185,13 @@ final class Playback {
         // Tried again, a file has the address it had.
         if (failed) playing = "";
         if (now.optString("state").equals("ready")) play(now);
+        boolean coming = playing.isEmpty() && !failed;
+        if (coming != outside.coming()) {
+            // Nothing will come: without a queue to go on with there is nothing to keep outside the app.
+            if (failed && !outside.queued()) Session.end(app);
+            outside.coming(coming);
+            if (coming) Session.follow(app, outside);
+        }
     }
 
     /** Lets go of the player of the video before, and makes one for the next; none for 0. */
@@ -198,8 +208,8 @@ final class Playback {
         told = "";
         wished = null;
         rewound = 0;
-        // The next of a queue is still to be fetched, and the old player lets the phone sleep.
-        if (id != 0 && !now.isNull("queue")) stayAwake();
+        // Its address is still to be fetched, and the screen may go off meanwhile.
+        if (id != 0) stayAwake();
         outside = null;
         if (id == 0) Session.end(app);
         else {
@@ -218,7 +228,7 @@ final class Playback {
         if (old != null) old.release();
     }
 
-    /** With the screen off the phone would sleep over the step from one video to the next. */
+    /** With the screen off the phone would sleep over the wait for a video, as from one of a queue to the next. */
     private static void stayAwake() {
         app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bloodypipe:next").acquire(30_000);
     }
@@ -291,7 +301,7 @@ final class Playback {
             player.setMediaSource(all, start > 0 ? start : C.TIME_UNSET);
         }
         player.prepare();
-        if (!again) player.play();
+        if (!again && !outside.held()) player.play();
     }
 
     /** Does as {@code wish} says, from now on. */

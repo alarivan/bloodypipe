@@ -3,6 +3,7 @@ package app.bloodypipe;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 
 import androidx.media3.common.ForwardingSimpleBasePlayer;
 import androidx.media3.common.Player;
@@ -26,8 +27,15 @@ public final class Session extends MediaSessionService {
     private boolean queued;
 
     static void follow(Context context, Outside player) {
-        if (it == null) context.startService(new Intent(context, Session.class));
-        else if (it.session.getPlayer() != player) {
+        if (it == null) {
+            // Android refuses it while the app is not in front, as with the screen asleep: the next look at the app, or the
+            // next press of play, asks again.
+            try {
+                context.startService(new Intent(context, Session.class));
+            } catch (IllegalStateException e) {
+                Log.w("Bloodypipe", "no session yet", e);
+            }
+        } else if (it.session.getPlayer() != player) {
             it.session.setPlayer(player);
             turned();
         }
@@ -103,6 +111,8 @@ public final class Session extends MediaSessionService {
     /** The player as the lock screen and headsets see it: with a queue it has a next and a previous, which Blood plays. */
     static final class Outside extends ForwardingSimpleBasePlayer {
         private boolean queued;
+        /** Whether the video is still on its way, and whether a button outside the app said to wait with it. */
+        private boolean coming, held;
 
         Outside(Player player) {
             super(player);
@@ -118,17 +128,46 @@ public final class Session extends MediaSessionService {
             invalidateState();
         }
 
+        boolean coming() {
+            return coming;
+        }
+
+        void coming(boolean now) {
+            if (now == coming) return;
+            coming = now;
+            if (now) held = false;
+            invalidateState();
+        }
+
+        boolean held() {
+            return held;
+        }
+
         @Override protected State getState() {
             State state = super.getState();
-            if (!queued) return state;
-            return state.buildUpon().setAvailableCommands(state.availableCommands.buildUpon()
-                    .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build()).build();
+            if (!queued && !coming) return state;
+            State.Builder as = state.buildUpon();
+            if (queued) as.setAvailableCommands(state.availableCommands.buildUpon()
+                    .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build());
+            // Said to be filling while the address is fetched: only then Media3 puts the service in front, and only an app in
+            // front of Android may still make a sound once the screen is locked.
+            if (coming) as.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
+                    .setPlayWhenReady(!held, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
+            return as.build();
+        }
+
+        @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean on) {
+            if (!coming) return super.handleSetPlayWhenReady(on);
+            held = !on;
+            invalidateState();
+            return Futures.immediateVoidFuture();
         }
 
         @Override protected ListenableFuture<?> handleSeek(int item, long position, int command) {
             if (queued && (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) Brain.it.tell("next");
             else if (queued && (command == Player.COMMAND_SEEK_TO_PREVIOUS || command == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) Playback.previous();
-            else return super.handleSeek(item, position, command);
+            // Nothing to move in yet.
+            else if (!coming) return super.handleSeek(item, position, command);
             return Futures.immediateVoidFuture();
         }
     }
