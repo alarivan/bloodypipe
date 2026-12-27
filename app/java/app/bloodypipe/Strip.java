@@ -159,11 +159,9 @@ public final class Strip extends LinearLayout implements Player.Listener {
         }
         kept = playing.optString("state").equals("kept") ? playing : null;
         boolean failed = playing.optString("state").equals("failed");
-        String why = playing.optString("why");
         ((TextView) findViewById(R.id.strip_title)).setText(video.optString("title"));
-        // What went wrong while it was small; a tap leads to where it can be tried again.
-        ((TextView) findViewById(R.id.strip_channel)).setText(!failed ? video.optString("channel")
-                : why.isEmpty() ? getContext().getString(R.string.failed) : why);
+        // No room for why here: a tap leads to the page, which says it and can try again.
+        ((TextView) findViewById(R.id.strip_channel)).setText(!failed ? video.optString("channel") : getContext().getString(R.string.couldnt_play));
         pause.setEnabled(!failed);
         time();
     }

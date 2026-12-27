@@ -75,6 +75,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private TextView message;
     /** The search shown, null before the first frame. */
     private String query;
+    /** Whether Blood remembers searches: where not, Android writes none down over the app's end. */
+    private boolean searches = true;
+    /** What was typed then: kept while the app lives, for a screen drawn anew. */
+    private static String unsaved;
+    /** Whether fullscreen was asked for, not only come of turning the phone, which turning back undoes. */
+    private boolean asked;
     private String state = "";
     /** How long the list was when more was asked for: once for each length. */
     private int askedAt;
@@ -275,6 +281,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean early = query == null;
         if (early) field.setVisibility(View.VISIBLE);
         super.onRestoreInstanceState(saved);
+        if (unsaved != null) field.setText(unsaved);
         if (early && !field.hasFocus()) field.setVisibility(View.INVISIBLE);
     }
 
@@ -380,9 +387,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // What the history is filtered by would come back as a search; an empty field is nothing to come back to, unless
         // the screen is only drawn anew.
         if (find != null || field.length() == 0 && !isChangingConfigurations()) putKeyboardAway();
+        field.setSaveEnabled(searches);
+        unsaved = searches ? null : field.getText().toString();
         super.onSaveInstanceState(out);
-        out.putString("query", query);
-        out.putBoolean("typing", field.hasFocus());
+        out.putString("query", searches ? query : "");
+        out.putBoolean("typing", searches && field.hasFocus());
     }
 
     @Override public void show(JSONObject frame) throws JSONException {
@@ -399,6 +408,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         state = frame.getString("state");
         over = frame.getBoolean("over");
         asking = frame.getBoolean("asking");
+        searches = frame.getBoolean("searches");
         held = frame.getBoolean("held");
         adding = frame.getBoolean("add");
         boolean keep = frame.getBoolean("download");
@@ -582,6 +592,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     @Override public void full(boolean on, boolean wide) {
         // A tablet is read either way up, and is left as it is held.
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        asked = on;
         if (!on) setRequestedOrientation(tablet ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
         else if (wide) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         // Held upright, the phone is free again to turn the video into fullscreen.
@@ -629,7 +640,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // The popup's own shape says nothing of how the phone is held.
         if (isInPictureInPictureMode()) return;
         if (now.orientation == Configuration.ORIENTATION_LANDSCAPE) fill(true);
-        else if (getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) fill(false);
+        // A tall video asked for in fullscreen is free to be turned, and stays; a wide one the queue brought does not.
+        else if (!(asked && page.tall()) && getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) fill(false);
     }
 
     @Override public void onConfigurationChanged(Configuration now) {

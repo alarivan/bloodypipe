@@ -68,7 +68,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The same once a video starts or goes on. */
     private static final int STARTED_MS = 600;
     /** How much is left of the arrow when it was not used for a moment. */
-    private static final float FAINT = .4f;
+    private static final float FAINT = .8f;
     /** Past this, "previous" has the start to go back to; Blood counts the same five seconds. */
     private static final int BEGUN_MS = 6000;
 
@@ -344,6 +344,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     boolean isFull() {
         return isFull;
+    }
+
+    boolean tall() {
+        return shape <= 1;
     }
 
     /**
