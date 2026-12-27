@@ -159,7 +159,6 @@ public final class Strip extends LinearLayout implements Player.Listener {
         ((TextView) findViewById(R.id.strip_channel)).setText(!failed ? video.optString("channel")
                 : why.isEmpty() ? getContext().getString(R.string.failed) : why);
         pause.setEnabled(!failed);
-        pause.setImageAlpha(failed ? 80 : 255);
         time();
     }
 
@@ -192,6 +191,8 @@ public final class Strip extends LinearLayout implements Player.Listener {
         line.setMax(kept != null ? Math.max(1, kept.optInt("length")) : known ? (int) Math.max(1, p.getDuration() / 1000) : 1);
         line.setProgress(kept != null ? kept.optInt("start") : known ? (int) (p.getCurrentPosition() / 1000) : 0);
         sign.show(Playback.on(p), p.getPlaybackState() != Player.STATE_IDLE);
+        // Faint where there is nothing to pause: given up, or still on its way.
+        pause.setImageAlpha(!pause.isEnabled() || Playback.outside().coming() ? 80 : 255);
         // The sound goes on without the screen; then there is nothing to move.
         if (p.isPlaying() && getWindowVisibility() == VISIBLE) postDelayed(tick, 500);
     }
