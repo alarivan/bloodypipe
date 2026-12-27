@@ -42,11 +42,11 @@ fn act(mut a: App, i: u64) {
     match words[i] {
         "play next" => {
             enqueue(mut a, move c, false)
-            a.note = if now { "" } else { "plays next" }
+            a.note = if now { "" } else { "Plays next" }
         }
         "add to queue" => {
             enqueue(mut a, move c, true)
-            a.note = if now { "" } else { "added to queue" }
+            a.note = if now { "" } else { "Added to queue" }
         }
         "save" => choose_lines(mut a, move c)
         "open with" | "share" | "checksum" | "delete?" | "cancel" => download_act(mut a, c.id, words[i])
@@ -56,7 +56,7 @@ fn act(mut a: App, i: u64) {
                 a.shelf.own[p].changed = stamp(a)
                 a.reshelve = true
             }
-            a.note = "removed"
+            a.note = "Removed"
         }
     }
 }

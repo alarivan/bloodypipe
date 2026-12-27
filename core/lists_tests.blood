@@ -451,13 +451,13 @@ test "one's own playlist opens with its length, reorders, loses rows, is renamed
     assert texts(a.frame().tabs) == "play next, add to queue, save, remove, "
     send(mut a, "tab", "3")
     let f = a.frame()
-    assert marked(f.videos) == "a " && f.note == "removed" && texts(f.tabs) == "*One, "
+    assert marked(f.videos) == "a " && f.note == "Removed" && texts(f.tabs) == "*One, "
     assert !saved_as(f, "playlists.json").is_empty()
     send(mut a, "does", "2")
     assert a.frame().naming is .Some(n) && n == "One"
     send(mut a, "named", "two")
     let f = a.frame()
-    assert f.naming is .Some(_) && a.shelf.own[0].name == "One" && f.note == "that name is taken"
+    assert f.naming is .Some(_) && a.shelf.own[0].name == "One" && f.note == "That name is taken"
     // Its own name in other letters is no other's.
     send(mut a, "named", "ONE")
     let f = a.frame()

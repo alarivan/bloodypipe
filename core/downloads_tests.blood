@@ -146,13 +146,23 @@ test "files are named as the settings say, without what a file system refuses, a
     for _ in 0..150 { long.push("é") }
     let name = named_after("id", long, "")
     assert name.len() <= 190 && name.ends_with("é [v1].mp4")
+    // What an answer put into the id or the language cannot leave the folder.
+    assert file_name("id", Download { video: "../v", title: "T" }, "a/../x.srt") == "T [.. v].a .. x.srt"
+    assert file_name("title", Download { video: "../v", title: "" }, "mp4") == "v.mp4"
+}
+
+test "an empty downloads page says that nothing is downloaded yet" {
+    let a = with_file()
+    // The last one is deleted while the page is open.
+    a.stock.list = []
+    assert page_lines(mut a) == "[Nothing downloaded yet ] "
 }
 
 test "one is fetched at a time, pausing lets the next go, and a finished one is on this phone" {
     let a = online()
     download(mut a, FILM_ID, "1080p60")
     let f = a.frame()
-    assert f.note == "downloading" && saved_as(f, "downloads.json").contains("1080p60")
+    assert f.note == "Downloading" && saved_as(f, "downloads.json").contains("1080p60")
     assert f.errand is .Some(e) && e.what == "notify"
     download(mut a, LIVE_ID, "Sound only")
     assert a.frame().errand.is_none()
@@ -230,11 +240,11 @@ test "refused addresses are asked for as a new visitor, three times in a row, an
     fetched(mut a, "unfetched", id, "expired")
     assert states(a) == "failed:50 " && a.job.is_none()
     to_downloads(mut a)
-    assert page_lines(mut a) == "[Coming resume all] halted Failed · tap to try again; "
+    assert page_lines(mut a) == "[Coming resume all] halted Couldn't download. Tap to try again.; "
     does_it(mut a, "play", "$id")
     job_hears(mut a, formats(300_000_000))
     fetched(mut a, "unfetched", id, "space")
-    assert page_lines(mut a) == "[Coming resume all] halted Not enough space · tap to try again; "
+    assert page_lines(mut a) == "[Coming resume all] halted Not enough space. Tap to try again.; "
 }
 
 test "after a restart paused ones stay paused and the rest go on where they stopped" {
@@ -447,11 +457,11 @@ test "a file that is gone is fetched anew when chosen again, one without access 
     let f = a.frame()
     assert f.errand is .Some(e) && e.what == "check" && e.uri == "content://one"
     fetched(mut a, "checked", id, "")
-    assert a.frame().note == "already on this phone"
+    assert a.frame().note == "Already on this phone"
     fetched(mut a, "checked", id, "denied")
     assert a.frame().note == "No access to the folder" && states(a) == "done:290000000 "
     fetched(mut a, "checked", id, "gone")
-    assert a.frame().note == "downloading" && states(a) == "waiting:0 "
+    assert a.frame().note == "Downloading" && states(a) == "waiting:0 "
 }
 
 test "a file found gone is said so and can be tried again" {
@@ -465,7 +475,7 @@ test "a file found gone is said so and can be tried again" {
     let b = with_file()
     fetched(mut b, "unreadable", id_of(b, 0), "gone")
     let f = b.frame()
-    assert f.note == "The file is gone" && f.videos[1].about == "The file is gone · tap to try again"
+    assert f.note == "The file is gone" && f.videos[1].about == "The file is gone. Tap to try again."
 }
 
 test "under the lines of what can be kept there is no new playlist, on the playlists page either" {

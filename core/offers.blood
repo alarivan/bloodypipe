@@ -119,5 +119,6 @@ fn file_name(pattern: str, d: Download, ending: str) -> str {
     let name = cleaned(if pattern == "channel" && !d.channel.is_empty() { "${d.channel} - ${d.title}" } else { d.title.clone() })
     let room = NAME_ROOM - std.num.min(tail.len(), NAME_ROOM)
     let cut = name[0..name.floor_char_boundary(std.num.min(name.len(), room))].trim()
-    "${if cut.is_empty() { d.video.clone() } else { cut }}$tail"
+    // The id and the language in the ending come from an answer too.
+    cleaned("${if cut.is_empty() { d.video.clone() } else { cut }}$tail")
 }

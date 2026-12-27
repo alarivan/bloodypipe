@@ -221,7 +221,7 @@ fn named(mut a: App, text: str) {
     let renamed: Option<u64> = if a.naming == "rename" { top_mine(a) } else { .None }
     for i in 0..a.shelf.own.len() {
         if a.shelf.own[i].name.lower() == name.lower() && !(renamed is .Some(r) && r == i) {
-            a.note = "that name is taken"
+            a.note = "That name is taken"
             return
         }
     }

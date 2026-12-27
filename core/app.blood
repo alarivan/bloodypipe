@@ -69,6 +69,8 @@ pub struct Frame {
     pub videos: Vec<Video> = []
     /// `ready`, `loading` or `failed`.
     pub state: str = "ready"
+    /// Whether searches are remembered: where not, the host keeps none over the app's end either.
+    pub searches: bool = true
     /// Which list this is: another for every search, page and tab, so the host can put each back where it was.
     pub page: u64 = 0
     /// A page lies over the search: the videos and state are its.
@@ -317,10 +319,12 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             a.saved.searches.retain({ p => p != e.text })
             a.save = true
         }
-        "search" | "restore" => {
-            let l: Option<Link> = if e.t == "search" { pasted(e.text) } else { .None }
-            if l is .Some(link) { follow_link(mut a, link) } else { search_for(mut a, e.text, e.t == "search") }
+        "search" => {
+            let l: Option<Link> = pasted(e.text)
+            if l is .Some(link) { follow_link(mut a, link) } else { search_for(mut a, e.text, true) }
         }
+        // Where searches are not remembered, one the host kept is not made again: it starts as if opened anew.
+        "restore" => if !a.saved.no_searches { search_for(mut a, e.text, false) } else if has_word(a, opens(a)) { open_still(mut a, opens(a)) }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "playlists" => {
             let shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => {
@@ -511,7 +515,7 @@ fn lists(mut a: App) -> Frame {
     if std.mem.take(mut a.requeued) { save.push(Kept { name: "queue.json", text: lineup(a) }) }
     let f = Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
-        playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
+        playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key, searches: !a.saved.no_searches
     }
     let kind = if a.pages.is_empty() { "" } else { a.pages[a.pages.len() - 1].kind.clone() }
     // Lists of other things than videos have one to a line.

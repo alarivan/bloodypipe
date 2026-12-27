@@ -196,7 +196,7 @@ fn schedule(mut a: App) {
 
 fn fail_download(mut a: App, i: u64, why: str) {
     a.stock.list[i].state = "failed"
-    a.stock.list[i].why = if why.is_empty() { "Failed" } else { why.clone() }
+    a.stock.list[i].why = if why.is_empty() { "Couldn't download" } else { why.clone() }
     a.restock = true
 }
 
@@ -341,7 +341,7 @@ fn take_offer(mut a: App, key: str) {
 
 /// What to say of a download that was just asked for.
 fn started(a: App) -> str {
-    if may_fetch(a) { "downloading" } else if a.saved.wifi_only { "waiting for Wi-Fi" } else { "waiting for the network" }
+    if may_fetch(a) { "Downloading" } else if a.saved.wifi_only { "Waiting for Wi-Fi" } else { "Waiting for the network" }
 }
 
 fn fetch_again(mut a: App, i: u64) {
@@ -434,7 +434,7 @@ fn downloads_event(mut a: App, e: Event) {
                     a.stock.list[i].state = "done"
                     a.stock.list[i].got = a.stock.list[i].size
                     a.restock = true
-                    a.note = "already on this phone"
+                    a.note = "Already on this phone"
                 }
             }
         }
@@ -510,7 +510,7 @@ fn download_line(a: App, d: Download) -> str {
         }
         return std.text.join(out, " · ")
     }
-    if d.state == "failed" { return if d.why.ends_with(".") { "${d.why} Tap to try again." } else { "${d.why} · tap to try again" } }
+    if d.state == "failed" { return "${d.why}${if d.why.ends_with(".") { "" } else { "." }} Tap to try again." }
     let coming = if a.job is .Some(j) { j.id == d.id } else { false }
     if d.state == "waiting" && coming && joining(a) { return "Making the file · $label" }
     if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }
@@ -551,8 +551,10 @@ fn download_rows(a: App) -> Vec<Video> {
         total += d.size
         here.push(Video { kind: "file", id: "${d.id}", title: d.title.clone(), channel: d.channel.clone(), image: d.image.clone(), about: download_line(a, d) })
     }
-    if !here.is_empty() || out.is_empty() {
+    if !here.is_empty() {
         out.push(Video { kind: "day", id: "kept", title: "On this phone", about: if total > 0 { megabytes(total) } else { "" } })
+    } else if out.is_empty() {
+        out.push(Video { kind: "day", id: "kept", title: "Nothing downloaded yet" })
     }
     for v in here { out.push(v.clone()) }
     out
@@ -578,7 +580,7 @@ fn download_act(mut a: App, id: str, word: str) {
         "open with" => hand_over(mut a, i, "open")
         _ => {
             hand_over(mut a, i, word)
-            if word == "checksum" { a.note = "working out the checksum" }
+            if word == "checksum" { a.note = "Working out the checksum" }
         }
     }
 }

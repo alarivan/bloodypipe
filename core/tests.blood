@@ -387,6 +387,19 @@ test "a search restored after the app was ended is not one made again" {
     assert lines(mut a) == "*dogs, "
 }
 
+test "where searches are not remembered, a restored one is not made again, and the chosen page opens" {
+    let a = App {}
+    a.event(Event { t: "start", text: "{\"no_searches\":true,\"opens\":\"history\"}" }, "")
+    a.event(Event { t: "history", text: history_file([entry("XTRGahRzIns", 100, 50, NOON)]) }, "")
+    a.event(Event { t: "restore", text: "cats" }, "")
+    let f = a.frame()
+    assert f.query == "" && !f.searches && f.over && f.asks.is_empty()
+    let b = App {}
+    b.event(Event { t: "start", text: "{}" }, "")
+    b.event(Event { t: "restore", text: "cats" }, "")
+    assert b.frame().searches
+}
+
 test "a look is chosen in the settings, kept, and Blood's own without one" {
     let a = App {}
     a.event(Event { t: "start", text: "{}" }, "")
