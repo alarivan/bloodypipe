@@ -52,6 +52,8 @@ public final class Strip extends LinearLayout implements Player.Listener {
             // A tap beside a held video lets it go.
             Brain.it.tell("let_go");
             Playback.toggle();
+            // In a call a tap may change only what it shows.
+            time();
         });
     }
 

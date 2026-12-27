@@ -241,3 +241,43 @@ test "one that never played fails without a network, and one refused is not aske
     hear(mut b, "network", "")
     assert shown(mut b).ends_with(" failed") && b.frame().asks.is_empty()
 }
+
+/// An event at `now` on the phone's clock.
+fn at_time(mut a: App, now: u64, t: str, text: str) { a.event(Event { t: t.clone(), text: text.clone(), now }, "") }
+
+fn waiting_says(mut a: App) -> str { if a.frame().playing is .Some(p) { "${p.state} ${p.waits} ${p.tick_in}" } else { "none" } }
+
+test "a network only unproven is asked for a new address at once" {
+    let a = searched()
+    watching(mut a, FILM)
+    hear(mut a, "network", "unvalidated")
+    hear(mut a, "broken", "")
+    assert !a.frame().asks.is_empty()
+}
+
+test "the wait ends after nine minutes, or when the clock went back" {
+    for later in [1540u64, 100] {
+        let a = searched()
+        watching(mut a, FILM)
+        hear(mut a, "network", "gone")
+        at_time(mut a, 1000, "broken", "")
+        assert waiting_says(mut a) == "loading true 540"
+        at_time(mut a, 1001, "network", "gone")
+        assert waiting_says(mut a) == "loading true 539"
+        at_time(mut a, later, "tick", "")
+        assert waiting_says(mut a) == "failed false 0"
+        at_time(mut a, later, "network", "")
+        assert a.frame().asks.is_empty()
+    }
+}
+
+test "the queue's next one, reached without a network, waits for it too" {
+    let a = queue_of_three()
+    send(mut a, "network", "gone")
+    end(mut a)
+    player(mut a, "")
+    assert now_playing(mut a) == "b large loading" && waiting_says(mut a).starts_with("loading true ")
+    send(mut a, "network", "")
+    player(mut a, OK_PLAYER)
+    assert now_playing(mut a) == "b large ready"
+}

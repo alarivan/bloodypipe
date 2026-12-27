@@ -346,7 +346,7 @@ fn load_queue(mut a: App, text: str) {
 
 /// Starts the video that waited since the app's end, where it was.
 fn wake(mut a: App) {
-    if !waits(a) { return }
+    if !unstarted(a) { return }
     let small = if a.playing is .Some(p) { p.small } else { true }
     let v = row_of(a.queue.clips[a.queue.at])
     let file = a.queue.clips[a.queue.at].file
@@ -355,7 +355,7 @@ fn wake(mut a: App) {
     a.playing = .Some(Playing { small, ..p })
 }
 
-fn waits(a: App) -> bool { if a.playing is .Some(p) { p.state == "kept" } else { false } }
+fn unstarted(a: App) -> bool { if a.playing is .Some(p) { p.state == "kept" } else { false } }
 
 /// The queue's place, from the player's `at`; written once it rests.
 fn queue_place(mut a: App, id: u64, text: str) {

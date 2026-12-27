@@ -87,7 +87,9 @@ public final class Session extends MediaSessionService {
                 return ImmutableList.copyOf(all);
             }
         });
-        session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(buttons()).build();
+        session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(buttons())
+                // What Outside says below is then what the system shows.
+                .setShowPlayButtonIfPlaybackIsSuppressed(false).build();
         addSession(session);
         it = this;
     }
@@ -140,6 +142,8 @@ public final class Session extends MediaSessionService {
         private int ways;
         /** Whether the video is still on its way, and whether a button outside the app said to wait with it. */
         private boolean coming, held;
+        /** Whether it waits for the network. */
+        private boolean waits;
 
         Outside(Player player, boolean held) {
             super(player);
@@ -178,25 +182,47 @@ public final class Session extends MediaSessionService {
             return held;
         }
 
+        void waits(boolean now) {
+            if (now == waits) return;
+            waits = now;
+            invalidateState();
+        }
+
+        /** A call began or ended, which says other things of the same player. */
+        void changed() {
+            invalidateState();
+        }
+
         @Override protected State getState() {
             State state = super.getState();
-            if (!queued && !coming) return state;
+            boolean call = Playback.inCall();
+            boolean shortly = state.playWhenReady && state.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE;
+            if (!queued && !coming && !waits && !call && !shortly) return state;
             State.Builder as = state.buildUpon();
             // A headset's "previous" is there at the first of a queue too, and goes to the video's start.
             if (queued) as.setAvailableCommands(state.availableCommands.buildUpon().add(Player.COMMAND_SEEK_TO_PREVIOUS)
                     .addIf(Player.COMMAND_SEEK_TO_NEXT, (ways & 2) != 0).build());
             // Said to be filling while the address is fetched: only then Media3 puts the service in front, and only an app in
             // front of Android may still make a sound once the screen is locked.
-            if (coming) as.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
+            // Waiting for the network, or in a call: what it is set to, on a button that can be tapped, and a line that
+            // stands still, which is what Android shows of one that is ready but held.
+            if (waits || call && !coming) as.setPlayerError(null).setPlaybackState(Player.STATE_READY)
+                    .setPlaybackSuppressionReason(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+                    .setPlayWhenReady(coming ? !held : state.playWhenReady || call && Playback.after(), Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
+            else if (coming) as.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
                     .setPlayWhenReady(!held, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
+            // Held for a moment by another sound: "play", which asks for it again.
+            else if (shortly) as.setPlayWhenReady(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
             return as.build();
         }
 
         @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean on) {
-            if (!coming) return super.handleSetPlayWhenReady(on);
-            held = !on;
-            // One that failed may sound again from its old address while the new one is fetched.
-            if (!on) getPlayer().pause();
+            if (coming || waits) {
+                held = !on;
+                // Nothing is prepared, so this makes no sound; it says what the buttons show, in the app too.
+                getPlayer().setPlayWhenReady(on);
+            } else if (Playback.inCall()) Playback.later(on);
+            else return super.handleSetPlayWhenReady(on);
             invalidateState();
             return Futures.immediateVoidFuture();
         }

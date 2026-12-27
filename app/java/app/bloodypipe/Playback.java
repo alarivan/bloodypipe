@@ -1,10 +1,12 @@
 package app.bloodypipe;
 
 import android.content.Context;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -70,6 +72,11 @@ final class Playback {
     private static boolean failed;
     /** Whether it only waits, from before the app ended: nothing is loaded, and nothing stands outside the app. */
     private static boolean kept;
+    /** Whether Blood waits to play it: the buttons show what it is set to, and change that. */
+    private static boolean waits;
+    private static final Runnable waking = () -> Brain.it.tell("tick");
+    /** Whether it is to go on once a call is over, which "play" said during it. */
+    private static boolean after;
     /** What Blood last heard of this video. */
     private static String told = "";
     /** What Blood last wished; null before it did. */
@@ -138,18 +145,39 @@ final class Playback {
         Brain.it.tell("previous", Long.toString(player.getCurrentPosition() / 1000));
     }
 
-    /** Whether it is set to play, and not held by something else, as a phone call: as a pause button shows. */
+    static boolean inCall() {
+        return app.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL;
+    }
+
+    static boolean after() {
+        return after;
+    }
+
+    /**
+     * During a call, play and pause only decide whether it goes on afterwards: nothing may sound now. Paused, it gives
+     * up its claim to the sound; to go on after that, the end of the call is waited for, which Android 11 does not tell.
+     */
+    static void later(boolean on) {
+        if (!on) player.pause();
+        after = on && !player.getPlayWhenReady() && Build.VERSION.SDK_INT >= 31;
+    }
+
+    /** Whether it is set to play, as a pause button shows. */
     static boolean on(Player p) {
-        return p.getPlayWhenReady() && p.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
+        // While it waits for the network, what it is set to: nothing sounds either way.
+        if (waits) return outside.coming() ? !outside.held() : p.getPlayWhenReady();
+        return (p.getPlayWhenReady() || after) && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
     }
 
     /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
         // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
         if (kept) Brain.it.tell("resume");
-        else if (outside != null && outside.coming()) outside.play();
-        // Held by a call, what shows "play" pauses: so the video does not go on when the call ends.
-        else if (player.getPlayWhenReady() && player.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE) player.pause();
+        else if (waits) {
+            if (on(player)) outside.pause();
+            else outside.play();
+        } else if (outside != null && outside.coming()) outside.play();
+        else if (inCall()) later(!on(player));
         else Util.handlePlayPauseButtonAction(player);
     }
 
@@ -180,8 +208,11 @@ final class Playback {
         app = context;
         long id = now == null ? 0 : now.optLong("id");
         kept = id != 0 && now.optString("state").equals("kept");
+        waits = id != 0 && now.optBoolean("waits");
         if (id != opened) open(id, now);
+        main.removeCallbacks(waking);
         if (id == 0) return;
+        if (now.optLong("tick_in") > 0) main.postDelayed(waking, now.optLong("tick_in") * 1000);
         // Before it plays, so it starts as wished.
         wish(now.optJSONObject("wish"));
         queue(now.optJSONObject("queue"));
@@ -200,6 +231,7 @@ final class Playback {
         if (now.optString("state").equals("ready")) play(now);
         boolean coming = playing.isEmpty() && !failed && !kept;
         boolean begins = coming && !outside.coming();
+        outside.waits(waits);
         outside.coming(coming);
         if (begins) {
             stayAwake();
@@ -220,6 +252,7 @@ final class Playback {
         playing = "";
         told = "";
         failed = false;
+        after = false;
         wished = null;
         rewound = 0;
         // Paused while waiting for one the queue then left behind: the next one waits too.
@@ -339,12 +372,21 @@ final class Playback {
     static void watch(Context context) {
         if (watching) return;
         watching = true;
+        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(AudioManager.class).addOnModeChangedListener(context.getMainExecutor(), mode -> {
+            if (mode == AudioManager.MODE_NORMAL && after) {
+                after = false;
+                if (player != null) player.play();
+            }
+            if (outside != null) outside.changed();
+        });
         context.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
             private String last;
 
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities can) {
+                // A mobile network out of reach, as in a tunnel, is kept and only said to be suspended.
+                if (!can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)) tell("gone");
                 // One with a login page still to pass, or without internet behind it, is not validated.
-                tell((can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "" : "metered ")
+                else tell((can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "" : "metered ")
                         + (can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "" : "unvalidated"));
             }
 

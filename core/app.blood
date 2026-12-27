@@ -12,6 +12,7 @@ namespace bloodypipe.core
 /// - `at`: how far the video is and how long, in seconds: "31 213", a live one "31 0", with " stopped" after it when it no
 ///   longer plays. `id` is its `Playing.id`, which may just have been closed. `broken`: its stream stopped working. `close`: the video.
 /// - `small`: back from the video's page; it goes on in a strip, one that failed is closed. `large`: the strip was tapped.
+/// - `tick`: the time of which `Playing.tick_in` told is up.
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
@@ -189,6 +190,9 @@ pub struct App {
     lost: bool = false
     broke: bool = false
     waiting: bool = false
+    /// Gone altogether, not only unproven; and when the wait that still stands began.
+    gone: bool = false
+    since: Option<u64> = .None
     /// Who YouTube takes this app for, and whether that was renewed for the video playing.
     visitor: str = ""
     /// Whether the video being opened waits for the visitor's id first.
@@ -251,9 +255,10 @@ fn find(mut a: App) {
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
+    give_up(mut a)
     match e.t {
         // What comes by itself leaves a question standing.
-        "at" | "answer" | "tracks" | "network" | "host" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
+        "at" | "tick" | "answer" | "tracks" | "network" | "host" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
         _ => a.history.asking = false
     }
     if let_go(mut a, e.t) { return }
@@ -359,7 +364,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "broken" => if a.playing is .Some(p) {
             if p.file != 0 { file_broke(mut a, p.file, e.text) } else {
                 a.broke = true
-                if a.lost { wait_for_network(mut a) } else if !renew(mut a) { fail_playing(mut a, "") }
+                // A network only unproven, as where Google's check of it is blocked, may well serve a new address.
+                if a.gone { wait_for_network(mut a) } else if !renew(mut a) { fail_playing(mut a, "") }
             }
         }
         "close" => {

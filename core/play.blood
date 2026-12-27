@@ -45,6 +45,10 @@ pub struct Playing {
     /// In the strip under the lists, not on its page.
     pub small: bool = false
     pub automatic: Vec<Caption> = []
+    /// It was to play when the network failed it and goes on by itself: the host shows pause, and obeys it.
+    pub waits: bool = false
+    /// Seconds until the host is to send `tick`; 0 for none.
+    pub tick_in: u64 = 0
     /// The queue came to it by itself: refused, it is passed over.
     pub passing: bool = false
     /// How many videos the queue passed over, one after another, to come to this one.
@@ -93,7 +97,7 @@ fn play(mut a: App, move video: Video, start: u64) {
 /// Starts on `video`, at `start` seconds; for 0, where it was left. From the download `file`, unless that is 0.
 fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     let link = "https://youtu.be/${video.id}"
-    let waited = waits(a)
+    let waited = unstarted(a)
     leave(mut a)
     a.history.forgotten.remove(video.id)
     let from = if start > 0 { 0 } else { resume_at(a, video.id) }
@@ -102,6 +106,7 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     a.choosing = Choosing { speed: std.num.clamp(a.saved.speed, 25, 300) }
     a.broke = false
     a.waiting = false
+    a.since = .None
     a.reading = ""
     fold(mut a)
     a.guessing = 0
@@ -184,12 +189,21 @@ fn renew(mut a: App) -> bool {
     true
 }
 
+/// How long a video waits for the network, in seconds: hours later it must not start aloud.
+const PATIENCE: u64 = 540
+
+/// Ends a wait that lasted too long, or whose clock went back.
+fn give_up(mut a: App) {
+    if a.waiting && a.since is .Some(s) && (a.now < s || a.now - s >= PATIENCE) { fail_playing(mut a, "") }
+}
+
 /// Holds the video that broke, for as long as the network is gone: it goes on by itself where it was, and does as it
 /// was told, to play or to rest.
 fn wait_for_network(mut a: App) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.opening = 0
     a.waiting = true
+    if a.since.is_none() { a.since = .Some(a.now) }
     a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
 }
 
@@ -197,6 +211,7 @@ fn fail_playing(mut a: App, why: str) {
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.broke = false
     a.waiting = false
+    a.since = .None
     a.choosing.level = ""
     a.playing = .Some(Playing { state: "failed", why: why.clone(), url: "", ..p })
 }
@@ -218,8 +233,9 @@ fn original(root: std.json.Value) -> str {
 fn opened(mut a: App, ok: bool, body: [u8]) {
     let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
     if root.is_null() {
-        // No answer for want of a network, which a video that had been playing can wait for.
-        if a.broke && a.lost { wait_for_network(mut a) } else { fail_playing(mut a, "") }
+        // No answer for want of a network, which a video that had been playing can wait for, and one the queue came to.
+        let passing = if a.playing is .Some(p) { p.passing } else { false }
+        if (a.broke || passing) && a.lost { wait_for_network(mut a) } else { fail_playing(mut a, "") }
         return
     }
     if a.knocking {
@@ -238,6 +254,7 @@ fn opened(mut a: App, ok: bool, body: [u8]) {
         a.playing = .Some(Playing { state: "ready", url, agent: AGENT, language: original(root), automatic: move made, ..p })
         a.queue.passed = 0
         a.broke = false
+        a.since = .None
         learn(mut a)
         ask_beside(mut a, video)
         // Known before the player says so: it is never handed over at a speed kept.

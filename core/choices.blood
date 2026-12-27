@@ -85,7 +85,9 @@ fn shown_playing(a: App) -> Option<Playing> {
     if a.unfolded { for w in page_words(a) { tabs.push(Tab { text: w.clone(), on: w == open }) } }
     // Under the lists nothing of the page is seen.
     let rows = if p.small { [] } else { page_rows(a) }
-    let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, ..p }
+    let waits = p.state == "loading" && (a.broke || a.waiting)
+    let tick_in = if a.waiting && a.since is .Some(s) { s + PATIENCE - a.now } else { 0 }
+    let shown = Playing { choices: move choices, wish: wish(a), tabs: move tabs, rows: move rows, waits, tick_in, ..p }
     .Some(Playing { chapters: a.more.chapters.clone(), facts: facts(a), unfolded: a.unfolded && a.held.is_none(), ..shown })
 }
 
@@ -119,8 +121,10 @@ fn choosing(mut a: App, e: Event) {
             // Only downloads wait for one that reaches the internet; a video is tried on whatever there is.
             a.networked = e.text != "gone" && !e.text.contains("unvalidated")
             a.lost = !a.networked
+            let was_gone = a.gone
+            a.gone = e.text == "gone"
             // Back: one that waited for it is asked for again, once.
-            if a.networked && a.waiting {
+            if a.waiting && (a.networked || (was_gone && !a.gone)) {
                 a.waiting = false
                 a.renewed = false
                 open(mut a)

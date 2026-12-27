@@ -272,6 +272,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         pause.setOnClickListener(v -> {
             Brain.it.tell("let_go");
             Playback.toggle();
+            // In a call a tap may change only what it shows.
+            time();
             // Once it plays, they follow that.
             if (!Playback.on(Playback.player())) reveal(true);
         });
