@@ -198,9 +198,18 @@ final class NameField: UITextField, UITextFieldDelegate {
     private var size = CGSize.zero
     /// All that is in it, which moves as one when a level opens.
     let body = UIView()
+    /// What the accent marks: over the picture in fullscreen another colour takes its place.
+    var ink: UIColor {
+        didSet {
+            guard ink != oldValue else { return }
+            lines.forEach { $0.ink = ink }
+            pace?.ink = ink
+        }
+    }
 
     init(_ look: Palette) {
         self.look = look
+        ink = look.accent
         super.init(frame: .zero)
         showsVerticalScrollIndicator = false
         contentInsetAdjustmentBehavior = .never
@@ -235,6 +244,7 @@ final class NameField: UITextField, UITextFieldDelegate {
             lines.forEach { $0.removeFromSuperview() }
             lines = []
             let panel = pace ?? PacePanel(look)
+            panel.ink = ink
             pace = panel
             body.addSubview(panel)
             panel.show(dials)
@@ -244,6 +254,7 @@ final class NameField: UITextField, UITextFieldDelegate {
             while lines.count > next.count { lines.removeLast().removeFromSuperview() }
             while lines.count < next.count {
                 lines.append(ChoiceLine(look) { [weak self] in self?.raised = $0 })
+                lines.last!.ink = ink
                 body.addSubview(lines.last!)
             }
             // Lines that are moved into an order leave room for that, the first too.
@@ -304,16 +315,18 @@ private final class ChoiceLine: UIControl {
     private var ordered = false
     private var choice: Choice?
     private let raised: (String) -> Void
+    var ink: UIColor { didSet { paint() } }
 
     init(_ look: Palette, _ raised: @escaping (String) -> Void) {
         self.look = look
         self.raised = raised
+        ink = look.accent
         name = label(15, look.soft)
-        value = label(15, look.accent)
+        value = label(15, ink)
         value.textAlignment = .right
-        tick = UIImageView(image: Sign.tick.image(look.accent))
+        tick = UIImageView(image: Sign.tick.image(ink))
         super.init(frame: .zero)
-        up = signButton(.up, look.accent, "") { [weak self] in if let key = self?.choice?.key { Brain.it.tell("raise", key) } }
+        up = signButton(.up, ink, "") { [weak self] in if let key = self?.choice?.key { Brain.it.tell("raise", key) } }
         up.tint = look.blank
         for v in [name, value, tick, up] as [UIView] { addSubview(v) }
         isAccessibilityElement = true
@@ -340,9 +353,8 @@ private final class ChoiceLine: UIControl {
         name.text = c.name
         // One that only says something, such as why there is nothing to choose, says all of it.
         name.numberOfLines = c.value.isEmpty && (c.off || c.key == "again") ? 0 : 1
-        name.textColor = c.on ? look.accent : look.soft
         value.text = c.value
-        value.textColor = c.off ? look.soft : look.accent
+        paint()
         tick.isHidden = !c.on
         up.isHidden = !c.up
         isEnabled = !c.off
@@ -356,6 +368,13 @@ private final class ChoiceLine: UIControl {
             return true
         }] : nil
         setNeedsLayout()
+    }
+
+    private func paint() {
+        name.textColor = choice?.on == true ? ink : look.soft
+        value.textColor = choice?.off == true ? look.soft : ink
+        tick.image = Sign.tick.image(ink)
+        up.setImage(Sign.up.image(ink), for: .normal)
     }
 
     override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? look.blank : nil } }
@@ -381,9 +400,16 @@ private final class PacePanel: UIView {
     private let look: Palette
     private var dials: [DialView] = []
     private let reset: Press
+    var ink: UIColor {
+        didSet {
+            reset.setTitleColor(ink, for: .normal)
+            dials.forEach { $0.ink = ink }
+        }
+    }
 
     init(_ look: Palette) {
         self.look = look
+        ink = look.accent
         reset = wordButton("reset", 14, look) {}
         super.init(frame: .zero)
         reset.onTap { [weak self] in
@@ -399,6 +425,7 @@ private final class PacePanel: UIView {
         while dials.count > pace.dials.count { dials.removeLast().removeFromSuperview() }
         while dials.count < pace.dials.count {
             dials.append(DialView(look))
+            dials.last!.ink = ink
             addSubview(dials.last!)
         }
         for (view, dial) in zip(dials, pace.dials) { view.show(dial) }
@@ -435,8 +462,17 @@ private final class DialView: UIView {
     private var at = 0
     private var dragging = false, heard = 0.0
     private var waiting: Timer?, repeating: Timer?
+    var ink: UIColor {
+        didSet {
+            value.textColor = ink
+            less.setImage(Sign.minus.image(ink), for: .normal)
+            more.setImage(Sign.plus.image(ink), for: .normal)
+            slider.color(ink)
+        }
+    }
 
     init(_ look: Palette) {
+        ink = look.accent
         name = label(15, look.soft)
         value = label(15, look.accent, .semibold, digits: true)
         value.textAlignment = .right
@@ -584,6 +620,15 @@ private final class DialView: UIView {
     var onMove: (Double) -> Void = { _ in }
     var onLet: (Double) -> Void = { _ in }
     var onStep: (Int) -> Void = { _ in }
+
+    /// Of the part up to where it stands, and of the dot; at once.
+    func color(_ color: UIColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        done.fillColor = color.cgColor
+        dot.backgroundColor = color.cgColor
+        CATransaction.commit()
+    }
 
     init(_ look: Palette) {
         super.init(frame: .zero)

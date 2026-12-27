@@ -58,6 +58,14 @@ import UIKit
     /// Another video: the next sign is just there.
     func forget() { on = nil }
 
+    /// Another colour, at once.
+    func ink(_ color: UIColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        line.strokeColor = color.cgColor
+        CATransaction.commit()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -73,7 +81,7 @@ import UIKit
     /// 0 as it is tapped, 1 when it is gone.
     private var spread: CGFloat = 1
     private var way: Glide?
-    private let color: UIColor
+    var color: UIColor { didSet { setNeedsDisplay() } }
 
     init(_ look: Palette) {
         color = look.accent
@@ -113,12 +121,13 @@ import UIKit
 @MainActor final class Gauge: UIView {
     private let ground = CALayer(), rest = CAShapeLayer(), done = CAShapeLayer()
     private let sign = UIImageView(), words = UILabel()
-    private let look: Palette
+    /// It only ever stands over the picture in fullscreen: in the look's light text, as all there.
+    private let color: UIColor
     private var hiding: Timer?
     private var right = false
 
     init(_ look: Palette) {
-        self.look = look
+        color = look.text
         super.init(frame: CGRect(x: 0, y: 0, width: 104, height: 104))
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
@@ -133,13 +142,13 @@ import UIKit
             l.fillColor = nil
             l.lineWidth = wide
             l.lineCap = .round
-            l.strokeColor = look.accent.withAlphaComponent(alpha).cgColor
+            l.strokeColor = color.withAlphaComponent(alpha).cgColor
         }
         for l in [ground, rest, done] { layer.addSublayer(l) }
         sign.frame = CGRect(x: 34, y: 26, width: 36, height: 36)
         words.frame = CGRect(x: 0, y: 64, width: 104, height: 18)
         words.font = .systemFont(ofSize: 14, weight: .light)
-        words.textColor = look.accent
+        words.textColor = color
         words.textAlignment = .center
         addSubview(sign)
         addSubview(words)
@@ -152,7 +161,7 @@ import UIKit
     func show(_ icon: Sign, _ level: CGFloat, _ text: String, right: Bool) {
         self.right = right
         place()
-        sign.image = icon.image(look.accent)
+        sign.image = icon.image(color)
         words.text = text
         CATransaction.begin()
         CATransaction.setDisableActions(true)

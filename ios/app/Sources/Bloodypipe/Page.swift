@@ -5,6 +5,8 @@ import UIKit
     private static let jumps = 10
     /// How long the controls stay in fullscreen; and once a video starts or goes on.
     private static let shownSeconds = 3.0, startedSeconds = 0.6
+    /// A stop to load shorter than this shows no controls: a jump is over before.
+    private static let stallSeconds = 1.0
     /// Past this, "previous" has the start to go back to; Blood counts the same five seconds.
     private static let begunSeconds = 6.0
 
@@ -12,7 +14,7 @@ import UIKit
     private let look = Look.page
     let ground = CAGradientLayer()
     let picture = Picture.it
-    /// Darkens the picture a little in fullscreen while the controls show; light and even, so it stays well visible.
+    /// Over the picture in fullscreen while the controls show: dark and even, so they can be read on a bright one.
     private let shade = UIView(), dim = Gradient([0x000C1317, 0xC00C1317, 0xE60C1317], sideways: true)
     private let jump: Jump, gauge: Gauge, captions = Captions(), levels: Levels
     private let name = Name()
@@ -50,9 +52,10 @@ import UIKit
     private var revealed = true, dragging = false
     /// Whether it played when last looked at; and whether, the next time it does, it was begun, and has not just caught up.
     private var played = false, starting = false
-    private var hiding: Timer?, tick: Timer?
+    private var hiding: Timer?, tick: Timer?, stalled: Timer?
     private var shape: CGFloat = 16 / 9
-    var tall: Bool { shape <= 1 }
+    /// One not known yet counts: what was asked for stays while the next one loads.
+    var tall: Bool { shape <= 1 || unshaped }
     /// Whether the shape is still to be told: until then it is taken to be wide.
     private var unshaped = false
     /// How far the keyboard comes up.
@@ -200,7 +203,7 @@ import UIKit
         // From back to front.
         for v in [picture, shade, dim, jump, captions, name, by, details, queueHead, list, drawer, why, choices, naming, at, length, back, pause,
                   previous, onward, choose, full, chapter, line, arrow, gauge] as [UIView] { addSubview(v) }
-        shade.backgroundColor = UIColor(0x730C1317)
+        shade.backgroundColor = UIColor(0xB30C1317)
         shade.isUserInteractionEnabled = false
         shade.alpha = 0
 
@@ -351,6 +354,7 @@ import UIKit
         drawer.stand(false, softly: false)
         hiding?.invalidate()
         tick?.invalidate()
+        stalled?.invalidate()
         if isFull { host?.full(false, wide: true) }
         menu.drop()
         naming.show(nil)
@@ -396,11 +400,9 @@ import UIKit
             shade.alpha = 0
         }
         isFull = on
-        full.setImage((on ? Sign.small : .full).image(look.accent), for: .normal)
+        tones()
         full.accessibilityLabel = on ? "Leave fullscreen" : "Fullscreen"
-        for v in [at, length] { v.textColor = on ? look.accent : look.soft }
-        chapter.setTitleColor(on ? look.accent : look.soft, for: .normal)
-        // The shade is light: over a bright picture the thin letters need a little more.
+        // Over a bright picture the thin letters need a little more than the shade.
         for v in [name, at, length, chapter.titleLabel] {
             v?.layer.shadowColor = UIColor.black.cgColor
             v?.layer.shadowOffset = .zero
@@ -413,6 +415,21 @@ import UIKit
         backgroundColor = on ? .black : nil
         arrange()
         reveal(true)
+    }
+
+    /// On the fullscreen's dark shade signs and words are the look's light text, and only the time line keeps the accent.
+    /// They change at once, so that the other colour is not seen on the way in or out.
+    private func tones() {
+        let ink = isFull ? look.text : look.accent
+        for (b, sign) in [(back!, Sign.back), (previous!, .previous), (onward!, .next), (choose!, .choices), (full!, isFull ? .small : .full)] {
+            b.setImage(sign.image(ink), for: .normal)
+        }
+        pause.ink(ink)
+        for v in [at, length] { v.textColor = isFull ? ink : look.soft }
+        chapter.setTitleColor(isFull ? ink : look.soft, for: .normal)
+        why.textColor = ink
+        jump.color = ink
+        choices.ink = ink
     }
 
     /// What stands where follows from fullscreen and whether the choices are open.
@@ -449,8 +466,6 @@ import UIKit
             layoutIfNeeded()
         }
         menu.stand(choosing, shaded: isFull, footed: picking && adding && !isFull)
-        // Over the picture it is brighter than as the choices' heading.
-        name.textColor = isFull ? look.accent : look.text
         controls()
         setNeedsLayout()
     }
@@ -530,8 +545,12 @@ import UIKit
         if !p.on || p.broken { starting = true } else if played && p.runs { starting = false }
         guard p.runs != played else { time(); return }
         played = p.runs
-        // Where it stops, the controls come.
-        reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil)
+        stalled?.invalidate()
+        // Where it stops, the controls come. Over the picture just jumped to, the shade would come for three seconds:
+        // hidden ones wait to see that a stop to load lasts.
+        if !played, !revealed, p.on {
+            stalled = .scheduledTimer(withTimeInterval: Page.stallSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(true) } }
+        } else { reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil) }
         if played { starting = false }
     }
 
