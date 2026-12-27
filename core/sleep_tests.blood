@@ -78,7 +78,7 @@ test "at the end of this video nothing follows it; another opened by hand takes 
     assert now_playing(mut a) == "b large loading" && sleep_line(mut a, 300) == "Off"
 }
 
-test "closing the video ends the timer; a live stream has no end, and the iPhone no timer yet" {
+test "closing the video ends the timer; a live stream has no end to wait for" {
     let a = queue_of_three()
     chosen(mut a, 100, "45")
     send(mut a, "close", "")
@@ -93,8 +93,6 @@ test "closing the video ends the timer; a live stream has no end, and the iPhone
     assert a.frame().playing is .Some(p) && p.choices.len() == 5 && p.choices[4].name == "60 minutes"
     at_up(mut a, 200, "choose", "15")
     assert sleep_line(mut a, 200) == "15 min left"
-    send(mut a, "host", "iphone")
-    assert sleep_line(mut a, 200) == ""
 }
 
 test "a video that ended or failed is not one that sounds, until it is heard to play again" {
@@ -124,4 +122,36 @@ test "a failed video closed by going back takes the timer with it" {
     send(mut a, "play", "b")
     player(mut a, OK_PLAYER)
     assert slept_in(mut a) == "0 0"
+}
+
+test "the host is told the sooner of the sleep timer and the wait for a network" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "15")
+    a.event(Event { t: "network", text: "gone", now: 500, up: 500 }, "")
+    a.event(Event { t: "broken", id: opening_id(a), now: 500, up: 500 }, "")
+    assert slept_in(mut a) == "0 500"
+    a.event(Event { t: "tick", now: 1000, up: 1000 }, "")
+    assert slept_in(mut a) == "1 40"
+}
+
+test "Off among the timer's lines ends the count" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "30")
+    opened_at(mut a, 100)
+    at_up(mut a, 100, "choose", "sleep")
+    assert menu(mut a) == "Off; 15 minutes; 30 minutes*; 45 minutes; 60 minutes; End of this video; "
+    at_up(mut a, 100, "choose", "")
+    assert sleep_line(mut a, 100) == "Off" && slept_in(mut a) == "0 0"
+    at_up(mut a, 1900, "tick", "")
+    assert slept_in(mut a) == "0 0"
+}
+
+test "what the player of the video before says late is not said of this one" {
+    let a = queue_of_three()
+    let old = opening_id(a)
+    send(mut a, "next", "")
+    a.event(Event { t: "sounds", id: old, text: "off" }, "")
+    chosen(mut a, 100, "15")
+    at_up(mut a, 1000, "tick", "")
+    assert slept_in(mut a) == "1 0"
 }

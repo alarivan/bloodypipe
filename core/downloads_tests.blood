@@ -776,3 +776,20 @@ test "downloads saved before there was a hold go on" {
     does_it(mut a, "downloads", "{\"list\":[{\"id\":5,\"video\":\"$FILM_ID\",\"what\":\"Sound only\",\"state\":\"waiting\"}],\"asked\":true}")
     assert going(a) == 0 && !on_hold(a, a.stock.list[0])
 }
+
+test "a queue kept goes on playing a video from its download" {
+    let a = with_file()
+    let file = id_of(a, 0)
+    send(mut a, "play", "$file")
+    send(mut a, "small", "")
+    send(mut a, "search", "x")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.searching, ok: true }, five())
+    held_do(mut a, "b", "add to queue")
+    let b = App {}
+    send(mut b, "downloads", std.json.encode(a.stock))
+    send(mut b, "queue_file", lineup(a))
+    assert b.frame().playing is .Some(p) && p.state == "kept" && p.file == file
+    send(mut b, "resume", "")
+    assert b.frame().playing is .Some(q) && q.state == "ready" && q.url == "content://one"
+}

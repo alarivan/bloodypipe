@@ -100,7 +100,7 @@ test "a phone that cannot change the pitch is offered the speed alone" {
     hear(mut a, "choose", "speed 150")
     assert dials(mut a) == "Speed 1.5× (1.5 times) 25/56; reset"
     hear(mut a, "choices_back", "")
-    assert menu(mut a).ends_with("; Speed 1.5×; ")
+    assert menu(mut a).ends_with("; Speed 1.5×; Sleep timer Off; ")
 }
 
 test "a phone that finds out late cannot shift a stream goes back to its natural pitch" {
@@ -114,7 +114,7 @@ test "a phone that finds out late cannot shift a stream goes back to its natural
     assert wished(mut a) == "0/0 | 100 0"
     assert dials(mut a) == "Speed 1× (Normal) 15/56; "
     hear(mut a, "choices_back", "")
-    assert menu(mut a).ends_with("; Speed 1×; ")
+    assert menu(mut a).ends_with("; Speed 1×; Sleep timer Off; ")
 }
 
 test "a phone that plays a stream at double speed at most is offered no more" {
@@ -138,7 +138,7 @@ test "a phone that finds out late a stream plays no faster than double is held t
     assert wished(mut a) == "0/0 | 200 0"
     assert dials(mut a).starts_with("Speed 2× (2 times) 35/36; ")
     hear(mut a, "choices_back", "")
-    assert menu(mut a).ends_with("; Speed and pitch 2×; ")
+    assert menu(mut a).ends_with("; Speed and pitch 2×; Sleep timer Off; ")
 }
 
 test "a file has every speed and pitch, whatever the phone does with streams" {

@@ -839,3 +839,54 @@ test "left at its end it starts over, and a live stream comes back live" {
     assert kept_start(placed(mut a, 2000, "14000 0 stopped")) == 0
     assert kept_start(placed(mut a, 3000, "50 120 stopped")) == 50
 }
+
+/// "passing passed state" of the video open.
+fn passing_says(mut a: App) -> str {
+    let .Some(p) = a.frame().playing else { return "none" }
+    "${p.passing} ${p.passed} ${p.state}"
+}
+
+test "one the queue came to by itself says so, and how many it passed over" {
+    let a = queue_of_three()
+    end(mut a)
+    assert passing_says(mut a) == "true 0 loading"
+    player(mut a, REFUSED)
+    assert passing_says(mut a) == "true 1 loading"
+    player(mut a, OK_PLAYER)
+    assert passing_says(mut a) == "true 1 ready"
+    send(mut a, "previous", "0")
+    assert passing_says(mut a) == "false 0 loading"
+}
+
+fn asks_for(mut a: App, next: str) -> bool { a.frame().asks.any({ q => q.body.contains("\"continuation\":\"$next\"") }) }
+
+test "a playlist's rest still to come is asked for when the queue kept is played" {
+    let a = on_list(["a", "b"], "P2")
+    send(mut a, "does", "0")
+    let b = started_again(lineup(a))
+    assert b.frame().asks.is_empty()
+    send(mut b, "resume", "")
+    assert asks_for(mut b, "P2")
+    b.event(Event { t: "answer", id: b.queue.asked, ok: true }, more_page("c", ""))
+    assert queued(b) == "*a b c "
+}
+
+test "a playlist's rest that did not come is asked for again once a video plays" {
+    let a = on_list(["a", "b"], "P2")
+    send(mut a, "does", "0")
+    let rest = a.queue.asked
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.opening, ok: true }, "{\"responseContext\":{\"visitorData\":\"ME\"}}")
+    a.event(Event { t: "answer", id: rest, ok: false }, "")
+    assert !asks_for(mut a, "P2")
+    a.event(Event { t: "answer", id: a.opening, ok: true }, OK_PLAYER)
+    assert asks_for(mut a, "P2")
+}
+
+test "the queue comes back repeating one" {
+    let a = queue_of_three()
+    send(mut a, "order", "1")
+    send(mut a, "order", "1")
+    let b = started_again(lineup(a))
+    assert b.frame().playing is .Some(p) && p.queue is .Some(q) && q.looping && texts(q.words) == "shuffle, *repeat one, "
+}
