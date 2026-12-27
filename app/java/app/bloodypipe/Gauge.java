@@ -13,7 +13,8 @@ import android.view.View;
 final class Gauge extends View {
     private final float dp = getResources().getDisplayMetrics().density;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int accent;
+    /** It only ever stands over the film in fullscreen: in the look's light text, as all there. */
+    private final int ink;
     private final Runnable hide = () -> {
         up = false;
         animate().alpha(0).setDuration(200).withEndAction(() -> setVisibility(INVISIBLE));
@@ -28,7 +29,7 @@ final class Gauge extends View {
 
     public Gauge(Context context, AttributeSet attributes) {
         super(context, attributes);
-        accent = context.getColor(R.color.accent);
+        ink = context.getColor(R.color.night_text);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, 300, false));
         paint.setTextSize(14 * dp);
@@ -39,7 +40,8 @@ final class Gauge extends View {
     void show(int icon, float level, String words, boolean right) {
         if (icon != shown) {
             shown = icon;
-            sign = getContext().getDrawable(icon);
+            sign = getContext().getDrawable(icon).mutate();
+            sign.setTint(ink);
         }
         this.level = level;
         this.words = words;
@@ -74,7 +76,7 @@ final class Gauge extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xA60C1317);
         canvas.drawCircle(x, y, 52 * dp, paint);
-        paint.setColor(accent);
+        paint.setColor(ink);
         canvas.drawText(words, x, y + 26 * dp, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp);

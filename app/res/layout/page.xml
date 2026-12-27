@@ -9,7 +9,7 @@
     <app.bloodypipe.Captions android:id="@+id/captions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no"
         android:paddingHorizontal="8dp" />
     <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
-        android:paddingVertical="12dp" android:textColor="@color/accent" android:textFontWeight="300" android:textSize="18sp" />
+        android:paddingVertical="12dp" android:textColor="@color/night_text" android:textFontWeight="300" android:textSize="18sp" />
     <!-- Tapped, it goes to the channel. -->
     <LinearLayout android:id="@+id/byline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical"
         android:minHeight="48dp" android:gravity="center_vertical" android:background="@drawable/pressed">

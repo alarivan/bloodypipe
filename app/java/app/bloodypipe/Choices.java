@@ -1,6 +1,7 @@
 package app.bloodypipe;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -32,6 +33,9 @@ final class Choices extends ScrollView {
     Runnable phone;
     /** On their way out: touches go to what lies under them. */
     boolean going;
+    /** Over the film in fullscreen: what the accent marks elsewhere is the look's light text there. */
+    private boolean light;
+    private JSONArray last;
 
     public Choices(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -43,14 +47,23 @@ final class Choices extends ScrollView {
         addView(rows);
     }
 
+    void light(boolean on) {
+        if (on == light) return;
+        light = on;
+        if (last != null) show(last);
+    }
+
     /** Writes each line into the one standing there, so what is being read or scrolled stays put. */
     void show(JSONArray all) {
+        last = all;
+        int ink = getContext().getColor(light ? R.color.night_text : R.color.accent);
         JSONObject pace = all.length() == 0 ? null : all.optJSONObject(0).optJSONObject("pace");
         // The panel stands alone in the lines' place; the two share no views.
         if (rows.getChildCount() > 0 && rows.getChildAt(0) instanceof Pace != (pace != null)) rows.removeAllViews();
         if (pace != null) {
             if (rows.getChildCount() == 0) LayoutInflater.from(getContext()).inflate(R.layout.pace, rows);
             ((Pace) rows.getChildAt(0)).show(pace);
+            ((Pace) rows.getChildAt(0)).color(ink, light);
             // Read from its first dial where there is not room for all.
             top = true;
             shown("pace");
@@ -72,10 +85,11 @@ final class Choices extends ScrollView {
             // One that is no choice says something, to its end; so does the one that tries again.
             name.setMaxLines(set.isEmpty() && (off || key.equals("again")) ? Integer.MAX_VALUE : 1);
             name.setText(words);
-            name.setTextColor(getContext().getColor(on ? R.color.accent : R.color.soft));
+            name.setTextColor(on ? ink : getContext().getColor(R.color.soft));
             value.setText(set);
-            value.setTextColor(getContext().getColor(off ? R.color.soft : R.color.accent));
+            value.setTextColor(off ? getContext().getColor(R.color.soft) : ink);
             value.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, on ? R.drawable.tick : 0, 0);
+            value.setCompoundDrawableTintList(light ? ColorStateList.valueOf(ink) : null);
             row.setActivated(on);
             if (choice.optBoolean("toggle")) row.setContentDescription(getContext().getString(on ? R.string.switched_on : R.string.switched_off, words));
             else row.setContentDescription(on ? getContext().getString(R.string.chosen, words) : set.isEmpty() ? words : words + ", " + set);

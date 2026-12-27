@@ -1,6 +1,7 @@
 package app.bloodypipe;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.AttributeSet;
@@ -83,6 +84,15 @@ public final class Dial extends LinearLayout {
             if (by != 0 && e.getAction() == KeyEvent.ACTION_DOWN) step(v.getLayoutDirection() == LAYOUT_DIRECTION_RTL ? -by : by);
             return by != 0;
         });
+    }
+
+    void color(int ink, boolean tinted) {
+        ColorStateList tint = tinted ? ColorStateList.valueOf(ink) : null;
+        ((TextView) findViewById(R.id.value)).setTextColor(ink);
+        less.setImageTintList(tint);
+        more.setImageTintList(tint);
+        slider.setProgressTintList(tint);
+        slider.setThumbTintList(tint);
     }
 
     void show(JSONObject dial) {

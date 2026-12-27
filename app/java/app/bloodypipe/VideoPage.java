@@ -3,6 +3,7 @@ package app.bloodypipe;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -574,14 +575,31 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         isFull = on;
         full.setImageResource(on ? R.drawable.small : R.drawable.full);
         full.setContentDescription(getContext().getString(on ? R.string.small : R.string.full));
-        for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(getContext().getColor(on ? R.color.accent : R.color.night_soft));
-        // The shade is light: over a bright picture the thin letters need a little more.
+        tones(on);
+        // Over a bright picture the thin letters need a little more than the shade.
         for (TextView v : new TextView[] {name, at, length, chapter}) v.setShadowLayer(on ? px(3) : 0, 0, 0, 0xFF000000);
         // There it only says where one is.
         chapter.setClickable(!on);
         arrange();
         reveal(true);
         invalidate();
+    }
+
+    /**
+     * On the fullscreen's dark shade, signs and words are the look's light text, and only the time line keeps the accent.
+     * The title is light on the page too.
+     */
+    private void tones(boolean full) {
+        Context look = getContext();
+        int light = look.getColor(R.color.night_text), ink = full ? light : look.getColor(R.color.accent);
+        for (TextView v : new TextView[] {at, length, chapter}) v.setTextColor(full ? light : look.getColor(R.color.night_soft));
+        for (ImageButton b : new ImageButton[] {back, previous, next, choose, this.full}) {
+            b.setImageTintList(full ? ColorStateList.valueOf(light) : null);
+        }
+        why.setTextColor(ink);
+        sign.color(ink);
+        jump.color(ink);
+        choices.light(full);
     }
 
     /** What stands where follows from fullscreen and whether the choices are open. */
@@ -610,8 +628,6 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         menu.stand(choosing && !isPopup, isFull && !isPopup, picking && adding && !isFull && !isPopup);
         // Android's popup is no place to watch it leave.
         if (isPopup) menu.end();
-        // Over the picture it is brighter than as the choices' heading.
-        name.setTextColor(getContext().getColor(isFull ? R.color.accent : R.color.night_text));
         controls();
         requestLayout();
     }

@@ -28,6 +28,11 @@ final class Jump extends View {
         paint.setStrokeWidth(1.3f * dp);
     }
 
+    void color(int color) {
+        paint.setColor(color);
+        invalidate();
+    }
+
     void show(int seconds) {
         words = seconds > 0 ? "+" + seconds : "−" + -seconds;
         x = getWidth() * (seconds > 0 ? .78f : .22f);

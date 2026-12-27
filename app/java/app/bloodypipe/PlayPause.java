@@ -111,6 +111,13 @@ final class PlayPause extends Drawable {
         return getIntrinsicWidth();
     }
 
+    void color(int color) {
+        int faint = paint.getAlpha();
+        paint.setColor(color);
+        paint.setAlpha(faint);
+        invalidateSelf();
+    }
+
     /** How faint: the button's own say. */
     @Override public void setAlpha(int alpha) {
         paint.setAlpha(alpha);
