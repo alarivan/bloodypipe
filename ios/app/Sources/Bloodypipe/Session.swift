@@ -114,11 +114,10 @@ import UIKit
         about = [:]
         buttons()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        Session.give(others: others)
+        // Not told to go on, their sound stays ours until the video is closed: then they are told.
+        if others { Session.give() }
     }
 
-    /// Lets the phone's sound go; what was stopped for it is told it may go on, unless `others` says not.
-    static func give(others: Bool = true) {
-        try? AVAudioSession.sharedInstance().setActive(false, options: others ? .notifyOthersOnDeactivation : [])
-    }
+    /// Lets the phone's sound go: what was stopped for it may go on.
+    static func give() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
 }
