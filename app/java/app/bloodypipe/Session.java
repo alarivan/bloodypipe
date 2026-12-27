@@ -8,12 +8,15 @@ import android.util.Log;
 import androidx.media3.common.ForwardingSimpleBasePlayer;
 import androidx.media3.common.Player;
 import androidx.media3.session.CommandButton;
+import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,8 +26,8 @@ import java.util.List;
 public final class Session extends MediaSessionService {
     private static Session it;
     private MediaSession session;
-    /** Whether its buttons are those of a queue. */
-    private boolean queued;
+    /** The ways through a queue its buttons offer: 1 back, 2 on. */
+    private int ways;
 
     static void follow(Context context, Outside player) {
         if (it == null) {
@@ -49,10 +52,10 @@ public final class Session extends MediaSessionService {
         return it != null && (it.isPlaybackOngoing() || !Playback.outside().coming());
     }
 
-    /** A queue may have come or gone: the buttons change where they are. */
+    /** A queue may have come or gone, or reached an end: the buttons change where they are. */
     static void turned() {
-        if (it == null || it.queued == Playback.outside().queued()) return;
-        it.queued = !it.queued;
+        if (it == null || it.ways == Playback.outside().ways()) return;
+        it.ways = Playback.outside().ways();
         it.session.setMediaButtonPreferences(it.buttons());
     }
 
@@ -69,23 +72,36 @@ public final class Session extends MediaSessionService {
         if (player == null) return;
         // Back into the app as it was left.
         PendingIntent back = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
-        queued = player.queued();
+        ways = player.ways();
+        // Where the notification has room for all, "previous" stands first; where it has three, those are back 10, play and
+        // forward 10, by their places.
+        setMediaNotificationProvider(new DefaultMediaNotificationProvider(this) {
+            @Override protected ImmutableList<CommandButton> getMediaButtons(MediaSession session, Player.Commands commands,
+                    ImmutableList<CommandButton> preferences, boolean pause) {
+                List<CommandButton> all = new ArrayList<>(super.getMediaButtons(session, commands, preferences, pause));
+                for (int i = 1; i < all.size(); i++) {
+                    if (all.get(i).icon == CommandButton.ICON_PREVIOUS) all.add(0, all.remove(i));
+                }
+                return ImmutableList.copyOf(all);
+            }
+        });
         session = new MediaSession.Builder(this, player).setSessionActivity(back).setMediaButtonPreferences(buttons()).build();
         addSession(session);
         it = this;
     }
 
+    /** Back and forward beside play, always; a queue's "previous" and "next" further out, where it has one. */
     private List<CommandButton> buttons() {
-        return queued ? List.of(
-                button(CommandButton.ICON_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS, R.string.previous),
-                button(CommandButton.ICON_NEXT, Player.COMMAND_SEEK_TO_NEXT, R.string.next))
-                : List.of(
-                button(CommandButton.ICON_SKIP_BACK_10, Player.COMMAND_SEEK_BACK, R.string.back_10),
-                button(CommandButton.ICON_SKIP_FORWARD_10, Player.COMMAND_SEEK_FORWARD, R.string.forward_10));
+        List<CommandButton> all = new ArrayList<>(List.of(
+                button(CommandButton.ICON_SKIP_BACK_10, Player.COMMAND_SEEK_BACK, R.string.back_10, CommandButton.SLOT_BACK),
+                button(CommandButton.ICON_SKIP_FORWARD_10, Player.COMMAND_SEEK_FORWARD, R.string.forward_10, CommandButton.SLOT_FORWARD)));
+        if ((ways & 1) != 0) all.add(button(CommandButton.ICON_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS, R.string.previous, CommandButton.SLOT_OVERFLOW));
+        if ((ways & 2) != 0) all.add(button(CommandButton.ICON_NEXT, Player.COMMAND_SEEK_TO_NEXT, R.string.next, CommandButton.SLOT_OVERFLOW));
+        return all;
     }
 
-    private CommandButton button(int icon, int command, int name) {
-        return new CommandButton.Builder(icon).setPlayerCommand(command).setDisplayName(getString(name)).build();
+    private CommandButton button(int icon, int command, int name, int slot) {
+        return new CommandButton.Builder(icon).setPlayerCommand(command).setDisplayName(getString(name)).setSlots(slot).build();
     }
 
     @Override public MediaSession onGetSession(MediaSession.ControllerInfo controller) {
@@ -116,9 +132,10 @@ public final class Session extends MediaSessionService {
         it = null;
     }
 
-    /** The player as the lock screen and headsets see it: with a queue it has a next and a previous, which Blood plays. */
+    /** The player as the lock screen and headsets see it: in a queue its next and previous are Blood's to play. */
     static final class Outside extends ForwardingSimpleBasePlayer {
         private boolean queued;
+        private int ways;
         /** Whether the video is still on its way, and whether a button outside the app said to wait with it. */
         private boolean coming, held;
 
@@ -131,9 +148,15 @@ public final class Session extends MediaSessionService {
             return queued;
         }
 
-        void queued(boolean now) {
-            if (now == queued) return;
+        /** The ways through the queue there are to go: 1 back, 2 on; none without a queue. */
+        int ways() {
+            return ways;
+        }
+
+        void queued(boolean now, int to) {
+            if (now == queued && to == ways) return;
             queued = now;
+            ways = to;
             invalidateState();
         }
 
@@ -157,8 +180,9 @@ public final class Session extends MediaSessionService {
             State state = super.getState();
             if (!queued && !coming) return state;
             State.Builder as = state.buildUpon();
-            if (queued) as.setAvailableCommands(state.availableCommands.buildUpon()
-                    .addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS).build());
+            // A headset's "previous" is there at the first of a queue too, and goes to the video's start.
+            if (queued) as.setAvailableCommands(state.availableCommands.buildUpon().add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .addIf(Player.COMMAND_SEEK_TO_NEXT, (ways & 2) != 0).build());
             // Said to be filling while the address is fetched: only then Media3 puts the service in front, and only an app in
             // front of Android may still make a sound once the screen is locked.
             if (coming) as.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)

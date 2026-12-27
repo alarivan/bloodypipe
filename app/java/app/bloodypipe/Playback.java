@@ -230,7 +230,7 @@ final class Playback {
             // Named before there is anything to play, so the notification goes from one video to the next without leaving.
             player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());
             outside = new Session.Outside(player, rests);
-            outside.queued(!now.isNull("queue"));
+            ways(now.optJSONObject("queue"));
             Session.follow(app, outside);
         }
         if (old != null) old.release();
@@ -244,8 +244,12 @@ final class Playback {
     /** What of the queue the player and the session act on; null while there is none. */
     private static void queue(JSONObject queue) {
         player.setRepeatMode(queue != null && queue.optBoolean("looping") ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
-        outside.queued(queue != null);
+        ways(queue);
         Session.turned();
+    }
+
+    private static void ways(JSONObject queue) {
+        outside.queued(queue != null, queue == null ? 0 : (queue.optBoolean("previous") ? 1 : 0) | (queue.optBoolean("next") ? 2 : 0));
     }
 
     /** What the notification and the lock screen say of it. */
