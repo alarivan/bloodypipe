@@ -803,3 +803,10 @@ test "a queue kept goes on playing a video from its download" {
     send(mut b, "resume", "")
     assert b.frame().playing is .Some(q) && q.state == "ready" && q.url == "content://one"
 }
+
+test "a reason's own stop gets no second one, and what 1.8 wrote reads as it does now" {
+    let a = online()
+    a.event(Event { t: "downloads", text: "{\"list\":[{\"id\":1,\"state\":\"failed\",\"why\":\"Failed\"},{\"id\":2,\"state\":\"failed\",\"why\":\"できません。\"}]}" }, "")
+    to_downloads(mut a)
+    assert page_lines(mut a) == "[Coming resume all] halted Couldn't download. Tap to try again.; halted できません。 Tap to try again.; "
+}

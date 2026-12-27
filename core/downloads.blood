@@ -374,6 +374,8 @@ fn load_downloads(mut a: App, text: str) {
         Stock {}
     } }
     a.stock = stock
+    // What 1.8 wrote where no reason was known.
+    for d in mut a.stock.list { if d.why == "Failed" { d.why = "Couldn't download" } }
     // No sweep then: what it listed is not known, so no piece is sure to be nobody's.
     if damaged { set_aside(mut a, "downloads.json", text); return }
     let ids: Vec<u64> = []
@@ -510,7 +512,7 @@ fn download_line(a: App, d: Download) -> str {
         }
         return std.text.join(out, " · ")
     }
-    if d.state == "failed" { return "${d.why}${if d.why.ends_with(".") { "" } else { "." }} Tap to try again." }
+    if d.state == "failed" { return "${d.why}${if [".", "。", "।", "!", "?", "…"].any({ s => d.why.ends_with(s) }) { "" } else { "." }} Tap to try again." }
     let coming = if a.job is .Some(j) { j.id == d.id } else { false }
     if d.state == "waiting" && coming && joining(a) { return "Making the file · $label" }
     if d.state == "waiting" && coming { return if d.size > 0 { "${amount(d.got, d.size)} · $label" } else { label } }

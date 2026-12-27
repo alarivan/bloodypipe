@@ -398,6 +398,13 @@ test "where searches are not remembered, a restored one is not made again, and t
     b.event(Event { t: "start", text: "{}" }, "")
     b.event(Event { t: "restore", text: "cats" }, "")
     assert b.frame().searches
+    // With no search kept, Android sends an empty one and then `opens`: the page opens once.
+    let c = App {}
+    c.event(Event { t: "start", text: "{\"no_searches\":true,\"opens\":\"history\"}" }, "")
+    c.event(Event { t: "history", text: history_file([entry("XTRGahRzIns", 100, 50, NOON)]) }, "")
+    c.event(Event { t: "restore", text: "" }, "")
+    c.event(Event { t: "opens" }, "")
+    assert c.pages.len() == 1
 }
 
 test "a look is chosen in the settings, kept, and Blood's own without one" {

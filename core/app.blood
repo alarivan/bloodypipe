@@ -323,8 +323,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             let l: Option<Link> = pasted(e.text)
             if l is .Some(link) { follow_link(mut a, link) } else { search_for(mut a, e.text, true) }
         }
-        // Where searches are not remembered, one the host kept is not made again: it starts as if opened anew.
-        "restore" => if !a.saved.no_searches { search_for(mut a, e.text, false) } else if has_word(a, opens(a)) { open_still(mut a, opens(a)) }
+        // Where searches are not remembered, one the host kept is not made again: it starts as if opened anew. With none
+        // kept the host says `opens` itself.
+        "restore" => if !a.saved.no_searches { search_for(mut a, e.text, false) }
+            else if !e.text.trim().is_empty() && has_word(a, opens(a)) { open_still(mut a, opens(a)) }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "playlists" => {
             let shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => {
