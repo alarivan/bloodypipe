@@ -177,7 +177,7 @@ test "with the setting on, the speed chosen counts for the videos after it, also
     hear(mut a, "choose", "speed 125")
 
     let b = searched()
-    set_do(mut b, "start", std.json.encode(a.saved))
+    set_do(mut b, "start", file(a.frame(), "saved.json"))
     watching(mut b, FILM)
     assert wished(mut b) == "0/0 | 125 0"
     tap(mut b, "pace")
@@ -200,4 +200,36 @@ test "switched off, the next video is at normal speed again, and the one kept is
     assert keeping(mut a).starts_with("searches* watched* speed* ")
     watching(mut a, SHORT)
     assert wished(mut a) == "0/0 | 100 0"
+}
+
+test "a live stream plays at 1× while a speed is kept, from the first, and does not take it" {
+    let a = searched()
+    watching(mut a, FILM)
+    assert keeping(mut a).ends_with("videos, speed")
+    tap(mut a, "pace")
+    hear(mut a, "choose", "speed 150")
+    set_do(mut a, "link", "https://youtu.be/HuP9HDzVJi8")
+    answered(mut a, PLAYER.replace("\"title\"", "\"isLive\":true,\"title\""))
+    assert wished(mut a) == "0/0 | 100 0"
+    watching(mut a, FILM)
+    assert wished(mut a) == "0/0 | 150 0"
+}
+
+test "3× kept is held over a stream that plays at 2× at most, for the file after it" {
+    let a = with_file()
+    hear(mut a, "host", "iphone twice")
+    assert keeping(mut a).ends_with("videos, speed")
+    hear(mut a, "play", "${id_of(a, 0)}")
+    hear(mut a, "choices", "")
+    hear(mut a, "choose", "pace")
+    hear(mut a, "choose", "speed 300")
+    assert wished(mut a) == "0/0 | 300 0"
+    set_do(mut a, "link", "https://youtu.be/HuP9HDzVJi8")
+    if a.visitor.is_empty() { answered(mut a, VISITOR) }
+    answered(mut a, PLAYER)
+    assert wished(mut a) == "0/0 | 200 0"
+    set_do(mut a, "close", "")
+    to_downloads(mut a)
+    hear(mut a, "play", "${id_of(a, 0)}")
+    assert wished(mut a) == "0/0 | 300 0"
 }

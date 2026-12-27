@@ -143,7 +143,7 @@ fn settle(mut a: App, key: str) {
                 _ => {
                     a.saved.keep_speed = !a.saved.keep_speed
                     // Switched on, what is set now is the one; switched off, it is forgotten.
-                    a.saved.speed = if a.saved.keep_speed { a.choosing.speed } else { 100 }
+                    a.saved.speed = if a.saved.keep_speed && a.playing.is_some() { a.choosing.speed } else { 100 }
                 }
             }
             a.save = true
