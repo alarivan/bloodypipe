@@ -70,7 +70,9 @@ import UIKit
         let all = MPRemoteCommandCenter.shared(), open = id != 0
         for c in [all.playCommand, all.pauseCommand, all.togglePlayPauseCommand, all.changePlaybackPositionCommand] { c.isEnabled = open }
         for c in [all.nextTrackCommand, all.previousTrackCommand] { c.isEnabled = open && queue }
-        for c in [all.skipBackwardCommand, all.skipForwardCommand] { c.isEnabled = open && !queue }
+        // In a queue too. The lock screen has room for one pair and draws these; next and previous stay for headphones,
+        // a car and Siri.
+        for c in [all.skipBackwardCommand, all.skipForwardCommand] { c.isEnabled = open }
     }
 
     func name(_ now: Playing) {
