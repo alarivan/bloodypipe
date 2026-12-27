@@ -421,8 +421,12 @@ import UIKit
     /// They change at once, so that the other colour is not seen on the way in or out.
     private func tones() {
         let ink = isFull ? look.text : look.accent
-        for (b, sign) in [(back!, Sign.back), (previous!, .previous), (onward!, .next), (choose!, .choices), (full!, isFull ? .small : .full)] {
-            b.setImage(sign.image(ink), for: .normal)
+        // A button puts a new image in place at its next layout: during a turn that would be inside iOS's animation.
+        UIView.performWithoutAnimation {
+            for (b, sign) in [(back!, Sign.back), (previous!, .previous), (onward!, .next), (choose!, .choices), (full!, isFull ? .small : .full)] {
+                b.setImage(sign.image(ink), for: .normal)
+                b.layoutIfNeeded()
+            }
         }
         pause.ink(ink)
         for v in [at, length] { v.textColor = isFull ? ink : look.soft }
@@ -548,7 +552,7 @@ import UIKit
         stalled?.invalidate()
         // Where it stops, the controls come. Over the picture just jumped to, the shade would come for three seconds:
         // hidden ones wait to see that a stop to load lasts.
-        if !played, !revealed, p.on {
+        if !played, !revealed, p.on, p.waiting {
             stalled = .scheduledTimer(withTimeInterval: Page.stallSeconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reveal(true) } }
         } else { reveal(revealed || !played, for: played && starting ? Page.startedSeconds : nil) }
         if played { starting = false }
