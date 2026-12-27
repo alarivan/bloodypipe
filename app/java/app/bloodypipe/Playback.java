@@ -241,7 +241,9 @@ final class Playback {
         if (waits && !waited) {
             AudioManager audio = app.getSystemService(AudioManager.class);
             musicBefore = audio.isMusicActive();
-            chatBefore = audio.getMode() == AudioManager.MODE_IN_COMMUNICATION;
+            // Not one that had silenced it.
+            chatBefore = audio.getMode() == AudioManager.MODE_IN_COMMUNICATION
+                    && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE;
         }
         waited |= waits;
         main.removeCallbacks(waking);
@@ -266,6 +268,8 @@ final class Playback {
             playing = "";
             waited = false;
         }
+        // Asked for anew after it broke: started again even if the address that comes is the one it had.
+        if (now.optString("state").equals("loading") && !playing.isEmpty() && player.getPlayerError() != null) playing = "?";
         if (now.optString("state").equals("ready")) play(now);
         boolean coming = playing.isEmpty() && !failed && !kept;
         boolean begins = coming && !outside.coming();
@@ -445,8 +449,8 @@ final class Playback {
             }
         }, main);
         if (Build.VERSION.SDK_INT >= 31) context.getSystemService(AudioManager.class).addOnModeChangedListener(context.getMainExecutor(), mode -> {
-            // In this order: before anything has played there is no app to ask.
-            if (after && !inCall()) {
+            // Not when a ringing voice call is answered: only once nothing of a call is left.
+            if (after && mode == AudioManager.MODE_NORMAL) {
                 after = false;
                 if (player != null) player.play();
             }

@@ -106,15 +106,16 @@ final class Brain {
         List<ApplicationExitInfo> ended = app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
         File queue = new File(folder, "queue.json");
         if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED && ended.get(0).getTimestamp() > queue.lastModified()
-                && !updatedSince(queue.lastModified())) {
+                && !updatedAt(ended.get(0).getTimestamp())) {
             new AtomicFile(queue).delete();
         }
         tell("queue_file", read("queue.json"));
     }
 
-    private boolean updatedSince(long when) {
+    /** Whether it was an update that stopped the app then: Android sets both within moments of each other. */
+    private boolean updatedAt(long when) {
         try {
-            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).lastUpdateTime > when;
+            return Math.abs(app.getPackageManager().getPackageInfo(app.getPackageName(), 0).lastUpdateTime - when) < 60_000;
         } catch (PackageManager.NameNotFoundException e) {
             throw new AssertionError(e);
         }
