@@ -106,7 +106,7 @@ final class Playback {
         @Override public void onPlayWhenReadyChanged(boolean on, int reason) {
             // Playing by itself, there is nothing left to begin once the call is over.
             if (on) after = rested = false;
-            Brain.it.tell("sounds", on ? "on" : "off", opened);
+            sounds(on);
         }
 
         // Every ten seconds, and where it stops.
@@ -117,7 +117,7 @@ final class Playback {
             // Tried again, or played over from its end, it was set to play all along: the sleep timer has to know.
             if (on && rested) {
                 rested = false;
-                Brain.it.tell("sounds", "on", opened);
+                sounds(true);
             }
             // Android may have ended the service while the video rested.
             if (on && seen) Session.follow(app, outside);
@@ -171,6 +171,11 @@ final class Playback {
         Brain.it.tell("previous", Long.toString(player.getCurrentPosition() / 1000));
     }
 
+    /** Tells Blood whether it is set to sound. */
+    static void sounds(boolean on) {
+        Brain.it.tell("sounds", on ? "on" : "off", opened);
+    }
+
     static boolean inCall() {
         int mode = app.getSystemService(AudioManager.class).getMode();
         // A voice chat, as in a game, is no call: a video may be watched along with it.
@@ -194,15 +199,16 @@ final class Playback {
         }
         after = on && !player.getPlayWhenReady() && Build.VERSION.SDK_INT >= 31;
         // Meant to sound once the call is over, which the sleep timer has to know.
-        Brain.it.tell("sounds", after || player.getPlayWhenReady() ? "on" : "off", opened);
+        sounds(after || player.getPlayWhenReady());
         // A tap in the app may leave the player as it was, and the system shows what was set all the same.
         outside.changed();
     }
 
     /** Whether it is set to play, as a pause button shows. */
     static boolean on(Player p) {
-        // While it waits for the network, what it is set to: nothing sounds either way.
-        if (waits) return outside.coming() ? !outside.held() : p.getPlayWhenReady();
+        // Still on its way, or waiting for the network, what it is set to: nothing sounds either way.
+        if (outside.coming()) return !outside.held();
+        if (waits) return p.getPlayWhenReady();
         return (p.getPlayWhenReady() || after) && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
     }
 
@@ -210,10 +216,10 @@ final class Playback {
     static void toggle() {
         // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
         if (kept) Brain.it.tell("resume");
-        else if (waits) {
+        else if (waits || outside != null && outside.coming()) {
             if (on(player)) outside.pause();
             else outside.play();
-        } else if (outside != null && outside.coming()) outside.play();
+        }
         else if (player != null && inCall()) later(!on(player));
         else Util.handlePlayPauseButtonAction(player);
     }
@@ -430,7 +436,7 @@ final class Playback {
         player.setPlayWhenReady(on);
         player.prepare();
         // Begun at rest, which changes nothing in a new player and so is not heard by itself.
-        if (!on) Brain.it.tell("sounds", after ? "on" : "off", opened);
+        if (!on) sounds(after);
     }
 
     /** Does as {@code wish} says, from now on. */
@@ -450,8 +456,8 @@ final class Playback {
         // Android says nothing of headphones taken off while nothing sounds: a video that waits would go on aloud.
         context.getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] gone) {
-                // Also one set to go on after a call, which the headphones will not be there for.
-                if (!waited && !after || outside == null) return;
+                // Also one set to go on after a call, or still on its way, which the headphones will not be there for.
+                if (outside == null || !waited && !after && !outside.coming()) return;
                 for (AudioDeviceInfo device : gone) {
                     if (device.isSink() && HEADPHONES.contains(device.getType())) {
                         outside.pause();

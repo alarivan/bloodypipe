@@ -216,8 +216,11 @@ public final class Session extends MediaSessionService {
         @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean on) {
             if (coming || waits) {
                 held = !on;
+                // Still on its way, the player may say nothing of this, being set so already: the screens hear it from Blood.
+                boolean unsaid = coming && getPlayer().getPlayWhenReady() == on;
                 // Nothing is prepared, so this makes no sound; it says what the buttons show, in the app too.
                 getPlayer().setPlayWhenReady(on);
+                if (unsaid) Playback.sounds(on);
             } else if (Playback.inCall()) Playback.later(on);
             else return super.handleSetPlayWhenReady(on);
             invalidateState();
