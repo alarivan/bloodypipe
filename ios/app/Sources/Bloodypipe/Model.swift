@@ -1,6 +1,8 @@
 /// What Blood sends for every event: `Frame` in core/app.blood and what is in it, where each field is explained.
 struct Frame: Decodable {
     let query: String
+    /// Whether searches are remembered: where not, none is kept over the app's end.
+    let searches: Bool
     let words: [Word]
     let videos: [Row]
     let state: String

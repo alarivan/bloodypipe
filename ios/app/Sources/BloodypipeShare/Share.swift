@@ -7,13 +7,22 @@ import UniformTypeIdentifiers
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         Task {
-            // Only what may be YouTube's: a note can be long, and an address has little room.
-            let words = await shared().flatMap { $0.split(whereSeparator: \.isWhitespace) }.filter { $0.lowercased().contains("youtu") }
-            guard !words.isEmpty else { say("No YouTube link here"); return }
-            let safe = words.prefix(20).joined(separator: " ").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            // Only the first of YouTube's addresses goes on: another app may answer to ours, and the rest of a note is
+            // nobody else's.
+            let words = await shared().flatMap { $0.split(whereSeparator: \.isWhitespace) }
+            guard let link = words.first(where: isYouTube) else { say("No YouTube link here"); return }
+            let safe = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
             guard let url = URL(string: "bloodypipe:\(safe)"), await open(url) else { say("Couldn't open Bloodypipe"); return }
             done()
         }
+    }
+
+    /// An address on one of the hosts Blood reads links of (core/links.blood), with something after the host.
+    private func isYouTube(_ word: Substring) -> Bool {
+        let address = word.range(of: "://").map { word[$0.upperBound...] } ?? word
+        let parts = address.split(separator: "/", maxSplits: 1)
+        let hosts = ["youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com"]
+        return parts.count == 2 && hosts.contains(parts[0].lowercased())
     }
 
     /// All the texts and addresses that came, however the other app hands them over.

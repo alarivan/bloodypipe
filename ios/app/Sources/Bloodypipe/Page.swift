@@ -434,12 +434,12 @@ import UIKit
         // A held video's words stand where it would; and a link that was none has nothing to offer but the queue.
         arrow.isHidden = !(reading && (unfolded || !wordy) && (now?.queue != nil || now?.link.isEmpty == false))
         arrow.setImage((unfolded ? Sign.shut : .up).image(look.accent), for: .normal)
-        arrow.accessibilityValue = unfolded ? "open" : "closed"
+        arrow.accessibilityValue = unfolded ? "expanded" : "collapsed"
         resting?.invalidate()
         UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.arrow.alpha = 1 }
         if !arrow.isHidden, !unfolded {
             resting = .scheduledTimer(withTimeInterval: Page.shownSeconds, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { UIView.animate(withDuration: 0.6, delay: 0, options: .allowUserInteraction) { self?.arrow.alpha = 0.4 } }
+                MainActor.assumeIsolated { UIView.animate(withDuration: 0.6, delay: 0, options: .allowUserInteraction) { self?.arrow.alpha = 0.8 } }
             }
         }
         // The lines come one by one, those that are in sight.

@@ -146,7 +146,7 @@ enum Store {
             // From elsewhere iOS's own list does not lead back into the app's folder.
             let ask = UIAlertController(title: "Folder for downloads", message: nil, preferredStyle: .alert)
             ask.addAction(UIAlertAction(title: "On My \(UIDevice.current.model) / Bloodypipe", style: .default) { _ in Brain.it.tell("folder", "") })
-            ask.addAction(UIAlertAction(title: "Another one", style: .default) { _ in choose(screen) })
+            ask.addAction(UIAlertAction(title: "Another folder…", style: .default) { _ in choose(screen) })
             ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
             screen.present(ask, animated: true)
         default: use(errand, screen)

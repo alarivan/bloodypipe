@@ -100,11 +100,10 @@ import UIKit
     private func write(_ now: Playing) {
         let failed = now.state == "failed"
         title.text = now.video.title
-        // What went wrong while it was small; a tap leads to where it can be tried again.
-        channel.text = !failed ? now.video.channel : now.why.isEmpty ? "Couldn't reach YouTube." : now.why
+        // What went wrong is said on the page, where a tap leads and it can be tried again.
+        channel.text = failed ? "Couldn't play" : now.video.channel
         open.accessibilityLabel = [title.text, channel.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         pause.isEnabled = !failed
-        pause.alpha = failed ? 0.3 : 1
         setNeedsLayout()
     }
 
@@ -114,6 +113,8 @@ import UIKit
         let p = Playback.it
         far = p.keptAt ?? p.length.map { CGFloat(p.position / $0) } ?? 0
         pause.show(p.on, begun: p.begun)
+        // Faint where there is nothing to pause: given up, or still on its way.
+        pause.alpha = p.waiting && p.on || !pause.isEnabled ? 0.3 : 1
         lay()
         guard p.playing, window != nil, UIApplication.shared.applicationState != .background else { return }
         tick = .scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.time() } }

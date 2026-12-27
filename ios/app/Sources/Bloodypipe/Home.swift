@@ -47,11 +47,13 @@ import UIKit
     private var size = CGSize.zero
     /// How the screen may be turned, besides as the phone is held.
     private var turns: UIInterfaceOrientationMask
+    /// Whether fullscreen was asked for, not only come by turning the phone: then turning back does not end it.
+    private var asked = false
 
     /// What a screen had that the one in its place goes on with.
     struct Kept {
         let typed: String?
-        var turns = UIInterfaceOrientationMask.allButUpsideDown, full = false
+        var turns = UIInterfaceOrientationMask.allButUpsideDown, full = false, asked = false
         var video = 0, reading: (row: Int, y: CGFloat) = (-1, 0), about: CGFloat = 0
     }
 
@@ -177,7 +179,7 @@ import UIKit
         if shown >= 0 { Home.places[shown] = results.place }
         NameField.carried = [naming.field, page.nameField(), head.renaming].first { $0.isFirstResponder }?.text
         let read = page.reading
-        return Kept(typed: field.isFirstResponder ? field.text : nil, turns: turns, full: page.isFull, video: page.id, reading: read.place, about: read.about)
+        return Kept(typed: field.isFirstResponder ? field.text : nil, turns: turns, full: page.isFull, asked: asked, video: page.id, reading: read.place, about: read.about)
     }
 
     /// The search being typed. What the history is filtered by is none.
@@ -186,6 +188,7 @@ import UIKit
     private func goOn(_ kept: Kept) {
         if page.id != 0, page.id == kept.video {
             page.reading = (kept.reading, kept.about)
+            asked = kept.asked
             if kept.full { fill(true) }
         } else { Levels.full(false) }
         if let typed = kept.typed {
@@ -233,7 +236,7 @@ import UIKit
         c.animate(alongsideTransition: nil) { _ in self.upright() }
         guard page.id != 0, UIDevice.current.userInterfaceIdiom == .phone else { return }
         // A phone turned on its side while a video plays shows it in fullscreen.
-        if size.width > size.height { fill(true) } else if turns == .allButUpsideDown { fill(false) }
+        if size.width > size.height { fill(true) } else if turns == .allButUpsideDown && !asked { fill(false) }
     }
 
     // MARK: What Blood says
@@ -355,6 +358,7 @@ import UIKit
         if UIDevice.current.userInterfaceIdiom == .phone {
             if !on { turn(page.id == 0 ? .allButUpsideDown : .portrait) } else if wide { turn(.landscape) }
         }
+        asked = on
         fill(on)
         upright()
     }

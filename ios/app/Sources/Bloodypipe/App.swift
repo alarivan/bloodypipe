@@ -105,10 +105,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        let typed = screen?.typing ?? ""
-        guard !Brain.it.query.isEmpty || !typed.isEmpty else { return nil }
+        // Where searches are not remembered, neither the search nor the words being typed are kept, and an empty one
+        // is kept over what was there before.
+        let searches = Brain.it.searches
+        let typed = searches ? screen?.typing ?? "" : "", query = searches ? Brain.it.query : ""
+        guard !searches || !query.isEmpty || !typed.isEmpty else { return nil }
         let now = NSUserActivity(activityType: SceneDelegate.kept)
-        now.addUserInfoEntries(from: ["query": Brain.it.query])
+        now.addUserInfoEntries(from: ["query": query])
         // An empty field is nothing to come back to.
         if !typed.isEmpty { now.addUserInfoEntries(from: ["typed": typed]) }
         return now

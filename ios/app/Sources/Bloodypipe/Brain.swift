@@ -70,6 +70,7 @@ final class Brain: @unchecked Sendable {
 
     /// The search shown, for the next start.
     @MainActor var query: String { last?.query ?? "" }
+    @MainActor var searches: Bool { last?.searches ?? true }
 
     /// On Blood's thread, which waits here while the phone was not unlocked since it started: until then no file can be
     /// read, and one taken for empty would be written over.
@@ -89,7 +90,8 @@ final class Brain: @unchecked Sendable {
 
     private func event(_ type: String, _ text: String = "", _ id: Int = 0, ok: Bool = false) -> Data {
         // Blood counts days as the phone does.
-        let now = Date(), local = Int(now.timeIntervalSince1970) + TimeZone.current.secondsFromGMT(for: now)
+        // Blood takes no time before 1970, which a phone set wrong can give.
+        let now = Date(), local = max(0, Int(now.timeIntervalSince1970) + TimeZone.current.secondsFromGMT(for: now))
         // A clock that goes on through the phone's sleep, for the sleep timer.
         let up = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000_000
         return try! JSONSerialization.data(withJSONObject: ["t": type, "text": text, "id": id, "ok": ok, "now": local, "up": up] as [String: Any])
