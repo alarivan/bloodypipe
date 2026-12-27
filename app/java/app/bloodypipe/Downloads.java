@@ -158,6 +158,7 @@ final class Downloads {
             Uri made = Store.save(app, fetch, files, mark(folder, id), stop);
             if (made == null) return;
             Brain.it.tell("kept", made.toString(), id);
+            if (!Playback.isSeen()) Downloader.done(app, id, fetch.optString("title"));
             drop(folder, id);
         } catch (IOException | RuntimeException e) {
             Log.w("Bloodypipe", "not downloaded", e);

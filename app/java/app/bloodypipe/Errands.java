@@ -40,13 +40,26 @@ final class Errands {
                 }
             }
             case "folder" -> {
-                try {
-                    screen.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER);
-                } catch (ActivityNotFoundException e) {
-                    Toast.makeText(screen, R.string.none, Toast.LENGTH_SHORT).show();
+                // With one of one's own chosen, the normal one is offered beside another.
+                if (errand.optString("uri").isEmpty()) pick(screen);
+                else {
+                    boolean light = screen.getResources().getBoolean(R.bool.light);
+                    new AlertDialog.Builder(screen, light ? android.R.style.Theme_Material_Light_Dialog_Alert : 0)
+                            .setItems(new CharSequence[] {screen.getString(R.string.normal_folder), screen.getString(R.string.other_folder)}, (dialog, which) -> {
+                                if (which == 0) Brain.it.tell("folder", "");
+                                else pick(screen);
+                            }).show();
                 }
             }
             default -> use(screen, errand);
+        }
+    }
+
+    private static void pick(MainActivity screen) {
+        try {
+            screen.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(screen, R.string.none, Toast.LENGTH_SHORT).show();
         }
     }
 

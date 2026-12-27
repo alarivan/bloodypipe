@@ -136,15 +136,17 @@ final class Playback {
         Brain.it.tell("previous", Long.toString(player.getCurrentPosition() / 1000));
     }
 
-    /** Whether it is set to play, as a pause button shows. */
+    /** Whether it is set to play, and not held by something else, as a phone call: as a pause button shows. */
     static boolean on(Player p) {
-        return p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
+        return p.getPlayWhenReady() && p.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE;
     }
 
     /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
         // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
         if (outside != null && outside.coming()) outside.play();
+        // Held by a call, what shows "play" pauses: so the video does not go on when the call ends.
+        else if (player.getPlayWhenReady() && player.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE) player.pause();
         else Util.handlePlayPauseButtonAction(player);
     }
 
@@ -349,6 +351,8 @@ final class Playback {
             private void tell(String now) {
                 if (now.equals(last)) return;
                 last = now;
+                // Back, and a video may have waited for it with the screen off: awake while its address is fetched.
+                if (player != null && !now.equals("gone")) stayAwake();
                 Brain.it.tell("network", now);
             }
         }, new Handler(Looper.getMainLooper()));

@@ -66,6 +66,9 @@
     <string name="add_to_playlist">Save</string>
     <string name="download">download</string>
     <string name="downloads">Downloads</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="normal_folder">Download / Bloodypipe</string>
+    <string name="other_folder">Another folder…</string>
     <string name="pause_one">Pause %s</string>
     <string name="resume_one">Resume %s</string>
     <string name="downloaded_part">%d%% downloaded</string>

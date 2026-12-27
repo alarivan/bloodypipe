@@ -337,10 +337,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "tab" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { choose(mut a, i) } }
         "subscribe" => subscribe(mut a)
         "link" => if read_link(e.text) is .Some(l) { follow_link(mut a, l) } else {
-            leave(mut a)
+            // Words without a link of YouTube's: said, menus close, and what plays is left alone.
+            a.choosing.level = ""
             fold(mut a)
             a.reading = ""
-            a.playing = .Some(Playing { id: new_id(mut a), state: "failed", why: "Nothing to open in that link." })
+            a.note = "No YouTube link here"
         }
         "at" => {
             // It works; should it break later, that is another matter.

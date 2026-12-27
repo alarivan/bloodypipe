@@ -1,10 +1,13 @@
 package app.bloodypipe;
 
 import android.content.Context;
+import android.net.Uri;
 import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ClickableSpan;
+import android.text.style.URLSpan;
+import android.text.util.Linkify;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
@@ -12,6 +15,9 @@ import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.List;
+import java.util.Locale;
 
 /**
  * A text in a list's row whose times and addresses can be tapped, and nothing else: every other tap is the row's.
@@ -37,6 +43,37 @@ public final class Linked extends TextView {
             }, time.optInt("from"), time.optInt("to"), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return out;
+    }
+
+    /**
+     * Underlines the addresses in {@code words}. Those of YouTube's that the app can show open here, the rest in a
+     * browser, as on the iPhone; a mix is made for whoever asks and has no page.
+     */
+    static void web(SpannableString words) {
+        Linkify.addLinks(words, Linkify.WEB_URLS);
+        for (URLSpan link : words.getSpans(0, words.length(), URLSpan.class)) {
+            if (!ours(Uri.parse(link.getURL()))) continue;
+            int from = words.getSpanStart(link), to = words.getSpanEnd(link);
+            words.removeSpan(link);
+            words.setSpan(new URLSpan(link.getURL()) {
+                @Override public void onClick(View v) {
+                    Brain.it.tell("link", getURL());
+                }
+            }, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    private static boolean ours(Uri address) {
+        String host = address.getHost() == null ? "" : address.getHost().toLowerCase(Locale.ROOT);
+        List<String> path = address.getPathSegments();
+        String first = path.isEmpty() ? "" : path.get(0);
+        if (host.equals("youtu.be")) return true;
+        if (!List.of("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com").contains(host)) return false;
+        if (first.equals("playlist")) {
+            String list = address.getQueryParameter("list");
+            return list != null && (!list.startsWith("RD") || list.startsWith("RDCLAK"));
+        }
+        return first.equals("watch") || first.startsWith("@") || path.size() > 1 && List.of("shorts", "live", "channel", "c", "user").contains(first);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

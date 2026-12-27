@@ -16,6 +16,7 @@ import android.text.Editable;
 import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.util.Rational;
+import android.view.OrientationEventListener;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -68,6 +69,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private Sink sink;
     /** Whether it was left, and whether the popup just was: closing the popup does both. */
     private boolean stopped, unpopped;
+    /** Waits, after fullscreen was left by hand, for the phone to be held upright: then turning it counts again. */
+    private OrientationEventListener upright;
     private TextView message;
     /** The search shown, null before the first frame. */
     private String query;
@@ -321,6 +324,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
 
     @Override protected void onStart() {
         super.onStart();
+        if (getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT) upright().enable();
         stopped = false;
         // A screen drawn anew in the popup is not told of it.
         page.setPopup(isInPictureInPictureMode());
@@ -336,6 +340,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onStop() {
+        upright().disable();
         stopped = true;
         // The sound goes on; a new theme or language leaves the picture too only for a moment.
         if (!isChangingConfigurations()) {
@@ -532,7 +537,10 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     private void opened() {
         covered();
         if (page.isOpen()) turned(getResources().getConfiguration());
-        else setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        else {
+            upright().disable();
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
     }
 
     /** More or less of the search is to be seen: covered, it rests, out of a screen reader's way too. */
@@ -559,6 +567,9 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
         if (!on) setRequestedOrientation(tablet ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
         else if (wide) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        // Held upright, the phone is free again to turn the video into fullscreen.
+        if (!on && !tablet) upright().enable();
+        else upright().disable();
         fill(on);
     }
 
@@ -569,6 +580,17 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (on) bars.hide(WindowInsets.Type.systemBars());
         else bars.show(WindowInsets.Type.systemBars());
+    }
+
+    private OrientationEventListener upright() {
+        if (upright == null) upright = new OrientationEventListener(this) {
+            @Override public void onOrientationChanged(int degrees) {
+                if (degrees == ORIENTATION_UNKNOWN || degrees > 20 && degrees < 340) return;
+                disable();
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
+        };
+        return upright;
     }
 
     /** A phone turned on its side while a video plays shows it in fullscreen. */

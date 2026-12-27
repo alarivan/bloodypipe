@@ -50,6 +50,13 @@ public final class Downloader extends Service {
         return it != null || starting;
     }
 
+    /** Says that a file is there, to whoever is not looking; a tap opens the app. */
+    static void done(Context app, long id, String title) {
+        PendingIntent back = PendingIntent.getActivity(app, 0, app.getPackageManager().getLaunchIntentForPackage(app.getPackageName()), PendingIntent.FLAG_IMMUTABLE);
+        app.getSystemService(NotificationManager.class).notify("done", (int) id, new Notification.Builder(app, CHANNEL).setSmallIcon(R.drawable.down)
+                .setContentTitle(title).setContentText(app.getString(R.string.downloaded)).setContentIntent(back).setAutoCancel(true).build());
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         it = this;

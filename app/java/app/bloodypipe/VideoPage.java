@@ -14,6 +14,7 @@ import android.graphics.Rect;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.Settings;
+import android.text.SpannableString;
 import android.text.method.LinkMovementMethod;
 import android.util.AttributeSet;
 import android.util.TypedValue;
@@ -438,11 +439,13 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         time();
     }
 
-    /** What the channel wrote, the times in it underlined to jump there; addresses are links by themselves. */
+    /** What the channel wrote, the times in it underlined to jump there, and the addresses. */
     private void describe(String words, JSONArray times) {
         TextView text = findViewById(R.id.text);
         if (words.contentEquals(text.getText())) return;
-        text.setText(Linked.timed(words, times));
+        SpannableString marked = Linked.timed(words, times);
+        Linked.web(marked);
+        text.setText(marked);
         text.setMovementMethod(LinkMovementMethod.getInstance());
     }
 

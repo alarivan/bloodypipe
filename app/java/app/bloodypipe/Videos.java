@@ -2,7 +2,6 @@ package app.bloodypipe;
 
 import android.content.Context;
 import android.text.SpannableString;
-import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -343,7 +342,7 @@ final class Videos extends BaseAdapter {
     private static void comment(View row, JSONObject comment) {
         Linked text = row.findViewById(R.id.text);
         SpannableString words = Linked.timed(comment.optString("text"), comment.optJSONArray("times"));
-        Linkify.addLinks(words, Linkify.WEB_URLS);
+        Linked.web(words);
         text.setMaxLines(comment.optBoolean("whole") ? Integer.MAX_VALUE : 6);
         text.setText(words);
         TextView about = row.findViewById(R.id.about), replies = row.findViewById(R.id.replies);
