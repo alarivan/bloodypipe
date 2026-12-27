@@ -183,6 +183,8 @@ final class Playback {
         after = on && !player.getPlayWhenReady() && Build.VERSION.SDK_INT >= 31;
         // Meant to sound once the call is over, which the sleep timer has to know.
         Brain.it.tell("sounds", after || player.getPlayWhenReady() ? "on" : "off", opened);
+        // A tap in the app may leave the player as it was, and the system shows what was set all the same.
+        outside.changed();
     }
 
     /** Whether it is set to play, as a pause button shows. */

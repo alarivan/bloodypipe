@@ -604,17 +604,15 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
             private long since;
 
             @Override public void onOrientationChanged(int degrees) {
-                if (degrees == ORIENTATION_UNKNOWN || degrees > 20 && degrees < 340) {
-                    since = 0;
-                    return;
-                }
-                // Upright for a second: Android takes a moment to see it too, and until then would turn back.
+                // Upright for a second first: Android takes a moment to see it too, and until then would turn back.
+                // Only a changed angle is told, so a phone held still is found to have been upright once it turns again.
                 long now = SystemClock.uptimeMillis();
-                if (since == 0) since = now;
-                if (now - since < 1000) return;
-                since = 0;
-                disable();
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (since != 0 && now - since >= 1000) {
+                    since = 0;
+                    disable();
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                } else if (degrees == ORIENTATION_UNKNOWN || degrees > 20 && degrees < 340) since = 0;
+                else if (since == 0) since = now;
             }
         };
         return upright;
