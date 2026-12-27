@@ -14,7 +14,7 @@ A calm, minimal YouTube client for Android, iPhone and iPad. No account and no a
 - A queue, still there after the phone closed the app
 - Plays on with the screen off, as a small player or in a popup
 - 10 seconds back and forward on the lock screen, also with a queue
-- A video goes on by itself after a lost connection, for up to nine minutes
+- A video goes on by itself after a lost connection, for up to nine minutes. On a locked iPhone it may wait until you open the app
 - A sleep timer: 15 to 60 minutes, or the end of the video
 - Downloads of video, sound or subtitles, with a notice when one is done
 - Quality, subtitles, speed and pitch; swipe for brightness and volume in fullscreen. On an iPhone, the pitch of a stream needs iOS 27
