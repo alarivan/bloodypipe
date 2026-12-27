@@ -74,7 +74,10 @@ pub struct Caption {
 
 /// Back from the video's page, which goes on small; one that failed there is closed, unless the queue holds it.
 fn shrink(mut a: App) {
-    if a.playing is .Some(p) && p.state == "failed" && !p.small && a.queue.clips.is_empty() { leave(mut a) }
+    if a.playing is .Some(p) && p.state == "failed" && !p.small && a.queue.clips.is_empty() {
+        leave(mut a)
+        unset(mut a)
+    }
     let .Some(p) = std.mem.take(mut a.playing) else { return }
     a.choosing.level = ""
     fold(mut a)
@@ -217,6 +220,7 @@ fn fail_playing(mut a: App, why: str) {
     a.broke = false
     a.waiting = false
     a.since = .None
+    a.resting = true
     a.choosing.level = ""
     a.playing = .Some(Playing { state: "failed", why: why.clone(), url: "", ..p })
 }

@@ -167,6 +167,8 @@ final class Playback {
     static void later(boolean on) {
         if (!on) player.pause();
         after = on && !player.getPlayWhenReady() && Build.VERSION.SDK_INT >= 31;
+        // Meant to sound once the call is over, which the sleep timer has to know.
+        Brain.it.tell("sounds", after || player.getPlayWhenReady() ? "on" : "off", opened);
     }
 
     /** Whether it is set to play, as a pause button shows. */
@@ -369,7 +371,11 @@ final class Playback {
         }
         player.prepare();
         // Unseen and with no service, older Androids would let it sound with nothing to stop it by.
-        if (!again) player.setPlayWhenReady(!outside.held() && (seen || Session.front()));
+        if (!again) {
+            player.setPlayWhenReady(!outside.held() && (seen || Session.front()));
+            // Begun at rest, which changes nothing in a new player and so is not heard by itself.
+            if (!player.getPlayWhenReady()) Brain.it.tell("sounds", "off", opened);
+        }
     }
 
     /** Does as {@code wish} says, from now on. */

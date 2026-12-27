@@ -98,10 +98,14 @@ final class Brain {
 
     /** Hands Blood the queue as it was when the app ended. */
     void queued() {
-        // Swiped away with no service to hear it, as while the queue only waited, it is gone too: Android says so at the
-        // next start. It says the same of a forced stop, and before Android 14 of an update.
+        // Swiped away with no service to hear it, as while the queue only waited, it is gone too where Android says so at
+        // the next start; it says the same of a forced stop, and before Android 14 of an update. Its record may be older
+        // than the queue, as it is not written at once, and there is none when Android had ended the app before.
         List<ApplicationExitInfo> ended = app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
-        if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED) new AtomicFile(new File(folder, "queue.json")).delete();
+        File queue = new File(folder, "queue.json");
+        if (!ended.isEmpty() && ended.get(0).getReason() == ApplicationExitInfo.REASON_USER_REQUESTED && ended.get(0).getTimestamp() > queue.lastModified()) {
+            new AtomicFile(queue).delete();
+        }
         tell("queue_file", read("queue.json"));
     }
 

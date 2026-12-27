@@ -96,3 +96,32 @@ test "closing the video ends the timer; a live stream has no end, and the iPhone
     send(mut a, "host", "iphone")
     assert sleep_line(mut a, 200) == ""
 }
+
+test "a video that ended or failed is not one that sounds, until it is heard to play again" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "15")
+    at_up(mut a, 200, "next", "")
+    at_up(mut a, 200, "next", "")
+    player(mut a, OK_PLAYER)
+    at_up(mut a, 300, "ended", "")
+    at_up(mut a, 1000, "tick", "")
+    assert slept_in(mut a) == "0 0"
+    let b = queue_of_three()
+    chosen(mut b, 100, "15")
+    at_up(mut b, 200, "sounds", "off")
+    at_up(mut b, 300, "at", "5 120")
+    at_up(mut b, 1000, "tick", "")
+    assert slept_in(mut b) == "1 0"
+}
+
+test "a failed video closed by going back takes the timer with it" {
+    let a = found_five()
+    send(mut a, "play", "a")
+    chosen(mut a, 100, "30")
+    player(mut a, REFUSED)
+    send(mut a, "small", "")
+    assert now_playing(mut a) == "none"
+    send(mut a, "play", "b")
+    player(mut a, OK_PLAYER)
+    assert slept_in(mut a) == "0 0"
+}

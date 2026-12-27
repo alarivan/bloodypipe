@@ -137,6 +137,11 @@ public final class Downloader extends Service {
         return null;
     }
 
+    /** Swiped away from the recent apps, with no video's service to hear it. */
+    @Override public void onTaskRemoved(Intent root) {
+        Brain.it.tell("close");
+    }
+
     @Override public void onDestroy() {
         if (awake.isHeld()) awake.release();
         it = null;

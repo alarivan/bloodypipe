@@ -346,9 +346,13 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
                 }
             }
         }
-        // Nothing follows the one the sleep timer waited for.
-        "ended" if a.sleep.last => if a.playing is .Some(p) && p.id == e.id { a.sleep.last = false }
-        "ended" | "next" | "previous" | "order" => queueing(mut a, e)
+        // Nothing sounds now; what follows, if anything does, begins anew. Nothing does where the sleep timer waited for
+        // this end.
+        "ended" => if a.playing is .Some(p) && p.id == e.id {
+            a.resting = true
+            if a.sleep.last { a.sleep.last = false } else { queueing(mut a, e) }
+        }
+        "next" | "previous" | "order" => queueing(mut a, e)
         "sounds" => if a.playing is .Some(p) && p.id == e.id { a.resting = e.text == "off" }
         "play" => for v in shown_rows(a) {
             if v.id == e.text { tapped(mut a, v.clone()); break }
@@ -369,6 +373,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "at" => {
             // It works; should it break later, that is another matter.
             if a.playing is .Some(p) && p.id == e.id { a.renewed = false }
+            if a.playing is .Some(p) && p.id == e.id && !e.text.ends_with("stopped") { a.resting = false }
             queue_place(mut a, e.id, e.text)
             watched(mut a, e.id, e.text)
         }
