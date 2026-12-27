@@ -155,3 +155,21 @@ test "what the player of the video before says late is not said of this one" {
     at_up(mut a, 1000, "tick", "")
     assert slept_in(mut a) == "1 0"
 }
+
+/// Given up after breaking twice, then tried again as `how` says: the time ends while it loads.
+fn tried_again(how: str) -> str {
+    let a = searched()
+    watching(mut a, FILM)
+    chosen(mut a, 100, "15")
+    at_up(mut a, 200, "broken", "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    at_up(mut a, 210, "broken", "")
+    at_up(mut a, 220, how, "")
+    at_up(mut a, 1000, "tick", "")
+    slept_in(mut a)
+}
+
+test "a video tried again counts from the tap, before it sounds" {
+    assert tried_again("retry") == "1 0" && tried_again("again") == "1 0"
+}

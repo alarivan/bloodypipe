@@ -420,7 +420,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "replies" => toggle_replies(mut a, e.text)
         "more_replies" => more_replies(mut a, e.text)
         "small" => shrink(mut a)
-        "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
+        "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; a.resting = false; open(mut a) }
         "large" => {
             wake(mut a)
             if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
@@ -428,7 +428,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         // Under a small video it is the list that failed.
         "retry" => if a.playing is .Some(p) && !p.small {
-            if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
+            if p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; a.resting = false; open(mut a) }
         } else if !a.pages.is_empty() { again(mut a) }
             else if a.state == "failed" { find(mut a) }
         "answer" => if e.id == a.searching { found(mut a, e.ok, body) } else if e.id == a.guessing { if e.ok { guessed(mut a, body) } } else if e.id == a.opening { opened(mut a, e.ok, body) }

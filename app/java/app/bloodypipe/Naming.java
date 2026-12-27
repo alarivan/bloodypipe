@@ -1,6 +1,6 @@
 package app.bloodypipe;
 
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -15,11 +15,12 @@ final class Naming {
     Naming(View word, EditText field) {
         this.word = word;
         this.field = field;
-        // Over an empty field's word the caret would stand in its middle. Seen through, it still offers Paste.
+        // Over an empty field's word the caret would stand in its middle. Seen through, it still offers Paste. Android
+        // loads a field's caret only once, so it is this one that changes.
+        Drawable caret = field.getTextCursorDrawable();
         field.addTextChangedListener(new TextWatcher() {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
-                field.setTextCursorDrawable(text.length() == 0 && field.getHint() != null
-                        ? new ColorDrawable() : field.getContext().getDrawable(R.drawable.caret));
+                caret.setAlpha(text.length() == 0 && field.getHint() != null ? 0 : 255);
             }
 
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
