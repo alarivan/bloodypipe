@@ -7,7 +7,7 @@ import UIKit
     static let it = Session()
     private var about: [String: Any] = [:]
     private var id = 0
-    /// Whether a queue has a video before this one, and one after.
+    /// Whether there is a queue, and whether it has a video after this one.
     private var ways = (previous: false, next: false)
 
     private init() {
@@ -61,7 +61,8 @@ import UIKit
 
     /// A queue may have come or gone, or come to an end: the buttons change where they are.
     func queued(_ turns: Turns?) {
-        let now = (previous: turns?.previous == true, next: turns?.next == true)
+        // "previous" is there in every queue: at its first video it starts that one over.
+        let now = (previous: turns != nil, next: turns?.next == true)
         guard now != ways else { return }
         ways = now
         buttons()
