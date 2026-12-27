@@ -213,6 +213,8 @@ fn wait_for_network(mut a: App) {
     a.waiting = true
     if a.since.is_none() { a.since = .Some(a.now) }
     a.playing = .Some(Playing { state: "loading", why: "", url: "", ..p })
+    // It may have broken again, long after the wait first began.
+    give_up(mut a)
 }
 
 fn fail_playing(mut a: App, why: str) {

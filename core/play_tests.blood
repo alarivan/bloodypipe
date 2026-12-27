@@ -281,3 +281,15 @@ test "the queue's next one, reached without a network, waits for it too" {
     player(mut a, OK_PLAYER)
     assert now_playing(mut a) == "b large ready"
 }
+
+test "a network that comes and goes does not make the wait longer, or end the app" {
+    let a = searched()
+    watching(mut a, FILM)
+    hear(mut a, "network", "gone")
+    at_time(mut a, 1000, "broken", "")
+    at_time(mut a, 1500, "network", "")
+    at_time(mut a, 1501, "network", "gone")
+    let id = a.opening
+    a.event(Event { t: "answer", id, ok: false, now: 1545 }, "")
+    assert waiting_says(mut a) == "failed false 0"
+}

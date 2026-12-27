@@ -196,8 +196,7 @@ public final class Session extends MediaSessionService {
         @Override protected State getState() {
             State state = super.getState();
             boolean call = Playback.inCall();
-            boolean shortly = state.playWhenReady && state.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE;
-            if (!queued && !coming && !waits && !call && !shortly) return state;
+            if (!queued && !coming && !waits && !call) return state;
             State.Builder as = state.buildUpon();
             // A headset's "previous" is there at the first of a queue too, and goes to the video's start.
             if (queued) as.setAvailableCommands(state.availableCommands.buildUpon().add(Player.COMMAND_SEEK_TO_PREVIOUS)
@@ -211,8 +210,6 @@ public final class Session extends MediaSessionService {
                     .setPlayWhenReady(coming ? !held : state.playWhenReady || call && Playback.after(), Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
             else if (coming) as.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
                     .setPlayWhenReady(!held, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
-            // Held for a moment by another sound: "play", which asks for it again.
-            else if (shortly) as.setPlayWhenReady(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST);
             return as.build();
         }
 

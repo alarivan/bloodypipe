@@ -1,6 +1,8 @@
 package app.bloodypipe;
 
 import android.content.Context;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -75,6 +77,8 @@ final class Playback {
     /** Whether Blood waits to play it: the buttons show what it is set to, and change that. */
     private static boolean waits;
     private static final Runnable waking = () -> Brain.it.tell("tick");
+    /** Whether it waited for the network since it last began to play, when much may have changed around it. */
+    private static boolean waited;
     /** Whether it is to go on once a call is over, which "play" said during it. */
     private static boolean after;
     /** How often Blood said the sleep timer ran out. */
@@ -136,6 +140,9 @@ final class Playback {
         }
     };
 
+    private static final Set<Integer> HEADPHONES = Set.of(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID);
+
     private Playback() {}
 
     /** The player of the video open, or null. */
@@ -153,7 +160,9 @@ final class Playback {
     }
 
     static boolean inCall() {
-        return app.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL;
+        int mode = app.getSystemService(AudioManager.class).getMode();
+        // A voice chat, as in a game, is no call: a video may be watched along with it.
+        return mode != AudioManager.MODE_NORMAL && mode != AudioManager.MODE_IN_COMMUNICATION;
     }
 
     static boolean after() {
@@ -166,6 +175,11 @@ final class Playback {
      */
     static void later(boolean on) {
         if (!on) player.pause();
+        // One that had ended is set back to its start, to have something to go on with.
+        else if (player.getPlaybackState() == Player.STATE_ENDED) {
+            player.pause();
+            player.seekToDefaultPosition();
+        }
         after = on && !player.getPlayWhenReady() && Build.VERSION.SDK_INT >= 31;
         // Meant to sound once the call is over, which the sleep timer has to know.
         Brain.it.tell("sounds", after || player.getPlayWhenReady() ? "on" : "off", opened);
@@ -186,7 +200,7 @@ final class Playback {
             if (on(player)) outside.pause();
             else outside.play();
         } else if (outside != null && outside.coming()) outside.play();
-        else if (inCall()) later(!on(player));
+        else if (player != null && inCall()) later(!on(player));
         else Util.handlePlayPauseButtonAction(player);
     }
 
@@ -218,6 +232,7 @@ final class Playback {
         long id = now == null ? 0 : now.optLong("id");
         kept = id != 0 && now.optString("state").equals("kept");
         waits = id != 0 && now.optBoolean("waits");
+        waited |= waits;
         if (id != opened) open(id, now);
         main.removeCallbacks(waking);
         if (id == 0) return;
@@ -269,6 +284,7 @@ final class Playback {
         told = "";
         failed = false;
         after = false;
+        waited = false;
         wished = null;
         rewound = 0;
         // Paused while waiting for one the queue then left behind: the next one waits too.
@@ -369,13 +385,19 @@ final class Playback {
             }
             player.setMediaSource(all, start > 0 ? start : C.TIME_UNSET);
         }
-        player.prepare();
         // Unseen and with no service, older Androids would let it sound with nothing to stop it by.
-        if (!again) {
-            player.setPlayWhenReady(!outside.held() && (seen || Session.front()));
-            // Begun at rest, which changes nothing in a new player and so is not heard by itself.
-            if (!player.getPlayWhenReady()) Brain.it.tell("sounds", "off", opened);
+        boolean on = again ? player.getPlayWhenReady() : !outside.held() && (seen || Session.front());
+        // Back from a wait, it does not break into a call, or over what has begun to sound meanwhile.
+        if (waited && on) {
+            boolean call = inCall();
+            on = !call && !app.getSystemService(AudioManager.class).isMusicActive();
+            after = call && Build.VERSION.SDK_INT >= 31;
         }
+        waited = false;
+        player.setPlayWhenReady(on);
+        player.prepare();
+        // Begun at rest, which changes nothing in a new player and so is not heard by itself.
+        if (!on) Brain.it.tell("sounds", after ? "on" : "off", opened);
     }
 
     /** Does as {@code wish} says, from now on. */
@@ -392,8 +414,20 @@ final class Playback {
     static void watch(Context context) {
         if (watching) return;
         watching = true;
+        // Android says nothing of headphones taken off while nothing sounds: a video that waits would go on aloud.
+        context.getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] gone) {
+                if (!waited || outside == null) return;
+                for (AudioDeviceInfo device : gone) {
+                    if (device.isSink() && HEADPHONES.contains(device.getType())) {
+                        outside.pause();
+                        return;
+                    }
+                }
+            }
+        }, main);
         if (Build.VERSION.SDK_INT >= 31) context.getSystemService(AudioManager.class).addOnModeChangedListener(context.getMainExecutor(), mode -> {
-            if (mode == AudioManager.MODE_NORMAL && after) {
+            if (!inCall() && after) {
                 after = false;
                 if (player != null) player.play();
             }
