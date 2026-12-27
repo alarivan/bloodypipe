@@ -212,8 +212,13 @@ import VideoToolbox
         interrupted = false
         // With the screen off there may be something to be fetched first.
         stayAwake()
-        // Set going from outside the app, one Blood gave up gets a new address.
-        if failed { Brain.it.tell("again"); return }
+        // Set going from outside the app, one Blood gave up gets a new address; the sound first, while iOS still has the
+        // press in mind.
+        if failed {
+            Session.wake()
+            Brain.it.tell("again")
+            return
+        }
         guard Session.wake() else {
             // In a call, for one: iOS says nothing when it is over.
             going = false
@@ -332,6 +337,9 @@ import VideoToolbox
     private func open(_ id: Int, _ now: Playing?) {
         if opened != 0 { tellPlace(stopped: true) }
         telling?.invalidate()
+        // Paused on a video still coming, which the queue then passes over: the next one waits too. "play all" comes to its
+        // first by itself as well, but large, from a page under a small one.
+        let rests = opened != 0 && item == nil && !going && now?.passing == true && now?.small == self.now?.small
         // One asked for while another was still on its way: what that one stopped is still stopped.
         hushed = now != nil && hushed && item == nil
         // Before anything else: what the player still says is not of the next one.
@@ -341,7 +349,7 @@ import VideoToolbox
         aim = nil
         sought = nil
         opened = id
-        going = now != nil
+        going = now != nil && !rests
         url = ""
         failed = false
         told = nil

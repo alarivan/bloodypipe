@@ -116,6 +116,7 @@ struct Playing: Decodable {
     let rewound: Int
     let queue: Turns?
     let word: String
+    let passing: Bool
 }
 
 struct Chapter: Decodable, Equatable {
