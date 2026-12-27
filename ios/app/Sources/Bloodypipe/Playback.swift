@@ -267,6 +267,8 @@ import VideoToolbox
     }
 
     func jump(_ by: Double) {
+        // From a video still on its way, 10 seconds would stand in for the place it is to begin at.
+        guard item != nil else { return }
         if ended && by > 0 { return }
         if live {
             guard let range = item?.seekableTimeRanges.last?.timeRangeValue else { return }
