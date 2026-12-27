@@ -307,7 +307,7 @@ import VideoToolbox
         Session.it.name(now)
         looping = now.queue?.looping ?? false
         player.actionAtItemEnd = looping ? .none : .pause
-        Session.it.queued(now.queue != nil)
+        Session.it.queued(now.queue)
         if now.rewound != rewound {
             rewound = now.rewound
             seek(0)

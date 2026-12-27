@@ -7,8 +7,8 @@ import UIKit
     static let it = Session()
     private var about: [String: Any] = [:]
     private var id = 0
-    /// Whether its buttons are those of a queue.
-    private var queue = false
+    /// Whether a queue has a video before this one, and one after.
+    private var ways = (previous: false, next: false)
 
     private init() {
         let all = MPRemoteCommandCenter.shared()
@@ -59,17 +59,19 @@ import UIKit
         }
     }
 
-    /// A queue may have come or gone: the buttons change where they are.
-    func queued(_ on: Bool) {
-        guard on != queue else { return }
-        queue = on
+    /// A queue may have come or gone, or come to an end: the buttons change where they are.
+    func queued(_ turns: Turns?) {
+        let now = (previous: turns?.previous == true, next: turns?.next == true)
+        guard now != ways else { return }
+        ways = now
         buttons()
     }
 
     private func buttons() {
         let all = MPRemoteCommandCenter.shared(), open = id != 0
         for c in [all.playCommand, all.pauseCommand, all.togglePlayPauseCommand, all.changePlaybackPositionCommand] { c.isEnabled = open }
-        for c in [all.nextTrackCommand, all.previousTrackCommand] { c.isEnabled = open && queue }
+        all.previousTrackCommand.isEnabled = open && ways.previous
+        all.nextTrackCommand.isEnabled = open && ways.next
         // In a queue too. The lock screen has room for one pair and draws these; next and previous stay for headphones,
         // a car and Siri.
         for c in [all.skipBackwardCommand, all.skipForwardCommand] { c.isEnabled = open }
