@@ -80,7 +80,8 @@ fn length_in(about: str) -> u64 {
         let total: u64 = 0
         let is_time = true
         for part in word.split(":") {
-            if (try std.num.parse_u64(part)).ok() is .Some(n) { total = total * 60 + n } else { is_time = false }
+            // YouTube's words: a part longer than any time's is none, and cannot overflow.
+            if part.len() <= 4 && (try std.num.parse_u64(part)).ok() is .Some(n) { total = total * 60 + n } else { is_time = false }
         }
         if is_time { out = total }
     }

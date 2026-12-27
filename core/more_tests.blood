@@ -499,3 +499,13 @@ test "a file that breaks while the date's answer is out offers no about" {
     page_does(mut a, "broken", "")
     assert a.dating > 0 && page_line(mut a) == ""
 }
+
+test "what stands beside a video, cut off on its way, is asked for again with the stream" {
+    let a = searched()
+    let id = on_page(mut a, FILM_ID, PLAYER)
+    answers(mut a, id, "{\"contents\":{")
+    page_does(mut a, "broken", "")
+    answered(mut a, VISITOR)
+    answered(mut a, PLAYER)
+    assert request(a.frame(), "/next?") != 0
+}

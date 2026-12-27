@@ -37,7 +37,11 @@ struct History {
 }
 
 fn load_history(mut a: App, text: str) {
-    a.history.all = std.json.decode<Map<str, Watched>>(text) catch { std.json.Bad { .. } => Map.new() }
+    let all = std.json.decode<Map<str, Watched>>(text) catch { std.json.Bad { .. } => {
+        set_aside(mut a, "history.json", text)
+        Map.new()
+    } }
+    a.history.all = all
 }
 
 fn keep_history(mut a: App) {

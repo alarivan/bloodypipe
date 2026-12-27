@@ -218,6 +218,8 @@ pub struct App {
     /// `now` of the clock that only goes on, and whether the player was last set to rest.
     up: u64 = 0
     resting: bool = false
+    /// Saved files that could not be read, to be kept beside what takes their place.
+    aside: Vec<Kept> = []
     /// Whether queue.json is to be written.
     requeued: bool = false
     /// Kept in playlists.json, and whether it changed since the host last got it.
@@ -260,6 +262,12 @@ fn find(mut a: App) {
     a.asks.push(ask_search(a.searching, a.query, a.next, tongue(a)))
 }
 
+/// A saved file that could not be read is kept as it came, as `saved.json.bad`: the next save of its name would be the
+/// end of it. An empty one is only not there yet.
+fn set_aside(mut a: App, name: str, text: str) {
+    if !text.is_empty() { a.aside.push(Kept { name: "$name.bad", text: text.clone() }) }
+}
+
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
     give_up(mut a)
@@ -273,7 +281,11 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
     if let_go(mut a, e.t) { return }
     match e.t {
         "start" => {
-            a.saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => Saved {} }
+            let saved = std.json.decode<Saved>(e.text) catch { std.json.Bad { .. } => {
+                set_aside(mut a, "saved.json", e.text)
+                Saved {}
+            } }
+            a.saved = saved
             // Kept at once: an update before it was answered asks on.
             // What was brought along from another phone is no first start.
             if e.ok && e.text.is_empty() {
@@ -308,7 +320,13 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             if l is .Some(link) { follow_link(mut a, link) } else { search_for(mut a, e.text, e.t == "search") }
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
-        "playlists" => a.shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => Shelf {} }
+        "playlists" => {
+            let shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => {
+                set_aside(mut a, "playlists.json", e.text)
+                Shelf {}
+            } }
+            a.shelf = shelf
+        }
         "queue_file" => load_queue(mut a, e.text)
         "resume" => wake(mut a)
         "downloads" => load_downloads(mut a, e.text)
@@ -484,7 +502,7 @@ pub fn App.frame(mut a: App) -> Frame {
 
 /// The frame as the lists and the video have it.
 fn lists(mut a: App) -> Frame {
-    let save: Vec<Kept> = []
+    let save: Vec<Kept> = std.mem.take(mut a.aside)
     if std.mem.take(mut a.save) { save.push(Kept { name: "saved.json", text: std.json.encode(a.saved) }) }
     if std.mem.take(mut a.history.write) { save.push(Kept { name: "history.json", text: std.json.encode(a.history.all) }) }
     if std.mem.take(mut a.requeued) { save.push(Kept { name: "queue.json", text: lineup(a) }) }

@@ -368,7 +368,14 @@ fn file_broke(mut a: App, id: u64, trouble: str) {
 
 /// What downloads.json holds. Pieces of what is not coming any more go: the app may have ended before they did.
 fn load_downloads(mut a: App, text: str) {
-    a.stock = std.json.decode<Stock>(text) catch { std.json.Bad { .. } => Stock {} }
+    let damaged = false
+    let stock = std.json.decode<Stock>(text) catch { std.json.Bad { .. } => {
+        damaged = !text.is_empty()
+        Stock {}
+    } }
+    a.stock = stock
+    // No sweep then: what it listed is not known, so no piece is sure to be nobody's.
+    if damaged { set_aside(mut a, "downloads.json", text); return }
     let ids: Vec<u64> = []
     for d in a.stock.list { if d.state != "done" { ids.push(d.id) } }
     a.errand = .Some(Errand { what: "sweep", ids: move ids })

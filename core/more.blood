@@ -50,7 +50,11 @@ fn more_answered(mut a: App, id: u64, ok: bool, body: [u8]) -> bool {
 
 fn beside(mut a: App, body: [u8]) {
     a.more.beside = "failed"
-    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => return }
+    let root = std.json.Value.parse_bytes(body) catch { std.json.Bad { .. } => {
+        // Cut off on its way: asked again when the stream is opened anew.
+        a.more.asked = 0
+        return
+    } }
     a.more.beside = "ready"
     a.more.related = related(root)
     a.more.chapters = chapters(root)

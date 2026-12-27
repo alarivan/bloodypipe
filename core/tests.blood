@@ -500,3 +500,18 @@ test "a connection taken for a robot's is told apart from an age limit" {
         assert playing(mut a) == "failed $told"
     }
 }
+
+test "a saved file that cannot be read is kept aside as it came, and nothing is swept for it" {
+    for event in ["start", "history", "playlists", "downloads"] {
+        let name = if event == "start" { "saved.json.bad" } else { "${event}.json.bad" }
+        let a = App {}
+        a.event(Event { t: event.clone(), text: "{\"list\":null" }, "")
+        assert file(a.frame(), name) == "{\"list\":null"
+        let b = App {}
+        b.event(Event { t: event.clone(), text: "" }, "")
+        assert file(b.frame(), name) == ""
+    }
+    let c = App {}
+    c.event(Event { t: "downloads", text: "{\"list\":null" }, "")
+    assert c.frame().errand.is_none()
+}

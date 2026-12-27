@@ -162,14 +162,20 @@ fn list_heading(mut a: App, i: u64, root: std.json.Value) {
         if channel.is_empty() && child(side, 1) is .Some(second) { channel = words(second, "playlistSidebarSecondaryInfoRenderer.videoOwner.videoOwnerRenderer.title") }
     }
     // One that is gone or private is not named but explained.
-    if name.is_empty() && a.pages[i].name.is_empty() && dig(root, "alerts") is .Some(all) && child(all, 0) is .Some(first) { name = words(first, "alertRenderer.text") }
-    if !name.is_empty() { a.pages[i].name = name }
-    if !channel.is_empty() { a.pages[i].channel = channel }
-    if !count.is_empty() { a.pages[i].count = count }
+    let gone = false
+    if name.is_empty() && a.pages[i].name.is_empty() && dig(root, "alerts") is .Some(all) && child(all, 0) is .Some(first) {
+        name = words(first, "alertRenderer.text")
+        gone = true
+    }
+    if !name.is_empty() { a.pages[i].name = name.clone() }
+    if !channel.is_empty() { a.pages[i].channel = channel.clone() }
+    if !count.is_empty() { a.pages[i].count = count.clone() }
+    // A kept one takes only what the answer really gave: one that is gone keeps what it was known by.
+    if gone { return }
     let .Some(k) = kept_at(a, a.pages[i].id) else { return }
-    let title = a.pages[i].name.clone()
-    let by = a.pages[i].channel.clone()
-    let videos = a.pages[i].count.clone()
+    let title = if name.is_empty() { a.shelf.kept[k].title.clone() } else { name.clone() }
+    let by = if channel.is_empty() { a.shelf.kept[k].channel.clone() } else { channel.clone() }
+    let videos = if count.is_empty() { a.shelf.kept[k].count.clone() } else { count.clone() }
     if a.shelf.kept[k].title == title && a.shelf.kept[k].channel == by && a.shelf.kept[k].count == videos { return }
     a.shelf.kept[k].title = move title
     a.shelf.kept[k].channel = move by

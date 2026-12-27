@@ -392,7 +392,8 @@ test "a missing or broken file is no playlists" {
         let a = App {}
         send(mut a, "playlists", text)
         let f = a.frame()
-        assert f.tabs.is_empty() && f.save.is_empty()
+        // Nothing takes its place by itself; a broken one is kept aside.
+        assert f.tabs.is_empty() && saved_as(f, "playlists.json") == "" && saved_as(f, "playlists.json.bad") == text
     }
 }
 
@@ -889,4 +890,15 @@ test "the queue comes back repeating one" {
     send(mut a, "order", "1")
     let b = started_again(lineup(a))
     assert b.frame().playing is .Some(p) && p.queue is .Some(q) && q.looping && texts(q.words) == "shuffle, *repeat one, "
+}
+
+test "a kept playlist YouTube says is gone keeps its name, channel and count" {
+    let a = on_list(["a", "b"], "")
+    send(mut a, "keep", "")
+    let b = App {}
+    send(mut b, "playlists", saved_as(a.frame(), "playlists.json"))
+    send(mut b, "link", "https://www.youtube.com/playlist?list=PLx")
+    reply(mut b, "{\"alerts\":[{\"alertRenderer\":{\"text\":{\"runs\":[{\"text\":\"The playlist does not exist.\"}]}}}]}")
+    assert b.frame().head is .Some(h) && h.name == "The playlist does not exist."
+    assert b.shelf.kept[0].title == "Fundamentals" && b.shelf.kept[0].channel == "Blender" && b.shelf.kept[0].count == "43 videos"
 }
