@@ -17,12 +17,19 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// An address on one of the hosts Blood reads links of (core/links.blood), with something after the host.
+    /// Whether Blood reads a link in it (core/links.blood): one of its hosts, and after it a kind of page it knows. An
+    /// address before the video's, say a channel's "subscribe" one, is not to be the only one that goes on.
     private func isYouTube(_ word: Substring) -> Bool {
         let address = word.range(of: "://").map { word[$0.upperBound...] } ?? word
-        let parts = address.split(separator: "/", maxSplits: 1)
-        let hosts = ["youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com"]
-        return parts.count == 2 && hosts.contains(parts[0].lowercased())
+        let parts = address.prefix { $0 != "?" && $0 != "#" }.split(separator: "/")
+        guard parts.count > 1 else { return false }
+        let host = parts[0].lowercased(), first = parts[1]
+        if host == "youtu.be" { return true }
+        let hosts = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com"]
+        // A mix is made for whoever asks and has no page.
+        if first == "playlist" && word.contains("list=RD") && !word.contains("list=RDCLAK") { return false }
+        let pages = ["watch", "shorts", "live", "embed", "v", "e", "playlist", "channel", "c", "user"]
+        return hosts.contains(host) && (first.hasPrefix("@") || pages.contains(String(first)))
     }
 
     /// All the texts and addresses that came, however the other app hands them over.

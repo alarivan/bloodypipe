@@ -69,7 +69,11 @@ import UIKit
         write(now)
         for v in [rest, line] { v.isHidden = true }
         pause.show(Playback.it.on, begun: false)
+        dim()
     }
+
+    /// Faint where there is nothing to pause: given up, or still on its way.
+    private func dim() { pause.alpha = Playback.it.waiting && Playback.it.on || !pause.isEnabled ? 0.3 : 1 }
 
     /// Shows the small video Blood says is playing; nil for none.
     func show(_ now: Playing?) {
@@ -113,8 +117,7 @@ import UIKit
         let p = Playback.it
         far = p.keptAt ?? p.length.map { CGFloat(p.position / $0) } ?? 0
         pause.show(p.on, begun: p.begun)
-        // Faint where there is nothing to pause: given up, or still on its way.
-        pause.alpha = p.waiting && p.on || !pause.isEnabled ? 0.3 : 1
+        dim()
         lay()
         guard p.playing, window != nil, UIApplication.shared.applicationState != .background else { return }
         tick = .scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.time() } }

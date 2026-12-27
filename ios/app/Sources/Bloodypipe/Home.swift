@@ -236,7 +236,8 @@ import UIKit
         c.animate(alongsideTransition: nil) { _ in self.upright() }
         guard page.id != 0, UIDevice.current.userInterfaceIdiom == .phone else { return }
         // A phone turned on its side while a video plays shows it in fullscreen.
-        if size.width > size.height { fill(true) } else if turns == .allButUpsideDown && !asked { fill(false) }
+        // Asked for holds only for a tall picture: a wide one the queue went on to is not to stand in it upright.
+        if size.width > size.height { fill(true) } else if turns == .allButUpsideDown && !(asked && page.tall) { asked = false; fill(false) }
     }
 
     // MARK: What Blood says

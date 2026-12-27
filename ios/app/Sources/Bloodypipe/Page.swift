@@ -52,6 +52,7 @@ import UIKit
     private var played = false, starting = false
     private var hiding: Timer?, tick: Timer?
     private var shape: CGFloat = 16 / 9
+    var tall: Bool { shape <= 1 }
     /// Whether the shape is still to be told: until then it is taken to be wide.
     private var unshaped = false
     /// How far the keyboard comes up.
