@@ -146,6 +146,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The next time it plays it was begun, and has not just caught up after a jump. */
     private boolean starting;
     private float shape = 16 / 9f;
+    /** Whether this video's shape is still to be heard. */
+    private boolean unsized;
 
     public VideoPage(Context context, AttributeSet attributes) {
         super(night(context), attributes);
@@ -349,8 +351,9 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         return isFull;
     }
 
+    /** One not known yet counts: what was asked for stays while the next one loads. */
     boolean tall() {
-        return shape <= 1;
+        return unsized || shape <= 1;
     }
 
     /**
@@ -499,6 +502,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         still.setVisibility(VISIBLE);
         Pictures.show(still, image);
         shape = 16 / 9f;
+        unsized = true;
         line.setProgress(0);
         sign.forget();
         attach();
@@ -805,6 +809,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     @Override public void onVideoSizeChanged(VideoSize size) {
         if (size.width == 0 || size.height == 0) return;
         shape = size.width * size.pixelWidthHeightRatio / size.height;
+        unsized = false;
         requestLayout();
         // After a tall video in the queue the screen is turned for a wide one; it stays so for a tall one after that.
         if (isFull && !isPopup && shape > 1 && getHeight() > getWidth()) host.full(true, true);

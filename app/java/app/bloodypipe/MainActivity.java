@@ -281,7 +281,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         boolean early = query == null;
         if (early) field.setVisibility(View.VISIBLE);
         super.onRestoreInstanceState(saved);
-        if (unsaved != null) field.setText(unsaved);
+        if (unsaved != null) {
+            field.setText(unsaved);
+            if (field.hasFocus()) field.setSelection(field.length());
+        }
+        // Where nothing was written down, the field does not come back empty as one being typed in.
+        if (early && field.length() == 0) root.requestFocus();
         if (early && !field.hasFocus()) field.setVisibility(View.INVISIBLE);
     }
 
@@ -602,6 +607,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     private void fill(boolean on) {
+        // Left by any way, it is no longer asked for.
+        if (!on) asked = false;
         page.setFull(on);
         Levels.full(getWindow(), on);
         WindowInsetsController bars = getWindow().getInsetsController();
@@ -642,6 +649,8 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         if (now.orientation == Configuration.ORIENTATION_LANDSCAPE) fill(true);
         // A tall video asked for in fullscreen is free to be turned, and stays; a wide one the queue brought does not.
         else if (!(asked && page.tall()) && getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) fill(false);
+        // Enlarged from the popup, a wide video may stand in a fullscreen that holds the phone upright.
+        else if (page.isFull() && !page.tall() && getRequestedOrientation() == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT) full(true, true);
     }
 
     @Override public void onConfigurationChanged(Configuration now) {
