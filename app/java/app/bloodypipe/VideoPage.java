@@ -134,6 +134,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private Host host;
     private Insets edge = Insets.NONE;
     private String link = "";
+    /** The video's own, empty until it is known; a share never takes "Loading…" for it. */
+    private String title = "";
     /** Which opening of a video this shows; 0 while closed. */
     private long id;
     private boolean isFull, isPopup, dragging, choosing, revealed = true;
@@ -248,7 +250,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         choices.phone = () -> host.start(new Intent(Settings.ACTION_CAPTIONING_SETTINGS));
         findViewById(R.id.share).setOnClickListener(v -> {
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
-                    .putExtra(Intent.EXTRA_SUBJECT, name.getText().toString());
+                    .putExtra(Intent.EXTRA_SUBJECT, title);
             // Not back to this app.
             host.start(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
                     new ComponentName[] {new ComponentName(context, MainActivity.class)}));
@@ -362,6 +364,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         link = playing.optString("link");
         // A link does not say its name before YouTube does.
         String called = video.optString("title");
+        title = called;
         write(name, called.isEmpty() && playing.optString("state").equals("loading") ? getContext().getString(R.string.loading) : called);
         // Rows of the lists have these ids too.
         write(byline.findViewById(R.id.channel), video.optString("channel"));
