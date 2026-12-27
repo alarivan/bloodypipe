@@ -41,9 +41,12 @@ public final class Session extends MediaSessionService {
         }
     }
 
-    /** Whether there is one that has been put in front of Android. */
+    /**
+     * Whether there is one that may sound unseen: put in front of Android, or there already for a video that did not have
+     * to be waited for.
+     */
     static boolean front() {
-        return it != null && it.isPlaybackOngoing();
+        return it != null && (it.isPlaybackOngoing() || !Playback.outside().coming());
     }
 
     /** A queue may have come or gone: the buttons change where they are. */
@@ -119,8 +122,9 @@ public final class Session extends MediaSessionService {
         /** Whether the video is still on its way, and whether a button outside the app said to wait with it. */
         private boolean coming, held;
 
-        Outside(Player player) {
+        Outside(Player player, boolean held) {
             super(player);
+            this.held = held;
         }
 
         boolean queued() {
@@ -138,9 +142,10 @@ public final class Session extends MediaSessionService {
         }
 
         void coming(boolean now) {
+            // What was said while waiting is used up once there is nothing more to wait for.
+            if (!now) held = false;
             if (now == coming) return;
             coming = now;
-            if (now) held = false;
             invalidateState();
         }
 
@@ -164,6 +169,8 @@ public final class Session extends MediaSessionService {
         @Override protected ListenableFuture<?> handleSetPlayWhenReady(boolean on) {
             if (!coming) return super.handleSetPlayWhenReady(on);
             held = !on;
+            // One that failed may sound again from its old address while the new one is fetched.
+            if (!on) getPlayer().pause();
             invalidateState();
             return Futures.immediateVoidFuture();
         }

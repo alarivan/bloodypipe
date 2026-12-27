@@ -144,7 +144,7 @@ final class Playback {
     /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
         // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
-        if (outside.coming()) outside.play();
+        if (outside != null && outside.coming()) outside.play();
         else Util.handlePlayPauseButtonAction(player);
     }
 
@@ -187,16 +187,17 @@ final class Playback {
         failed = now.optString("state").equals("failed");
         // Nothing comes of it: without a queue to go on with there is nothing to keep outside the app.
         if (failed && !was && !outside.queued()) Session.end(app);
+        // A file tried again is ready at once, with no wait that would ask for one.
+        if (was && !failed) Session.follow(app, outside);
         // Tried again, a file has the address it had.
         if (failed) playing = "";
         if (now.optString("state").equals("ready")) play(now);
         boolean coming = playing.isEmpty() && !failed;
-        if (coming != outside.coming()) {
-            outside.coming(coming);
-            if (coming) {
-                stayAwake();
-                Session.follow(app, outside);
-            }
+        boolean begins = coming && !outside.coming();
+        outside.coming(coming);
+        if (begins) {
+            stayAwake();
+            Session.follow(app, outside);
         }
     }
 
@@ -215,6 +216,8 @@ final class Playback {
         failed = false;
         wished = null;
         rewound = 0;
+        // Paused while waiting for one the queue then left behind: the next one waits too.
+        boolean rests = id != 0 && now.optBoolean("passing") && outside != null && outside.coming() && outside.held();
         outside = null;
         if (id == 0) Session.end(app);
         else {
@@ -226,7 +229,7 @@ final class Playback {
             player.addListener(listener);
             // Named before there is anything to play, so the notification goes from one video to the next without leaving.
             player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());
-            outside = new Session.Outside(player);
+            outside = new Session.Outside(player, rests);
             outside.queued(!now.isNull("queue"));
             Session.follow(app, outside);
         }
