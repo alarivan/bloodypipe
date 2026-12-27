@@ -67,6 +67,8 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private static final int SHOWN_MS = 3000;
     /** The same once a video starts or goes on. */
     private static final int STARTED_MS = 600;
+    /** A stop to load shorter than this shows no controls: a jump is over before. */
+    private static final int STALL_MS = 1000;
     /** How much is left of the arrow when it was not used for a moment. */
     private static final float FAINT = .8f;
     /** Past this, "previous" has the start to go back to; Blood counts the same five seconds. */
@@ -132,6 +134,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     private Slide slide;
     private final Runnable tick = this::time;
     private final Runnable sink = () -> reveal(false);
+    private final Runnable stalled = () -> reveal(true);
     private Host host;
     private Insets edge = Insets.NONE;
     private String link = "";
@@ -531,6 +534,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     /** The page or the screen goes away; the player stays, unless the video was closed. */
     void detach() {
         removeCallbacks(tick);
+        removeCallbacks(stalled);
         Player p = Playback.player();
         if (!isOpen() || p == null) return;
         p.removeListener(this);
@@ -780,7 +784,10 @@ final class VideoPage extends ViewGroup implements Player.Listener {
     }
 
     @Override public void onIsPlayingChanged(boolean playing) {
-        reveal(revealed || !playing, playing && starting ? STARTED_MS : SHOWN_MS);
+        removeCallbacks(stalled);
+        // Over the picture just jumped to, the shade would come for three seconds.
+        if (!playing && !revealed && Playback.player().getPlaybackState() == Player.STATE_BUFFERING) postDelayed(stalled, STALL_MS);
+        else reveal(revealed || !playing, playing && starting ? STARTED_MS : SHOWN_MS);
         if (playing) starting = false;
         // Stopped to load, it only catches up.
         else if (Playback.player().getPlaybackState() == Player.STATE_READY) starting = true;
