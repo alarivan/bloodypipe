@@ -1,0 +1,98 @@
+namespace bloodypipe.core
+
+/// An event at `up` seconds of the clock that only goes on.
+fn at_up(mut a: App, up: u64, t: str, text: str) {
+    a.event(Event { t: t.clone(), text: text.clone(), id: opening_id(a), up }, "")
+}
+
+/// The choices opened anew.
+fn opened_at(mut a: App, up: u64) {
+    if !a.choosing.level.is_empty() { at_up(mut a, up, "choices", "") }
+    at_up(mut a, up, "choices", "")
+}
+
+fn chosen(mut a: App, up: u64, key: str) {
+    opened_at(mut a, up)
+    at_up(mut a, up, "choose", "sleep")
+    at_up(mut a, up, "choose", key)
+}
+
+/// The sleep timer's line at `up`, with the choices opened for it.
+fn sleep_line(mut a: App, up: u64) -> str {
+    opened_at(mut a, up)
+    let out = ""
+    if a.frame().playing is .Some(p) { for c in p.choices { if c.key == "sleep" { out = c.value.clone() } } }
+    at_up(mut a, up, "choices", "")
+    out
+}
+
+/// "slept tick_in" as the host is told.
+fn slept_in(mut a: App) -> str { if a.frame().playing is .Some(p) { "${p.slept} ${p.tick_in}" } else { "none" } }
+
+test "the minutes go by the clock, and pause what sounds when they are over" {
+    let a = queue_of_three()
+    assert sleep_line(mut a, 100) == "Off"
+    chosen(mut a, 100, "30")
+    assert slept_in(mut a) == "0 1800" && sleep_line(mut a, 100) == "30 min left" && sleep_line(mut a, 281) == "27 min left" && sleep_line(mut a, 1899) == "1 min left"
+    // Across videos the time goes on.
+    at_up(mut a, 1000, "next", "")
+    assert slept_in(mut a) == "0 900"
+    // The same again starts over.
+    chosen(mut a, 1000, "30")
+    at_up(mut a, 2799, "tick", "")
+    assert slept_in(mut a) == "0 1"
+    at_up(mut a, 2800, "tick", "")
+    assert slept_in(mut a) == "1 0" && sleep_line(mut a, 2800) == "Off"
+}
+
+test "over while the video rests, the timer only ends, whatever comes after it" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "15")
+    at_up(mut a, 200, "sounds", "off")
+    // Play pressed long after: the first thing heard of the time being over.
+    at_up(mut a, 5000, "sounds", "on")
+    assert slept_in(mut a) == "0 0" && sleep_line(mut a, 5000) == "Off"
+}
+
+test "over while the next one loads, that one stands paused" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "15")
+    at_up(mut a, 999, "ended", "")
+    assert now_playing(mut a) == "b large loading"
+    at_up(mut a, 1000, "tick", "")
+    assert slept_in(mut a) == "1 0"
+}
+
+test "at the end of this video nothing follows it; another opened by hand takes the choice back" {
+    let a = queue_of_three()
+    send(mut a, "order", "1")
+    send(mut a, "order", "1")
+    assert a.frame().playing is .Some(p) && p.queue is .Some(q) && q.looping
+    chosen(mut a, 100, "end")
+    assert a.frame().playing is .Some(p) && p.queue is .Some(q) && !q.looping
+    assert sleep_line(mut a, 100) == "End of this video"
+    at_up(mut a, 200, "ended", "")
+    assert now_playing(mut a) == "a large ready" && sleep_line(mut a, 200) == "Off"
+    chosen(mut a, 200, "end")
+    at_up(mut a, 300, "next", "")
+    assert now_playing(mut a) == "b large loading" && sleep_line(mut a, 300) == "Off"
+}
+
+test "closing the video ends the timer; a live stream has no end, and the iPhone no timer yet" {
+    let a = queue_of_three()
+    chosen(mut a, 100, "45")
+    send(mut a, "close", "")
+    send(mut a, "search", "x")
+    let _ = a.frame()
+    a.event(Event { t: "answer", id: a.searching, ok: true }, five())
+    send(mut a, "play", "a")
+    assert sleep_line(mut a, 200) == "Off"
+    at_up(mut a, 200, "tracks", "{\"live\":true}")
+    opened_at(mut a, 200)
+    at_up(mut a, 200, "choose", "sleep")
+    assert a.frame().playing is .Some(p) && p.choices.len() == 5 && p.choices[4].name == "60 minutes"
+    at_up(mut a, 200, "choose", "15")
+    assert sleep_line(mut a, 200) == "15 min left"
+    send(mut a, "host", "iphone")
+    assert sleep_line(mut a, 200) == ""
+}

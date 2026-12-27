@@ -1,0 +1,46 @@
+/// The sleep timer: minutes by the clock, or the end of this video. It is not kept over the app's end.
+namespace bloodypipe.core
+
+@derive(Copy)
+struct Sleep {
+    /// The minutes chosen, and when they are over on `a.up`'s clock; 0 while none count down.
+    minutes: u64 = 0
+    until: u64 = 0
+    /// "End of this video": nothing follows it.
+    last: bool = false
+    /// How often the time ran out while something sounded: the host pauses when this grows.
+    slept: u64 = 0
+}
+
+/// Seen to before anything is heard, so that what comes later cannot make a video that rested seem to have played.
+fn slumber(mut a: App) {
+    if a.sleep.until == 0 || a.up < a.sleep.until { return }
+    a.sleep.until = 0
+    if !a.resting { a.sleep.slept += 1 }
+}
+
+/// The timer off; the count the host has seen stays.
+fn unset(mut a: App) { a.sleep = Sleep { slept: a.sleep.slept } }
+
+fn set_sleep(mut a: App, key: str) {
+    unset(mut a)
+    if key == "end" { a.sleep.last = true; return }
+    a.sleep.minutes = std.num.parse_u64(key) ?? 0
+    if a.sleep.minutes > 0 { a.sleep.until = a.up + a.sleep.minutes * 60 }
+}
+
+/// What its line of the choices is set to.
+fn sleep_words(a: App) -> str {
+    if a.sleep.last { "End of this video" }
+    else if a.sleep.until == 0 { "Off" }
+    else { "${(a.sleep.until - a.up + 59) / 60} min left" }
+}
+
+fn sleep_options(a: App) -> Vec<Choice> {
+    let counting = a.sleep.until != 0
+    let out: Vec<Choice> = [choice("", "Off", !counting && !a.sleep.last)]
+    for m in [15u64, 30, 45, 60] { out.push(choice("$m", "$m minutes", counting && a.sleep.minutes == m)) }
+    // A live stream has no end to wait for.
+    if !a.choosing.found.live { out.push(choice("end", "End of this video", a.sleep.last)) }
+    out
+}

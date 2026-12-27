@@ -383,7 +383,7 @@ fn turns(a: App) -> Option<Turns> {
     let words: Vec<Tab> = [Tab { text: "shuffle" }, Tab { text: if one { "repeat one" } else { "repeat" }, on: !(a.queue.repeat is .Off) }]
     .Some(Turns {
         place: "${a.queue.at + 1} of $n", previous: before(a).is_some(), next: after(a).is_some()
-        looping: one || (a.queue.repeat is .All && n == 1), words: move words
+        looping: !a.sleep.last && (one || (a.queue.repeat is .All && n == 1)), words: move words
     })
 }
 

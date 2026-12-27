@@ -12,7 +12,8 @@ namespace bloodypipe.core
 /// - `at`: how far the video is and how long, in seconds: "31 213", a live one "31 0", with " stopped" after it when it no
 ///   longer plays. `id` is its `Playing.id`, which may just have been closed. `broken`: its stream stopped working. `close`: the video.
 /// - `small`: back from the video's page; it goes on in a strip, one that failed is closed. `large`: the strip was tapped.
-/// - `tick`: the time of which `Playing.tick_in` told is up.
+/// - `sounds`: the player of `Playing.id` was set to play or to rest: `on` or `off`. `tick`: the time of which
+///   `Playing.tick_in` told is up.
 /// - `again`: a video given up plays all the same, set going from outside the app.
 /// - `channel`: the playing video's. `back`: from the page over the search. `tab`: which word at the foot.
 /// - `subscribe`: to the page's channel, or no longer.
@@ -44,6 +45,8 @@ pub struct Event {
     pub ok: bool = false
     /// The phone's local time, in seconds.
     pub now: u64 = 0
+    /// Seconds on a clock that only goes on, through the phone's sleep too.
+    pub up: u64 = 0
 }
 
 /// A request for the host to send at once: a POST when it has a body.
@@ -211,6 +214,10 @@ pub struct App {
     feed: Feed = Feed {}
     history: History = History {}
     queue: Queue = Queue {}
+    sleep: Sleep = Sleep {}
+    /// `now` of the clock that only goes on, and whether the player was last set to rest.
+    up: u64 = 0
+    resting: bool = false
     /// Whether queue.json is to be written.
     requeued: bool = false
     /// Kept in playlists.json, and whether it changed since the host last got it.
@@ -256,9 +263,11 @@ fn find(mut a: App) {
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
     a.now = e.now
     give_up(mut a)
+    a.up = e.up
+    slumber(mut a)
     match e.t {
         // What comes by itself leaves a question standing.
-        "at" | "tick" | "answer" | "tracks" | "network" | "host" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
+        "at" | "sounds" | "tick" | "answer" | "tracks" | "network" | "host" | "more" | "ended" | "forget_all" | "got" | "kept" | "unfetched" | "pause" | "unreadable" | "checked" => {}
         _ => a.history.asking = false
     }
     if let_go(mut a, e.t) { return }
@@ -337,7 +346,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
                 }
             }
         }
+        // Nothing follows the one the sleep timer waited for.
+        "ended" if a.sleep.last => if a.playing is .Some(p) && p.id == e.id { a.sleep.last = false }
         "ended" | "next" | "previous" | "order" => queueing(mut a, e)
+        "sounds" => if a.playing is .Some(p) && p.id == e.id { a.resting = e.text == "off" }
         "play" => for v in shown_rows(a) {
             if v.id == e.text { tapped(mut a, v.clone()); break }
         }
@@ -370,6 +382,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "close" => {
             leave(mut a)
+            unset(mut a)
             if !a.queue.clips.is_empty() { a.requeued = true }
             a.queue = Queue {}
         }

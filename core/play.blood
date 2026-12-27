@@ -47,8 +47,10 @@ pub struct Playing {
     pub automatic: Vec<Caption> = []
     /// It was to play when the network failed it and goes on by itself: the host shows pause, and obeys it.
     pub waits: bool = false
-    /// Seconds until the host is to send `tick`; 0 for none.
+    /// Seconds until the host is to send `tick`, for the wait or for the sleep timer; 0 for none.
     pub tick_in: u64 = 0
+    /// How often the sleep timer has run out while something sounded: grown, the host pauses.
+    pub slept: u64 = 0
     /// The queue came to it by itself: refused, it is passed over.
     pub passing: bool = false
     /// How many videos the queue passed over, one after another, to come to this one.
@@ -107,6 +109,9 @@ fn start_video(mut a: App, move video: Video, start: u64, file: u64) {
     a.broke = false
     a.waiting = false
     a.since = .None
+    a.resting = false
+    // Another video: it was not this one whose end was waited for.
+    a.sleep.last = false
     a.reading = ""
     fold(mut a)
     a.guessing = 0

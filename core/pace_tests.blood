@@ -26,7 +26,7 @@ test "one line opens one panel, which takes each new value and writes it in the 
     assert wished(mut a) == "0/0 | 125 2"
     assert dials(mut a) == "Speed 1.25× (1.25 times) 20/56; Pitch +2 (2 half-steps higher) 14/25; reset"
     hear(mut a, "choices_back", "")
-    assert menu(mut a).ends_with("; Speed and pitch 1.25× · +2; ")
+    assert menu(mut a).ends_with("; Speed and pitch 1.25× · +2; Sleep timer Off; ")
     tap(mut a, "pace")
     hear(mut a, "choose", "speed 105")
     hear(mut a, "choose", "pitch -1")
@@ -35,7 +35,7 @@ test "one line opens one panel, which takes each new value and writes it in the 
     assert wished(mut a) == "0/0 | 100 0"
     assert dials(mut a) == "Speed 1× (Normal) 15/56; Pitch 0 (Natural) 12/25; "
     hear(mut a, "choices_back", "")
-    assert menu(mut a).ends_with("; Speed and pitch 1×; ")
+    assert menu(mut a).ends_with("; Speed and pitch 1×; Sleep timer Off; ")
 }
 
 test "speed and pitch stay within their ends and steps, and nonsense changes nothing" {
@@ -69,7 +69,7 @@ test "speed and pitch are normal again for the next video, but stay over a reope
     answered(mut a, VISITOR)
     answered(mut a, PLAYER)
     assert wished(mut a) == "0/0 |Deutsch - dubbed 150 -2"
-    assert menu(mut a).ends_with("; Speed and pitch 1.5× · −2; ")
+    assert menu(mut a).ends_with("; Speed and pitch 1.5× · −2; Sleep timer Off; ")
     watching(mut a, SHORT)
     assert menu(mut a) == ""
     assert wished(mut a) == "0/0 | 100 0"
@@ -85,7 +85,7 @@ test "a live stream offers no speed or pitch" {
     hear(mut a, "choose", "speed 200")
     hear(mut a, "choices_back", "")
     hear(mut a, "tracks", FILM.replace("\"now\"", "\"live\":true,\"now\""))
-    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; "
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Sleep timer Off; "
     assert wished(mut a) == "0/0 | 100 0"
     hear(mut a, "choose", "pace")
     assert menu(mut a).starts_with("Quality ")

@@ -61,12 +61,12 @@ test "the rows of a video, and its heights highest first" {
     watching(mut a, FILM)
     assert menu(mut a) == ""
     tap(mut a, "")
-    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Speed and pitch 1×; "
+    assert menu(mut a) == "Quality Auto, 1080p; Subtitles Off; [Sound Original]; Speed and pitch 1×; Sleep timer Off; "
     tap(mut a, "quality")
     assert menu(mut a) == "1080p; 720p; 480p; 144p; Auto, now 1080p*; "
     watching(mut a, SHORT)
     tap(mut a, "")
-    assert menu(mut a) == "Quality Auto, 720p; [Subtitles None]; Sound American English, original; Speed and pitch 1×; "
+    assert menu(mut a) == "Quality Auto, 720p; [Subtitles None]; Sound American English, original; Speed and pitch 1×; Sleep timer Off; "
     tap(mut a, "quality")
     assert menu(mut a) == "1080p; 720p; 144p; Auto, now 720p*; "
 }

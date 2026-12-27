@@ -77,6 +77,8 @@ final class Playback {
     private static final Runnable waking = () -> Brain.it.tell("tick");
     /** Whether it is to go on once a call is over, which "play" said during it. */
     private static boolean after;
+    /** How often Blood said the sleep timer ran out. */
+    private static long slept;
     /** What Blood last heard of this video. */
     private static String told = "";
     /** What Blood last wished; null before it did. */
@@ -90,6 +92,11 @@ final class Playback {
             if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_TIMELINE_CHANGED)) return;
             tell();
             apply();
+        }
+
+        // Told apart from loading: the sleep timer pauses only what was set to play.
+        @Override public void onPlayWhenReadyChanged(boolean on, int reason) {
+            Brain.it.tell("sounds", on ? "on" : "off", opened);
         }
 
         // Every ten seconds, and where it stops.
@@ -233,6 +240,13 @@ final class Playback {
         boolean begins = coming && !outside.coming();
         outside.waits(waits);
         outside.coming(coming);
+        // The sleep timer ran out: paused where it is, or, still on its way, to wait there.
+        if (now.optLong("slept") != slept) {
+            slept = now.optLong("slept");
+            after = false;
+            if (coming || waits) outside.pause();
+            else player.pause();
+        }
         if (begins) {
             stayAwake();
             Session.follow(app, outside);
