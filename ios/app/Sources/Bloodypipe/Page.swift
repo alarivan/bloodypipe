@@ -804,9 +804,9 @@ import UIKit
             put(at, left, times, right, times + line1)
             put(length, right - long, times, right, times + line1)
             // The arrow between them, close under the line and down to where the buttons' signs begin; the chapter beside
-            // the time, up to it, its words at the same height.
+            // the time, up to its sign, its words at the same height. The arrow lies over it and keeps all its room.
             middle(arrow, w / 2, times + 4, 72, 40)
-            let beside = left + ceil(at.sizeThatFits(.zero).width) + 2, room = max(0, w / 2 - 36 - beside)
+            let beside = left + ceil(at.sizeThatFits(.zero).width) + 2, room = max(0, w / 2 - 12 - beside)
             put(chapter, beside, times + line1 / 2 - 16, beside + min(room, max(48, ceil(chapter.sizeThatFits(.zero).width))), times + line1 / 2 + 16)
         }
         gauge.place()
