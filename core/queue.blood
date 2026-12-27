@@ -1,4 +1,4 @@
-/// The queue: what plays after what, as long as the process lives.
+/// The queue: what plays after what, and what of it queue.json keeps for when Android ended the app.
 namespace bloodypipe.core
 
 /// The second past which "previous" goes to the video's start.
@@ -19,6 +19,21 @@ pub struct Clip {
     pub length: u64 = 0
     /// The download it plays from; 0 for YouTube.
     pub file: u64 = 0
+}
+
+/// The queue as queue.json keeps it.
+@derive(std.Json)
+struct Lineup {
+    clips: Vec<Clip> = []
+    at: u64 = 0
+    /// 1 all, 2 one.
+    repeat: u64 = 0
+    /// Where the current one was.
+    second: u64 = 0
+    /// What of a YouTube playlist is still to be fetched, as `Queue` has it.
+    list: str = ""
+    next: str = ""
+    mixed: bool = false
 }
 
 /// What the video's page, the player and the lock screen need of the queue.
@@ -44,6 +59,8 @@ struct Queue {
     /// The one playing.
     at: u64 = 0
     repeat: Repeat = .Off
+    /// The second the current one was last said to be at.
+    second: u64 = 0
     /// Videos passed over in a row: once round is enough.
     passed: u64 = 0
     /// Of a YouTube playlist played whole: its id, where the rest begins, the request out and whether it is mixed.
@@ -116,6 +133,7 @@ fn put(mut a: App, move c: Clip, at_end: bool) {
     if drop_clip(mut a.queue.clips, c.id) is .Some(i) && i < a.queue.at { a.queue.at -= 1 }
     let i = if at_end { a.queue.clips.len() } else { a.queue.at + 1 }
     a.queue.clips.insert(i, move c) ?? ()
+    a.requeued = true
 }
 
 /// "play next" and "add to queue". With no video open, the first one starts, small.
@@ -143,6 +161,7 @@ fn queue_opened(mut a: App, v: Video, file: u64) {
 
 /// The queue's video at `i` plays, large or small as the one before; `by_itself` when no one chose it.
 fn go(mut a: App, i: u64, by_itself: bool) {
+    a.requeued = true
     a.queue.at = i
     let small = if a.playing is .Some(p) { p.small } else { true }
     // The queue stays open; the rest was about the video before.
@@ -185,8 +204,11 @@ fn queueing(mut a: App, e: Event) {
                 a.playing = .Some(move p)
             }
         }
-        "order" => if e.text == "0" { mix(mut a, a.queue.at + 1) }
+        "order" => {
+            a.requeued = true
+            if e.text == "0" { mix(mut a, a.queue.at + 1) }
             else { a.queue.repeat = match a.queue.repeat { .Off => .All, .All => .One, .One => .Off } }
+        }
         _ => {}
     }
 }
@@ -216,7 +238,8 @@ fn learn(mut a: App) {
     let .Some(c) = playing_clip(a) else { return }
     let at = a.queue.at
     if a.queue.clips[at].id != c.id { return }
-    if a.queue.clips[at].title.is_empty() { a.queue.clips[at] = move c } else if a.queue.clips[at].length == 0 { a.queue.clips[at].length = c.length }
+    if a.queue.clips[at].title.is_empty() { a.queue.clips[at] = move c } else if a.queue.clips[at].length == 0 { a.queue.clips[at].length = c.length } else { return }
+    a.requeued = true
 }
 
 /// A tap on a row of the queue.
@@ -229,6 +252,7 @@ fn jump(mut a: App, id: str) {
 /// Takes a video out of the queue. After the one playing comes the next; the last one out leaves it playing on.
 fn unqueue(mut a: App, id: str) {
     let .Some(i) = drop_clip(mut a.queue.clips, id) else { return }
+    a.requeued = true
     let n = a.queue.clips.len()
     if n == 0 { a.queue = Queue {}; return }
     if i < a.queue.at { a.queue.at -= 1 }
@@ -240,6 +264,7 @@ fn requeue(mut a: App, from: str, to: str) {
     if a.queue.clips.is_empty() { return }
     let now = a.queue.clips[a.queue.at].id.clone()
     shift(mut a.queue.clips, from, to)
+    a.requeued = true
     if index_of(a.queue.clips, now) is .Some(i) { a.queue.at = i }
 }
 
@@ -294,7 +319,53 @@ fn queue_more(mut a: App, ok: bool, body: [u8]) {
     }
     let next = if found.next == a.queue.next { "" } else { found.next.clone() }
     a.queue.next = move next
+    a.requeued = true
     fetch_rest(mut a)
+}
+
+/// The queue as it is to be written; an empty one empties the file.
+fn lineup(a: App) -> str {
+    let q = a.queue
+    let repeat = match q.repeat { .Off => 0, .All => 1, .One => 2 }
+    std.json.encode(Lineup { clips: q.clips.clone(), at: q.at, repeat, second: q.second, list: q.list.clone(), next: q.next.clone(), mixed: q.mixed })
+}
+
+/// queue.json at the app's start: the queue as it was, its current video small and at rest, with nothing asked of
+/// YouTube until it is played or opened. A file that cannot be read is no queue.
+fn load_queue(mut a: App, text: str) {
+    if a.playing.is_some() || !a.queue.clips.is_empty() { return }
+    let l = std.json.decode<Lineup>(text) catch { std.json.Bad { .. } => return }
+    if l.at >= l.clips.len() { return }
+    let repeat: Repeat = match l.repeat { 1 => .All, 2 => .One, _ => .Off }
+    a.queue = Queue { clips: l.clips.clone(), at: l.at, repeat, second: l.second, list: l.list.clone(), next: l.next.clone(), mixed: l.mixed }
+    let c = a.queue.clips[a.queue.at].clone()
+    let link = "https://youtu.be/${c.id}"
+    let video = row_of(c)
+    a.playing = .Some(Playing { id: new_id(mut a), video: move video, state: "kept", small: true, link, file: c.file, start: l.second, length: c.length })
+}
+
+/// Starts the video that waited since the app's end, where it was.
+fn wake(mut a: App) {
+    if !waits(a) { return }
+    let small = if a.playing is .Some(p) { p.small } else { true }
+    let v = row_of(a.queue.clips[a.queue.at])
+    let file = a.queue.clips[a.queue.at].file
+    start_video(mut a, move v, a.queue.second, file)
+    let .Some(p) = std.mem.take(mut a.playing) else { return }
+    a.playing = .Some(Playing { small, ..p })
+}
+
+fn waits(a: App) -> bool { if a.playing is .Some(p) { p.state == "kept" } else { false } }
+
+/// The queue's place, from the player's `at`; written once it rests.
+fn queue_place(mut a: App, id: u64, text: str) {
+    if a.queue.clips.is_empty() { return }
+    let .Some(p) = a.playing.clone() else { return }
+    if p.id != id || p.video.id != a.queue.clips[a.queue.at].id { return }
+    let parts = std.text.split_whitespace(text)
+    if parts.is_empty() { return }
+    a.queue.second = std.num.parse_u64(parts[0]) ?? 0
+    if parts.len() > 2 { a.requeued = true }
 }
 
 fn turns(a: App) -> Option<Turns> {

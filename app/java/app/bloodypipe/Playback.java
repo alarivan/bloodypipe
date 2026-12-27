@@ -68,6 +68,8 @@ final class Playback {
     private static String playing = "";
     /** Whether Blood gave the video up. */
     private static boolean failed;
+    /** Whether it only waits, from before the app ended: nothing is loaded, and nothing stands outside the app. */
+    private static boolean kept;
     /** What Blood last heard of this video. */
     private static String told = "";
     /** What Blood last wished; null before it did. */
@@ -144,7 +146,8 @@ final class Playback {
     /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
         // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
-        if (outside != null && outside.coming()) outside.play();
+        if (kept) Brain.it.tell("resume");
+        else if (outside != null && outside.coming()) outside.play();
         // Held by a call, what shows "play" pauses: so the video does not go on when the call ends.
         else if (player.getPlayWhenReady() && player.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE) player.pause();
         else Util.handlePlayPauseButtonAction(player);
@@ -165,7 +168,7 @@ final class Playback {
         if (player == null) return;
         apply();
         // There may be none yet: a video opened with the screen asleep got none.
-        if (on && !failed) Session.follow(app, outside);
+        if (on && !failed && !kept) Session.follow(app, outside);
     }
 
     static boolean isSeen() {
@@ -176,6 +179,7 @@ final class Playback {
     static void follow(Context context, JSONObject now) {
         app = context;
         long id = now == null ? 0 : now.optLong("id");
+        kept = id != 0 && now.optString("state").equals("kept");
         if (id != opened) open(id, now);
         if (id == 0) return;
         // Before it plays, so it starts as wished.
@@ -194,7 +198,7 @@ final class Playback {
         // Tried again, a file has the address it had.
         if (failed) playing = "";
         if (now.optString("state").equals("ready")) play(now);
-        boolean coming = playing.isEmpty() && !failed;
+        boolean coming = playing.isEmpty() && !failed && !kept;
         boolean begins = coming && !outside.coming();
         outside.coming(coming);
         if (begins) {
@@ -233,7 +237,7 @@ final class Playback {
             player.setMediaItem(new MediaItem.Builder().setUri(Uri.EMPTY).setMediaMetadata(about(now)).build());
             outside = new Session.Outside(player, rests);
             ways(now.optJSONObject("queue"));
-            Session.follow(app, outside);
+            if (!kept) Session.follow(app, outside);
         }
         if (old != null) old.release();
     }

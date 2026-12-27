@@ -737,3 +737,68 @@ test "with the queue moving on, its page stays open but the comments of the vide
     send(mut a, "previous", "0")
     assert a.queue.at == 0 && page_open(a) == "queue"
 }
+
+/// The app after Android ended it: what was last to be kept of the queue, and nothing else.
+fn started_again(kept: str) -> App {
+    let a = App {}
+    send(mut a, "queue_file", kept)
+    a
+}
+
+test "the queue comes back small and at rest, and goes on where it was once played" {
+    let a = queue_of_three()
+    send(mut a, "order", "1")
+    send(mut a, "next", "")
+    player(mut a, OK_PLAYER)
+    let _ = a.frame()
+    a.event(Event { t: "at", text: "41 120", id: opening_id(a) }, "")
+    // Not while it plays.
+    assert saved_as(a.frame(), "queue.json") == ""
+    a.event(Event { t: "at", text: "42 120 stopped", id: opening_id(a) }, "")
+    let kept = saved_as(a.frame(), "queue.json")
+    let b = started_again(kept)
+    let f = b.frame()
+    assert f.asks.is_empty() && f.save.is_empty() && queued(b) == "a *b c "
+    assert f.playing is .Some(p) && p.state == "kept" && p.small && p.video.title == "Title b" && p.video.image == "https://i/b.jpg"
+    assert f.playing is .Some(r) && r.start == 42 && r.queue is .Some(q) && q.place == "2 of 3" && texts(q.words) == "shuffle, *repeat, "
+    send(mut b, "resume", "")
+    assert now_playing(mut b) == "b small loading"
+    player(mut b, OK_PLAYER)
+    assert b.frame().playing is .Some(p) && p.state == "ready" && p.start == 42
+    send(mut b, "next", "")
+    assert queued(b) == "a b *c "
+}
+
+test "opened, or tapped in a list, the one that waited is started; another video is queued after it" {
+    let q = queue_of_three()
+    let kept = lineup(q)
+    let a = started_again(kept)
+    send(mut a, "large", "")
+    assert now_playing(mut a) == "a large loading"
+    let b = started_again(kept)
+    assert enlarge(mut b, "a") && now_playing(mut b) == "a large loading"
+    let c = started_again(kept)
+    send(mut c, "search", "x")
+    let _ = c.frame()
+    c.event(Event { t: "answer", id: c.searching, ok: true }, five())
+    send(mut c, "play", "d")
+    assert queued(c) == "a *d b c " && now_playing(mut c) == "d large loading"
+}
+
+test "closing the video empties what is kept, and what cannot be read is no queue" {
+    let a = queue_of_three()
+    let _ = a.frame()
+    send(mut a, "close", "")
+    let kept = saved_as(a.frame(), "queue.json")
+    assert !kept.is_empty()
+    for text in [kept.clone(), "", "{\"clips\":", "[1]", "{\"clips\":[{\"id\":\"a\"}],\"at\":7}"] {
+        let b = started_again(text)
+        assert now_playing(mut b) == "none" && queued(b) == ""
+    }
+    // One video without a queue is not kept.
+    let c = found_five()
+    send(mut c, "play", "a")
+    player(mut c, OK_PLAYER)
+    c.event(Event { t: "at", text: "42 120 stopped", id: opening_id(c) }, "")
+    assert saved_as(c.frame(), "queue.json") == ""
+}

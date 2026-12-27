@@ -93,6 +93,11 @@ final class Brain {
         tell("locale", Locale.getDefault().toLanguageTag());
     }
 
+    /** Hands Blood the queue as it was when the app ended. */
+    void queued() {
+        tell("queue_file", read("queue.json"));
+    }
+
     private String read(String name) {
         try {
             return new String(new AtomicFile(new File(folder, name)).readFully(), StandardCharsets.UTF_8);

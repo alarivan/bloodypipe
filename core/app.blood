@@ -29,6 +29,8 @@ namespace bloodypipe.core
 ///   `twice`, which plays one at double speed at most. An Android phone says nothing.
 /// - `new_playlist`: asks for a name; `named`: it was typed; `unname`: the keyboard was put away.
 /// - `playlists`: what was last to be saved in playlists.json. `does`: which word over a playlist. `keep`: it, or no longer.
+/// - `queue_file`: what was last to be saved in queue.json, at a start of the app that no link made. `resume`: play, on the
+///   video that file brought back, whose state is `kept`.
 /// - `move`: "id id", a dragged row of the queue or a playlist to where another stands.
 /// - `downloads`: what was last to be saved in downloads.json. Those of the downloads are at `downloads_event`.
 /// - `answer`: a request came back (`id`, `ok`), its body beside the event.
@@ -205,6 +207,8 @@ pub struct App {
     feed: Feed = Feed {}
     history: History = History {}
     queue: Queue = Queue {}
+    /// Whether queue.json is to be written.
+    requeued: bool = false
     /// Kept in playlists.json, and whether it changed since the host last got it.
     shelf: Shelf = Shelf {}
     reshelve: bool = false
@@ -291,6 +295,8 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "more" => if !a.pages.is_empty() { further(mut a) } else if a.state == "ready" && !a.next.is_empty() { find(mut a) }
         "playlists" => a.shelf = std.json.decode<Shelf>(e.text) catch { std.json.Bad { .. } => Shelf {} }
+        "queue_file" => load_queue(mut a, e.text)
+        "resume" => wake(mut a)
         "downloads" => load_downloads(mut a, e.text)
         "got" | "kept" | "unfetched" | "unreadable" | "checked" | "download" | "toggle" | "pause" | "pause_all" | "folder" => downloads_event(mut a, e)
         "hold" => hold(mut a, e.text)
@@ -346,6 +352,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "at" => {
             // It works; should it break later, that is another matter.
             if a.playing is .Some(p) && p.id == e.id { a.renewed = false }
+            queue_place(mut a, e.id, e.text)
             watched(mut a, e.id, e.text)
         }
         // The playlist's address lasts some hours, and on one network; a new one may do.
@@ -357,6 +364,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         }
         "close" => {
             leave(mut a)
+            if !a.queue.clips.is_empty() { a.requeued = true }
             a.queue = Queue {}
         }
         "read" => if (try std.num.parse_u64(e.text)).ok() is .Some(i) { if a.held.is_some() { act(mut a, i) } else { read(mut a, i) } }
@@ -368,7 +376,10 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
         "more_replies" => more_replies(mut a, e.text)
         "small" => shrink(mut a)
         "again" => if a.playing is .Some(p) && p.state == "failed" && !p.video.id.is_empty() { a.renewed = false; open(mut a) }
-        "large" => if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
+        "large" => {
+            wake(mut a)
+            if std.mem.take(mut a.playing) is .Some(p) { a.playing = .Some(Playing { small: false, ..p }) }
+        }
         "choices" | "choices_back" | "choose" | "tracks" | "network" => choosing(mut a, e)
         // Under a small video it is the list that failed.
         "retry" => if a.playing is .Some(p) && !p.small {
@@ -452,6 +463,7 @@ fn lists(mut a: App) -> Frame {
     let save: Vec<Kept> = []
     if std.mem.take(mut a.save) { save.push(Kept { name: "saved.json", text: std.json.encode(a.saved) }) }
     if std.mem.take(mut a.history.write) { save.push(Kept { name: "history.json", text: std.json.encode(a.history.all) }) }
+    if std.mem.take(mut a.requeued) { save.push(Kept { name: "queue.json", text: lineup(a) }) }
     let f = Frame {
         query: a.query.clone(), words: words_for(a.saved.searches, a.suggestions, a.typed), videos: shown_rows(a), state: a.state.clone()
         playing: shown_playing(a), asks: std.mem.take(mut a.asks), save, page: a.search_key
