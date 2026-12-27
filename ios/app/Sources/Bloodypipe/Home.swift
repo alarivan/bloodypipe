@@ -168,6 +168,8 @@ import UIKit
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillHideNotification, object: nil)
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        center.addObserver(self, selector: #selector(upright), name: UIDevice.orientationDidChangeNotification, object: nil)
     }
 
     /// Another screen takes this one's place: it finds the list where it was.
@@ -228,6 +230,7 @@ import UIKit
     override func viewWillTransition(to size: CGSize, with c: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: c)
         sink.reset()
+        c.animate(alongsideTransition: nil) { _ in self.upright() }
         guard page.id != 0, UIDevice.current.userInterfaceIdiom == .phone else { return }
         // A phone turned on its side while a video plays shows it in fullscreen.
         if size.width > size.height { fill(true) } else if turns == .allButUpsideDown { fill(false) }
@@ -353,6 +356,14 @@ import UIKit
             if !on { turn(page.id == 0 ? .allButUpsideDown : .portrait) } else if wide { turn(.landscape) }
         }
         fill(on)
+        upright()
+    }
+
+    /// Left by its button or by back, the page stays upright however the phone is held, until it has been upright once:
+    /// from then on turning it brings fullscreen again.
+    @objc private func upright() {
+        guard turns == .portrait, UIDevice.current.orientation == .portrait, view.bounds.height > view.bounds.width else { return }
+        turn(.allButUpsideDown)
     }
 
     private func turn(_ how: UIInterfaceOrientationMask) {
