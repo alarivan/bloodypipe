@@ -100,9 +100,9 @@ import UIKit
         guard id != 0 else { return }
         let p = Playback.it
         about[MPNowPlayingInfoPropertyElapsedPlaybackTime] = p.position
-        // While it waits for the network the button is to show pause, and pause holds it: next to no rate, so that the
-        // place stands still.
-        about[MPNowPlayingInfoPropertyPlaybackRate] = p.playing ? Double(p.player.rate) : p.waits && p.on ? 0.001 : 0
+        // Set to play but not there yet (loading, filling, waiting for the network), the button is to show pause, and
+        // pause holds it: next to no rate, so that the place stands still.
+        about[MPNowPlayingInfoPropertyPlaybackRate] = p.playing ? Double(p.player.rate) : p.on ? 0.001 : 0
         about[MPMediaItemPropertyPlaybackDuration] = p.length
         about[MPNowPlayingInfoPropertyIsLiveStream] = p.live
         MPNowPlayingInfoCenter.default().nowPlayingInfo = about

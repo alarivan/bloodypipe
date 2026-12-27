@@ -330,16 +330,20 @@ import VideoToolbox
     func follow(_ now: Playing?) {
         let id = now?.id ?? 0
         if id != opened { open(id, now) }
-        let waited = waits
+        let was = on
         self.now = now
         lightUp()
         waking?.invalidate()
         guard let now else { return }
         if now.tick_in > 0 {
-            waking = .scheduledTimer(withTimeInterval: Double(now.tick_in), repeats: false) { _ in Brain.it.tell("tick") }
+            let timer = Timer(timeInterval: Double(now.tick_in), repeats: false) { _ in Brain.it.tell("tick") }
+            // Under a scrolling finger too.
+            RunLoop.main.add(timer, forMode: .common)
+            waking = timer
         }
-        // One opened by its link has a name only once it was fetched. One that only waits is not shown outside the app.
-        if now.state != "kept" { Session.it.name(now) }
+        // One opened by its link has a name only once it was fetched. One that only waits is not shown outside the app,
+        // nor one given up with nothing to come after it.
+        if now.state != "kept" && (now.state != "failed" || now.queue != nil) { Session.it.name(now) }
         looping = now.queue?.looping ?? false
         player.actionAtItemEnd = looping ? .none : .pause
         Session.it.queued(now.queue)
@@ -359,8 +363,9 @@ import VideoToolbox
             player.pause()
             write([])
             rest()
-            // Nothing was heard of it: what was stopped for it may go on.
-            if hushed { Session.give() }
+            // With no queue there is nothing left to do from outside the app; tried again, it is shown there anew.
+            // Else, where nothing was heard of it, what was stopped for it may go on.
+            if now.queue == nil { Session.it.end() } else if hushed { Session.give() }
         }
         // Tried again, it is the same opening: it is to play, whatever paused it meanwhile (headphones taken out), and
         // may be locked away from as quickly.
@@ -378,7 +383,7 @@ import VideoToolbox
             slept = now.slept
             if !failed { pause() }
         }
-        if waits != waited { Session.it.refresh() }
+        if on != was { Session.it.refresh() }
         wish(now.wish)
         NotificationCenter.default.post(name: Playback.changed, object: nil)
     }
