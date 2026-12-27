@@ -143,7 +143,9 @@ final class Playback {
 
     /** The pause button; it begins again at the end of a video, and after a car or a headset stopped it. */
     static void toggle() {
-        Util.handlePlayPauseButtonAction(player);
+        // Nothing to play yet: the button says to go on once there is, also after a pause from outside.
+        if (outside.coming()) outside.play();
+        else Util.handlePlayPauseButtonAction(player);
     }
 
     static float loud() {
@@ -161,7 +163,7 @@ final class Playback {
         if (player == null) return;
         apply();
         // There may be none yet: a video opened with the screen asleep got none.
-        if (on) Session.follow(app, outside);
+        if (on && !failed) Session.follow(app, outside);
     }
 
     static boolean isSeen() {
@@ -181,16 +183,20 @@ final class Playback {
             rewound = now.optLong("rewound");
             player.seekTo(0);
         }
+        boolean was = failed;
         failed = now.optString("state").equals("failed");
+        // Nothing comes of it: without a queue to go on with there is nothing to keep outside the app.
+        if (failed && !was && !outside.queued()) Session.end(app);
         // Tried again, a file has the address it had.
         if (failed) playing = "";
         if (now.optString("state").equals("ready")) play(now);
         boolean coming = playing.isEmpty() && !failed;
         if (coming != outside.coming()) {
-            // Nothing will come: without a queue to go on with there is nothing to keep outside the app.
-            if (failed && !outside.queued()) Session.end(app);
             outside.coming(coming);
-            if (coming) Session.follow(app, outside);
+            if (coming) {
+                stayAwake();
+                Session.follow(app, outside);
+            }
         }
     }
 
@@ -206,10 +212,9 @@ final class Playback {
         player = null;
         playing = "";
         told = "";
+        failed = false;
         wished = null;
         rewound = 0;
-        // Its address is still to be fetched, and the screen may go off meanwhile.
-        if (id != 0) stayAwake();
         outside = null;
         if (id == 0) Session.end(app);
         else {
@@ -301,7 +306,8 @@ final class Playback {
             player.setMediaSource(all, start > 0 ? start : C.TIME_UNSET);
         }
         player.prepare();
-        if (!again && !outside.held()) player.play();
+        // Unseen and with no service, older Androids would let it sound with nothing to stop it by.
+        if (!again) player.setPlayWhenReady(!outside.held() && (seen || Session.front()));
     }
 
     /** Does as {@code wish} says, from now on. */

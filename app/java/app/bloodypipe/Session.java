@@ -41,6 +41,11 @@ public final class Session extends MediaSessionService {
         }
     }
 
+    /** Whether there is one that has been put in front of Android. */
+    static boolean front() {
+        return it != null && it.isPlaybackOngoing();
+    }
+
     /** A queue may have come or gone: the buttons change where they are. */
     static void turned() {
         if (it == null || it.queued == Playback.outside().queued()) return;
