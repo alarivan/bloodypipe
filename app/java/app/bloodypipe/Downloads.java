@@ -59,6 +59,7 @@ final class Downloads {
         stop.set(true);
         if (want.isEmpty()) return;
         AtomicBoolean mine = stop = new AtomicBoolean();
+        Pictures.keep(fetch.optString("image"));
         work.execute(() -> get(app, fetch, mine));
     }
 
@@ -95,13 +96,13 @@ final class Downloads {
     private static void delete(Context app, JSONObject errand) {
         File folder = pieces(app);
         long id = errand.optLong("id");
+        String image = errand.optString("image");
+        if (!image.isEmpty()) Pictures.drop(image);
         new Thread(() -> {
             Store.discard(app, mark(folder, id));
             drop(folder, id);
             String file = errand.optString("uri");
             if (!file.isEmpty()) Store.delete(app, Uri.parse(file));
-            String image = errand.optString("image");
-            if (!image.isEmpty()) Pictures.drop(image);
         }, "delete").start();
         // What the one fetching it wrote while it was being stopped.
         work.execute(() -> drop(folder, id));
@@ -141,7 +142,6 @@ final class Downloads {
             String to = fetch.optString("folder");
             boolean here = to.isEmpty() || DocumentsContract.getTreeDocumentId(Uri.parse(to)).startsWith("primary:");
             if (folder.getUsableSpace() < size - had + (here ? size : 0)) throw new Unfetched("space");
-            Pictures.keep(fetch.optString("image"));
             long[] got = {had, 0};
             for (int i = 0; i < parts.length(); i++) {
                 range(parts.optJSONObject(i), fetch.optString("agent"), files.get(i), stop, n -> {

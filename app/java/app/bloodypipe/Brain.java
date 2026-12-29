@@ -85,10 +85,10 @@ final class Brain {
         if (app == null) {
             app = context.getApplicationContext();
             folder = app.getFilesDir();
+            Pictures.keptIn(new File(folder, "pictures"), new File(app.getCacheDir(), "pictures"));
             step("{\"t\":\"start\",\"text\":" + JSONObject.quote(read("saved.json")) + ",\"ok\":" + Hand.isNew(app) + "}", NOTHING);
             tell("history", read("history.json"));
             tell("playlists", read("playlists.json"));
-            Pictures.keptIn(new File(folder, "pictures"));
             tell("downloads", read("downloads.json"));
             // Downloads wait until it is known what the network is.
             Playback.watch(app);
