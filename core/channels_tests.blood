@@ -68,10 +68,10 @@ fn videos_page(name: str, items: str) -> str {
 /// The last thing asked for.
 fn asked(f: Frame) -> str { if f.asks.len() == 1 { "${f.asks[0].url} ${f.asks[0].body}" } else { "${f.asks.len()} asks" } }
 
-/// Each row as `id(about)`.
+/// Each heading in brackets, each other row as `id(about)`.
 fn listed(f: Frame) -> str {
     let out = ""
-    for v in f.videos { out.push("${v.id}(${v.about}) ") }
+    for v in f.videos { out.push(if v.kind == "day" { "[${v.title}] " } else { "${v.id}(${v.about}) " }) }
     out
 }
 
@@ -365,7 +365,7 @@ test "the feed's words are all and the channels, and each shows its own" {
     answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
     answer(mut a, f.asks[1], feed_answer(lockup_json("a", "1:00", "1 day ago")))
     let all = a.frame()
-    assert listed(all) == "a(1:00 · 10M views · 1 day ago) z(1:00 · 10M views · 2 days ago) " && all.videos[0].channel == "abc" && all.videos[1].channel == "Zed"
+    assert listed(all) == "[Today] a(1:00 · 10M views · 1 day ago) z(1:00 · 10M views · 2 days ago) " && all.videos[1].channel == "abc" && all.videos[2].channel == "Zed"
     tell(mut a, "tab", "1")
     let f = a.frame()
     assert foot(f) == "All *Channels " && f.state == "ready" && f.page != all.page
@@ -376,21 +376,42 @@ test "the feed's words are all and the channels, and each shows its own" {
     assert a.frame().page == f.page
 }
 
-test "the feed mixes the channels by age, and keeps each one's order" {
+test "the feed groups the same newest-first order by the phone's days" {
     let a = following(["a", "b", "c"])
     tell(mut a, "tab", "0")
     let asks = a.frame().asks.clone()
     assert asks[0].url.contains("&$$fields=") && asks[0].body.contains("\"browseId\":\"UCa\",\"params\":\"$P_VIDEOS\"")
     // Answers come in any order; nothing shows until all are in.
     answer(mut a, asks[2], feed_answer("${lockup_json("c1", "1:00", "3 hours ago")},${lockup_json("c2", "1:00", "1 month ago")}"))
-    answer(mut a, asks[1], feed_answer("${lockup_json("b1", "1:00", "1 day ago")},${lockup_json("b2", "1:00", "1 day ago")},${lockup_json("b3", "1:00", "4 weeks ago")}"))
+    answer(mut a, asks[1], feed_answer("${lockup_json("b1", "1:00", "1 day ago")},${lockup_json("b2", "1:00", "1 day ago")},${lockup_json("b3", "1:00", "4 days ago")}"))
     let f = a.frame()
     assert f.videos.is_empty() && f.state == "loading"
-    answer(mut a, asks[0], feed_answer("${lockup_json("a0", "LIVE", "")},${lockup_json("a1", "1:00", "Streamed 1 day ago")},${lockup_json("a2", "1:00", "1 day ago")},${lockup_json("a3", "1:00", "1 year ago")}"))
+    let live = lockup_json("a0", "LIVE", "").replace("\"LIVE\"", "\"LIVE\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"")
+    let soon = lockup_json("soon", "Upcoming", "Scheduled for 12/28/26")
+    let body = feed_answer("$live,$soon,${lockup_json("late", "1:00", "13 hours ago")},${lockup_json("a1", "1:00", "Streamed 1 day ago")},${lockup_json("a2", "1:00", "1 day ago")},${lockup_json("a3", "1:00", "1 year ago")}")
+    a.event(Event { t: "answer", id: asks[0].id, ok: true, now: NOON }, body)
     let f = a.frame()
     let order = ""
-    for v in f.videos { order.push("${v.id} ") }
-    assert f.state == "ready" && order == "a0 c1 a1 b1 a2 b2 b3 c2 a3 "
+    for v in f.videos { order.push(if v.kind == "day" { "[${v.title}] " } else { "${v.id} " }) }
+    assert f.state == "ready" && order == "[Today] a0 soon c1 [Yesterday] late a1 b1 a2 b2 [December 20] b3 [November 24] c2 [December 24, 2025] a3 "
+    assert f.videos[0].id == "day ${NOON / 86_400}" && f.videos[0].about.is_empty()
+    a.event(Event { t: "scrolled", now: NOON + 86_400 }, "")
+    let next = a.frame()
+    assert next.videos[0].title == "Today" && next.videos[1].id == "a0" && next.videos[2].id == "soon"
+    assert next.videos[3].id == f.videos[0].id && next.videos[3].title == "Yesterday" && next.videos[4].id == "c1"
+}
+
+test "the feed's limit counts videos, not day headings" {
+    let a = following(["a"])
+    tell(mut a, "tab", "0")
+    let items = ""
+    for i in 0..=FEED {
+        if i > 0 { items.push(",") }
+        items.push(lockup_json("v$i", "1:00", "1 day ago"))
+    }
+    answer(mut a, a.frame().asks[0], feed_answer(items))
+    let f = a.frame()
+    assert f.videos.len() == FEED + 1 && f.videos[0].kind == "day" && f.videos[FEED].id == "v${FEED - 1}"
 }
 
 test "one channel failing leaves the rest; all failing keeps the earlier feed and can be tried again" {
@@ -400,14 +421,14 @@ test "one channel failing leaves the rest; all failing keeps the earlier feed an
     answer(mut a, asks[0], "")
     answer(mut a, asks[1], feed_answer(lockup_json("b1", "1:00", "1 day ago")))
     let f = a.frame()
-    assert f.state == "ready" && listed(f).starts_with("b1(")
+    assert f.state == "ready" && listed(f).starts_with("[Today] b1(")
     // All again renews, the earlier feed staying meanwhile.
     tell(mut a, "tab", "0")
     let f = a.frame()
-    assert f.asks.len() == 2 && listed(f).starts_with("b1(") && f.state == "loading"
+    assert f.asks.len() == 2 && listed(f).starts_with("[Today] b1(") && f.state == "loading"
     for ask in f.asks { answer(mut a, ask, "") }
     let f = a.frame()
-    assert f.state == "failed" && listed(f).starts_with("b1(")
+    assert f.state == "failed" && listed(f).starts_with("[Today] b1(")
     tell(mut a, "retry", "")
     assert a.frame().asks.len() == 2
 }
@@ -437,7 +458,7 @@ test "six channels are asked at once, the rest as answers come, none after the f
     answer(mut a, seventh, feed_answer(""))
     assert a.frame().state == "loading"
     answer(mut a, eighth, feed_answer(lockup_json("h1", "1:00", "1 day ago")))
-    assert listed(a.frame()).starts_with("h1(")
+    assert listed(a.frame()).starts_with("[Today] h1(")
     // Left while answers are out: what comes is dropped and nothing more asked.
     tell(mut a, "tab", "0")
     let asks = a.frame().asks.clone()
@@ -448,7 +469,7 @@ test "six channels are asked at once, the rest as answers come, none after the f
     // Opened again, the earlier one shows while it renews.
     tell(mut a, "tab", "0")
     let f = a.frame()
-    assert listed(f).starts_with("h1(") && f.asks.len() == 6
+    assert listed(f).starts_with("[Today] h1(") && f.asks.len() == 6
 }
 
 test "coming back to the feed does not renew it, and it fills while a channel is open" {
@@ -467,7 +488,7 @@ test "coming back to the feed does not renew it, and it fills while a channel is
     assert f.asks.is_empty() && f.videos.len() == 1 && f.videos[0].title == "b"
     tell(mut a, "tab", "0")
     let f = a.frame()
-    assert f.asks.is_empty() && listed(f).starts_with("b1(") && f.videos.len() == 1
+    assert f.asks.is_empty() && listed(f).starts_with("[Today] b1(") && f.videos.len() == 2
 }
 
 test "back goes where one came from, and a video left for its channel goes on small" {
@@ -542,7 +563,7 @@ test "a badge under a video does not take the place of its age" {
     let badged = lockup_json("old", "1:00", "10 years ago").replace("ago\"}}]}]", "ago\"}}]},{\"badges\":[{\"badgeViewModel\":{\"badgeText\":\"Members only\"}}]}]")
     assert badged.contains("Members only")
     answer(mut a, a.frame().asks[0], feed_answer("$badged,${lockup_json("minutes", "1:00", "5 minutes ago")},${lockup_json("hour", "1:00", "1 hour ago")}"))
-    assert listed(a.frame()) == "minutes(1:00 · 10M views · 5 minutes ago) hour(1:00 · 10M views · 1 hour ago) old(1:00 · 10M views · 10 years ago) "
+    assert listed(a.frame()) == "[Today] minutes(1:00 · 10M views · 5 minutes ago) hour(1:00 · 10M views · 1 hour ago) old(1:00 · 10M views · 10 years ago) "
 }
 
 test "results that hold nothing to show are passed over" {
@@ -567,5 +588,5 @@ test "a channel that fails to renew keeps what it had in the feed" {
     answer(mut a, asks[0], feed_answer(lockup_json("a2", "1:00", "1 hour ago")))
     a.event(Event { t: "answer", id: asks[1].id, ok: false }, "")
     let f = a.frame()
-    assert f.state == "ready" && ids_of(f) == "a2 b1 "
+    assert f.state == "ready" && ids_of(f) == "day 0 a2 b1 "
 }

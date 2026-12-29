@@ -20,6 +20,7 @@ struct New {
     /// The channel's id.
     channel: str
     video: Video
+    age: u64 = 0
     /// Its place among them all, the newest first.
     order: u64 = 0
 }
@@ -34,6 +35,8 @@ struct Feed {
     channels: bool = false
     /// As last gathered; shown until the next is whole.
     videos: Vec<New> = []
+    /// When the relative ages were read, on the phone's clock.
+    as_of: u64 = 0
     failed: bool = false
     /// While it is renewed: the channels still to ask, last first, the requests out, what came, and whether any did.
     waiting: Vec<str> = []
@@ -100,6 +103,7 @@ fn gather(mut a: App, id: u64, ok: bool, body: [u8]) {
     if !a.feed.out.is_empty() { return }
     if !a.feed.answered { a.feed.failed = true; return }
     a.feed.videos = std.mem.take(mut a.feed.came)
+    a.feed.as_of = a.now
     newest_first(mut a.feed.videos, a.saved.followed)
 }
 
@@ -110,6 +114,7 @@ fn newest_first(mut all: Vec<New>, followed: Vec<Followed>) {
         let place: u64 = 0
         for i in 0..followed.len() { if followed[i].id == n.channel { place = i } }
         let age = age(n.video.about)
+        n.age = age
         let turn = turns.lookup(age * 10_000 + place) ?? 0
         turns.insert(age * 10_000 + place, turn + 1)
         n.order = (age * 10_000 + turn) * 10_000 + place
@@ -168,13 +173,22 @@ fn feed_rows(a: App) -> Vec<Video> {
         out.sort_by({ x, y => std.text.cmp(x.title.lower(), y.title.lower()) })
         return out
     }
+    let today = a.now / 86_400
+    let day: u64 = 0
+    let shown: u64 = 0
     for n in a.feed.videos {
-        if out.len() >= FEED { break }
+        if shown >= FEED { break }
         for f in a.saved.followed {
             if f.id != n.channel { continue }
+            let released = if n.age == 0 { today } else { (a.feed.as_of - std.num.min(a.feed.as_of, n.age)) / 86_400 }
+            if out.is_empty() || released != day {
+                day = released
+                out.push(Video { kind: "day", id: "day $day", title: day_name(day, today) })
+            }
             let v = n.video.clone()
             v.channel = f.name.clone()
             out.push(move v)
+            shown += 1
         }
     }
     out
