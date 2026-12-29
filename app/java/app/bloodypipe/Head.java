@@ -42,16 +42,20 @@ final class Head {
 
     /** Shows Blood's head of the page; null on a page without one. */
     void show(JSONObject head) {
+        ImageView face = view.findViewById(R.id.face);
         body.setVisibility(head == null ? View.GONE : View.VISIBLE);
-        if (head == null) return;
+        if (head == null) {
+            Pictures.release(face);
+            return;
+        }
         ((TextView) view.findViewById(R.id.name)).setText(head.optString("name"));
         TextView subscribers = view.findViewById(R.id.subscribers);
         subscribers.setText(head.optString("about"));
         subscribers.setVisibility(subscribers.length() > 0 ? View.VISIBLE : View.GONE);
         playlist = head.optJSONArray("words").length() > 0;
-        ImageView face = view.findViewById(R.id.face);
         face.setVisibility(playlist ? View.GONE : View.VISIBLE);
-        Pictures.show(face, head.optString("image"));
+        if (playlist) Pictures.release(face);
+        else Pictures.show(face, head.optString("image"));
         TextView owner = view.findViewById(R.id.owner);
         owner.setText(head.optString("channel"));
         owner.setVisibility(owner.length() > 0 ? View.VISIBLE : View.GONE);

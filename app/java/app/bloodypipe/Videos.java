@@ -261,6 +261,12 @@ final class Videos extends BaseAdapter {
         return row;
     }
 
+    static void recycle(View row) {
+        if (row instanceof LinearLayout line && line.getTag() instanceof String) {
+            for (int i = 0; i < line.getChildCount(); i++) Pictures.recycle(line.getChildAt(i).findViewById(R.id.image));
+        } else Pictures.recycle(row.findViewById(R.id.image));
+    }
+
     private View videosBeside(int i, LinearLayout line, ViewGroup list) {
         // One made for another layout holds other cells.
         if (line == null || !layout.equals(line.getTag()) || line.getChildCount() != across) {
@@ -281,7 +287,10 @@ final class Videos extends BaseAdapter {
             View cell = line.getChildAt(k);
             int at = starts[i] + k;
             cell.setVisibility(at < starts[i + 1] ? View.VISIBLE : View.INVISIBLE);
-            if (at >= starts[i + 1]) continue;
+            if (at >= starts[i + 1]) {
+                Pictures.release(cell.findViewById(R.id.image));
+                continue;
+            }
             JSONObject video = row(at);
             ((TextView) cell.findViewById(R.id.title)).setText(video.optString("title"));
             fill(cell, video, at);
@@ -303,7 +312,8 @@ final class Videos extends BaseAdapter {
         if (view instanceof Row) line.setMaxLines(video.optString("kind").equals("halted") ? Integer.MAX_VALUE : 1);
         write(line, about);
         ImageView image = view.findViewById(R.id.image);
-        String large = video.optString("large"), small = video.optString("image");
+        String large = video.optString("large"), small = video.optString("image"), kind = video.optString("kind");
+        if (kind.equals("file")) Pictures.repin(small);
         Pictures.show(image, large.isEmpty() ? small : large, small);
         view.setActivated(video.optBoolean("mark"));
         // So a screen reader says it.
@@ -312,7 +322,6 @@ final class Videos extends BaseAdapter {
         view.setTranslationY(0);
         view.setAlpha(1);
         if (image instanceof Thumbnail picture) picture.seen(video.optInt("seen"));
-        String kind = video.optString("kind");
         if (view instanceof Row row) {
             boolean drag = video.optBoolean("drag"), playlist = kind.equals("playlist") || kind.equals("mine");
             row.findViewById(R.id.handle).setVisibility(drag ? View.VISIBLE : View.GONE);

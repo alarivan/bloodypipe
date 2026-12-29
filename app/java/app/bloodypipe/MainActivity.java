@@ -162,6 +162,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         // For the field in the header.
         results.setItemsCanFocus(true);
         results.setAdapter(videos);
+        results.setRecyclerListener(Videos::recycle);
         results.drags(videos);
         videos.tap = video -> {
             stopTyping.run();

@@ -152,8 +152,8 @@ public final class Strip extends LinearLayout implements Player.Listener {
             id = playing.optLong("id");
             sign.forget();
             still.setVisibility(VISIBLE);
-            Pictures.show(still, video.optString("image"));
-            if (frame != null) Pictures.frame(still, frame);
+            if (frame == null) Pictures.show(still, video.optString("image"));
+            else Pictures.frame(still, frame);
             frame = null;
             attach();
         }
@@ -176,6 +176,7 @@ public final class Strip extends LinearLayout implements Player.Listener {
 
     /** The strip or the screen goes away; the player stays, unless the video was closed. */
     void detach() {
+        Pictures.release(still);
         removeCallbacks(tick);
         Player p = Playback.player();
         if (!isOpen() || p == null) return;

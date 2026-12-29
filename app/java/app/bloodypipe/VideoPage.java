@@ -211,6 +211,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
         words.set(R.style.Word_Small, (i, text, open) -> Brain.it.tell("read", Integer.toString(i)));
         list = findViewById(R.id.page_list);
         list.setAdapter(rows);
+        list.setRecyclerListener(Videos::recycle);
         list.drags(rows);
         list.setOnItemClickListener((l, row, i, id) -> {
             JSONObject item = rows.getItem(i);
@@ -537,6 +538,7 @@ final class VideoPage extends ViewGroup implements Player.Listener {
 
     /** The page or the screen goes away; the player stays, unless the video was closed. */
     void detach() {
+        Pictures.release(still);
         removeCallbacks(tick);
         removeCallbacks(stalled);
         Player p = Playback.player();

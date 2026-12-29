@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -59,7 +60,8 @@ final class Downloads {
         stop.set(true);
         if (want.isEmpty()) return;
         AtomicBoolean mine = stop = new AtomicBoolean();
-        work.execute(() -> get(app, fetch, mine));
+        CompletableFuture<Void> markerAttempted = Pictures.keep(fetch.optString("image"));
+        work.execute(() -> get(app, fetch, mine, markerAttempted));
     }
 
     /** Does an errand that needs no screen; false for the others. */
@@ -95,13 +97,13 @@ final class Downloads {
     private static void delete(Context app, JSONObject errand) {
         File folder = pieces(app);
         long id = errand.optLong("id");
+        String image = errand.optString("image");
+        if (!image.isEmpty()) Pictures.drop(image);
         new Thread(() -> {
             Store.discard(app, mark(folder, id));
             drop(folder, id);
             String file = errand.optString("uri");
             if (!file.isEmpty()) Store.delete(app, Uri.parse(file));
-            String image = errand.optString("image");
-            if (!image.isEmpty()) Pictures.drop(image);
         }, "delete").start();
         // What the one fetching it wrote while it was being stopped.
         work.execute(() -> drop(folder, id));
@@ -121,7 +123,7 @@ final class Downloads {
         if (all != null) for (File f : all) f.delete();
     }
 
-    private static void get(Context app, JSONObject fetch, AtomicBoolean stop) {
+    private static void get(Context app, JSONObject fetch, AtomicBoolean stop, CompletableFuture<Void> markerAttempted) {
         long id = fetch.optLong("id");
         JSONArray parts = fetch.optJSONArray("parts");
         File folder = pieces(app);
@@ -141,7 +143,6 @@ final class Downloads {
             String to = fetch.optString("folder");
             boolean here = to.isEmpty() || DocumentsContract.getTreeDocumentId(Uri.parse(to)).startsWith("primary:");
             if (folder.getUsableSpace() < size - had + (here ? size : 0)) throw new Unfetched("space");
-            Pictures.keep(fetch.optString("image"));
             long[] got = {had, 0};
             for (int i = 0; i < parts.length(); i++) {
                 range(parts.optJSONObject(i), fetch.optString("agent"), files.get(i), stop, n -> {
@@ -157,6 +158,7 @@ final class Downloads {
             Brain.it.tell("got", Long.toString(got[0]), id);
             Uri made = Store.save(app, fetch, files, mark(folder, id), stop);
             if (made == null) return;
+            markerAttempted.join();
             Brain.it.tell("kept", made.toString(), id);
             if (!MainActivity.isFront()) Downloader.done(app, id, fetch.optString("title"));
             drop(folder, id);
