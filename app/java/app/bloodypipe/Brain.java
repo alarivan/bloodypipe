@@ -158,7 +158,8 @@ final class Brain {
     private void step(String event, byte[] body) {
         long utc = System.currentTimeMillis();
         // Blood counts days as the phone does, and the sleep timer on a clock that nothing sets.
-        String timed = "{\"now\":" + Math.max(0, (utc + TimeZone.getDefault().getOffset(utc)) / 1000) + ",\"up\":" + SystemClock.elapsedRealtime() / 1000 + "," + event.substring(1);
+        String timed = "{\"now\":" + Math.max(0, (utc + TimeZone.getDefault().getOffset(utc)) / 1000)
+                + ",\"utc\":" + Math.max(0, utc / 1000) + ",\"up\":" + SystemClock.elapsedRealtime() / 1000 + "," + event.substring(1);
         blood.post(() -> {
             byte[] out = Core.step(state, timed.getBytes(StandardCharsets.UTF_8), body);
             try {

@@ -45,6 +45,8 @@ pub struct Event {
     pub ok: bool = false
     /// The phone's local time, in seconds.
     pub now: u64 = 0
+    /// The same instant on the UTC clock, for estimating release dates across offset changes.
+    pub utc: Option<u64> = .None
     /// Seconds on a clock that only goes on, through the phone's sleep too.
     pub up: u64 = 0
 }
@@ -75,6 +77,8 @@ pub struct Frame {
     pub page: u64 = 0
     /// A page lies over the search: the videos and state are its.
     pub over: bool = false
+    /// Subscriptions All is visible; the host should redraw when the local day changes.
+    pub feed_days: bool = false
     /// The top of a channel's page.
     pub head: Option<Head> = .None
     /// The words at the foot.
@@ -273,6 +277,17 @@ fn set_aside(mut a: App, name: str, text: str) {
 }
 
 pub fn App.event(mut a: App, e: Event, body: [u8]) {
+    a.event_in(e, body, { _, fallback => fallback })
+}
+
+pub fn App.phone_event(mut a: App, e: Event, body: [u8]) needs { std.sys.Clock } {
+    a.event_in(e, body, { seconds, fallback =>
+        let instant = std.time.Timestamp { ns: seconds * 1_000_000_000 }
+        std.sys.Clock.zone_offset(instant) ?? fallback
+    })
+}
+
+fn App.event_in(mut a: App, e: Event, body: [u8], offset: (i64, i64) -> i64) {
     a.now = e.now
     give_up(mut a)
     a.up = e.up
@@ -446,7 +461,7 @@ pub fn App.event(mut a: App, e: Event, body: [u8]) {
             else if e.id == a.queue.asked { queue_more(mut a, e.ok, body) }
             else if a.job is .Some(j) && e.id == j.question.id { job_answered(mut a, e.ok, body) }
             else if a.offering is .Some(o) && e.id == o.question.id { offering_answered(mut a, e.ok, body) }
-            else if !more_answered(mut a, e.id, e.ok, body) { arrived(mut a, e.id, e.ok, body) }
+            else if !more_answered(mut a, e.id, e.ok, body) { arrived(mut a, e, body, offset) }
         _ => {}
     }
     want_comments(mut a)
@@ -537,6 +552,7 @@ fn lists(mut a: App) -> Frame {
     f.page = a.pages[n - 1].key
     f.state = a.pages[n - 1].state.clone()
     if a.pages[n - 1].kind == "feed" {
+        f.feed_days = !a.feed.channels && !page_shown(a)
         f.tabs = shown_words(a)
         f.state = if a.feed.channels { "ready" } else if !a.feed.out.is_empty() { "loading" } else if a.feed.failed { "failed" } else { "ready" }
     } else if a.pages[n - 1].kind == "history" {

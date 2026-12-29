@@ -94,8 +94,10 @@ fn following(channels: Vec<str>) -> App {
 }
 
 /// Answers one of several requests out; an empty body is a failure.
-fn answer(mut a: App, ask: Ask, body: str) {
-    a.event(Event { t: "answer", id: ask.id, ok: !body.is_empty() }, body)
+fn answer(mut a: App, ask: Ask, body: str) { answer_at(mut a, ask, body, 0) }
+
+fn answer_at(mut a: App, ask: Ask, body: str, now: u64) {
+    a.event(Event { t: "answer", id: ask.id, ok: !body.is_empty(), now }, body)
 }
 
 fn feed_answer(items: str) -> str {
@@ -361,14 +363,14 @@ test "the feed's words are all and the channels, and each shows its own" {
     """)
     tell(mut a, "tab", "0")
     let f = a.frame()
-    assert f.over && foot(f) == "*All Channels " && f.state == "loading" && f.asks.len() == 2
+    assert f.over && f.feed_days && foot(f) == "*All Channels " && f.state == "loading" && f.asks.len() == 2
     answer(mut a, f.asks[0], feed_answer(lockup_json("z", "1:00", "2 days ago")))
     answer(mut a, f.asks[1], feed_answer(lockup_json("a", "1:00", "1 day ago")))
     let all = a.frame()
     assert listed(all) == "[Today] a(1:00 · 10M views · 1 day ago) z(1:00 · 10M views · 2 days ago) " && all.videos[1].channel == "abc" && all.videos[2].channel == "Zed"
     tell(mut a, "tab", "1")
     let f = a.frame()
-    assert foot(f) == "All *Channels " && f.state == "ready" && f.page != all.page
+    assert !f.feed_days && foot(f) == "All *Channels " && f.state == "ready" && f.page != all.page
     assert f.videos.len() == 2 && f.videos[0].title == "abc" && f.videos[1].title == "Zed"
     tell(mut a, "play", "UCz")
     assert a.frame().head is .Some(h) && h.name == "Zed" && h.followed
@@ -382,23 +384,59 @@ test "the feed groups the same newest-first order by the phone's days" {
     let asks = a.frame().asks.clone()
     assert asks[0].url.contains("&$$fields=") && asks[0].body.contains("\"browseId\":\"UCa\",\"params\":\"$P_VIDEOS\"")
     // Answers come in any order; nothing shows until all are in.
-    answer(mut a, asks[2], feed_answer("${lockup_json("c1", "1:00", "3 hours ago")},${lockup_json("c2", "1:00", "1 month ago")}"))
-    answer(mut a, asks[1], feed_answer("${lockup_json("b1", "1:00", "1 day ago")},${lockup_json("b2", "1:00", "1 day ago")},${lockup_json("b3", "1:00", "4 days ago")}"))
+    answer_at(mut a, asks[2], feed_answer("${lockup_json("c1", "1:00", "3 hours ago")},${lockup_json("c2", "1:00", "1 month ago")}"), NOON)
+    answer_at(mut a, asks[1], feed_answer("${lockup_json("b1", "1:00", "1 day ago")},${lockup_json("b2", "1:00", "1 day ago")},${lockup_json("b3", "1:00", "4 weeks ago")}"), NOON)
     let f = a.frame()
     assert f.videos.is_empty() && f.state == "loading"
-    let live = lockup_json("a0", "LIVE", "").replace("\"LIVE\"", "\"LIVE\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"")
+    let badge = "\"LIVE\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\""
+    let live = lockup_json("a0", "LIVE", "").replace("\"LIVE\"", badge)
+    let aged = lockup_json("aged", "LIVE", "Started streaming 13 hours ago").replace("\"LIVE\"", badge)
     let soon = lockup_json("soon", "Upcoming", "Scheduled for 12/28/26")
-    let body = feed_answer("$live,$soon,${lockup_json("late", "1:00", "13 hours ago")},${lockup_json("a1", "1:00", "Streamed 1 day ago")},${lockup_json("a2", "1:00", "1 day ago")},${lockup_json("a3", "1:00", "1 year ago")}")
-    a.event(Event { t: "answer", id: asks[0].id, ok: true, now: NOON }, body)
+    let body = feed_answer("$live,$aged,$soon,${lockup_json("late", "1:00", "13 hours ago")},${lockup_json("a1", "1:00", "Streamed 1 day ago")},${lockup_json("a2", "1:00", "1 day ago")},${lockup_json("a3", "1:00", "1 year ago")}")
+    answer_at(mut a, asks[0], body, NOON)
     let f = a.frame()
     let order = ""
     for v in f.videos { order.push(if v.kind == "day" { "[${v.title}] " } else { "${v.id} " }) }
-    assert f.state == "ready" && order == "[Today] a0 soon c1 [Yesterday] late a1 b1 a2 b2 [December 20] b3 [November 24] c2 [December 24, 2025] a3 "
+    assert f.state == "ready" && order == "[Today] a0 aged soon c1 [Yesterday] late a1 b1 a2 b2 [November 26] b3 [November 24] c2 [December 24, 2025] a3 "
     assert f.videos[0].id == "day ${NOON / 86_400}" && f.videos[0].about.is_empty()
-    a.event(Event { t: "scrolled", now: NOON + 86_400 }, "")
+    assert f.videos[2].about.ends_with("Started streaming 13 hours ago")
+    a.event(Event { t: "shown", now: NOON + 86_400 }, "")
     let next = a.frame()
-    assert next.videos[0].title == "Today" && next.videos[1].id == "a0" && next.videos[2].id == "soon"
-    assert next.videos[3].id == f.videos[0].id && next.videos[3].title == "Yesterday" && next.videos[4].id == "c1"
+    assert next.asks.is_empty() && next.page == f.page && next.feed_days
+    assert next.videos[0].title == "Today" && next.videos[1].id == "a0" && next.videos[2].id == "aged" && next.videos[3].id == "soon"
+    assert next.videos[4].id == f.videos[0].id && next.videos[4].title == "Yesterday" && next.videos[5].id == "c1"
+}
+
+test "reply dates straddle midnight and a failed refresh keeps the older date" {
+    let a = following(["a", "b"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer_at(mut a, asks[0], feed_answer(lockup_json("a", "1:00", "1 day ago")), MIDNIGHT - 60)
+    answer_at(mut a, asks[1], feed_answer(lockup_json("b", "1:00", "1 day ago")), MIDNIGHT + 60)
+    let about = "(1:00 · 10M views · 1 day ago) "
+    assert listed(a.frame()) == "[Yesterday] b$about[December 22] a$about"
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    answer_at(mut a, asks[0], "", NOON + 2 * 86_400)
+    answer_at(mut a, asks[1], feed_answer(lockup_json("new", "1:00", "1 day ago")), NOON + 2 * 86_400)
+    assert listed(a.frame()) == "[Yesterday] new$about[December 22] a$about"
+}
+
+test "turning the clock back merges future releases into one Today heading" {
+    let a = following(["a"])
+    tell(mut a, "tab", "0")
+    let asks = a.frame().asks.clone()
+    let live = lockup_json("live", "LIVE", "").replace("\"LIVE\"", "\"LIVE\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE\"")
+    answer_at(mut a, asks[0], feed_answer("$live,${lockup_json("recent", "1:00", "5 minutes ago")},${lockup_json("old", "1:00", "1 day ago")}"), MIDNIGHT + 1200)
+    a.event(Event { t: "shown", now: MIDNIGHT - 2400 }, "")
+    let f = a.frame()
+    assert ids_of(f) == "day ${MIDNIGHT / 86_400 - 1} live recent old " && f.videos[0].title == "Today" && f.asks.is_empty()
+}
+
+test "a UTC age crosses midnight when the phone has sprung forward since release" {
+    // The phone is now UTC+1 and sprang forward at 01:00 UTC.
+    let e = Event { utc: .Some(MIDNIGHT + 9000), now: MIDNIGHT + 12_600 }
+    assert release_day(e, 10_800, { utc, _ => if utc < MIDNIGHT.to_i64() + 3600 { 0 } else { 3600 } }) == MIDNIGHT / 86_400 - 1
 }
 
 test "the feed's limit counts videos, not day headings" {

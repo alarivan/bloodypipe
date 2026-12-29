@@ -91,10 +91,11 @@ final class Brain: @unchecked Sendable {
     private func event(_ type: String, _ text: String = "", _ id: Int = 0, ok: Bool = false) -> Data {
         // Blood counts days as the phone does.
         // Blood takes no time before 1970, which a phone set wrong can give.
-        let now = Date(), local = max(0, Int(now.timeIntervalSince1970) + TimeZone.current.secondsFromGMT(for: now))
+        let now = Date(), utc = Int(now.timeIntervalSince1970)
+        let local = max(0, utc + TimeZone.current.secondsFromGMT(for: now))
         // A clock that goes on through the phone's sleep, for the sleep timer.
         let up = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000_000
-        return try! JSONSerialization.data(withJSONObject: ["t": type, "text": text, "id": id, "ok": ok, "now": local, "up": up] as [String: Any])
+        return try! JSONSerialization.data(withJSONObject: ["t": type, "text": text, "id": id, "ok": ok, "now": local, "utc": max(0, utc), "up": up] as [String: Any])
     }
 
     /// On Blood's thread.

@@ -206,7 +206,9 @@ fn again(mut a: App) {
 }
 
 /// The answer to a request of some page's, or of the feed's; to none when what asked is gone.
-fn arrived(mut a: App, id: u64, ok: bool, body: [u8]) {
+fn arrived(mut a: App, e: Event, body: [u8], offset: (i64, i64) -> i64) {
+    let id = e.id
+    let ok = e.ok
     for i in 0..a.pages.len() {
         if a.pages[i].asked != id { continue }
         a.pages[i].asked = 0
@@ -223,7 +225,7 @@ fn arrived(mut a: App, id: u64, ok: bool, body: [u8]) {
         fill(mut a, i, root)
         return
     }
-    gather(mut a, id, ok, body)
+    gather(mut a, e, body, offset)
 }
 
 fn fill(mut a: App, i: u64, root: std.json.Value) {
