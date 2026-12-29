@@ -120,8 +120,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneWillEnterForeground(_ scene: UIScene) {
         if let scene = scene as? UIWindowScene { compare(scene) }
         Picture.it.seen(true)
-        // Another day may have begun.
-        Brain.it.tell("shown")
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -131,5 +129,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Picture.it.seen(false)
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) { if Picture.it.superview is Page, screen?.prefersStatusBarHidden == true { Levels.full(true) } }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        // Another day may have begun, even during an interruption in the foreground.
+        Brain.it.tell("shown")
+        if Picture.it.superview is Page, screen?.prefersStatusBarHidden == true { Levels.full(true) }
+    }
 }
