@@ -168,10 +168,15 @@ import UIKit
     override func viewDidLoad() {
         super.viewDidLoad()
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(clockChanged), name: UIApplication.significantTimeChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillHideNotification, object: nil)
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         center.addObserver(self, selector: #selector(upright), name: UIDevice.orientationDidChangeNotification, object: nil)
+    }
+
+    @objc private func clockChanged() {
+        if frame?.feed_days == true, view.window?.windowScene?.activationState == .foregroundActive { Brain.it.tell("shown") }
     }
 
     /// Another screen takes this one's place: it finds the list where it was.

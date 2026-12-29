@@ -8,6 +8,7 @@ struct Frame: Decodable {
     let state: String
     let page: Int
     let over: Bool
+    let feed_days: Bool
     let head: Head?
     let tabs: [Tab]
     let lists: String

@@ -4,13 +4,16 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.Editable;
@@ -92,6 +95,12 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     };
     /** Whether a page lies over the search. */
     private boolean over;
+    private boolean feedDays;
+    private final BroadcastReceiver clockChanged = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (feedDays) Brain.it.tell("shown");
+        }
+    };
     /** What the history is filtered by; null on every other page. */
     private String find;
     /** Whether "forget all" waits to be tapped again. */
@@ -345,6 +354,11 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         page.setPopup(isInPictureInPictureMode());
         Playback.seen(true);
         Brain.it.watch(this);
+        IntentFilter clock = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        clock.addAction(Intent.ACTION_TIME_CHANGED);
+        clock.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(clockChanged, clock, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(clockChanged, clock);
         // Another day may have begun.
         Brain.it.tell("shown");
     }
@@ -368,6 +382,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
     }
 
     @Override protected void onStop() {
+        unregisterReceiver(clockChanged);
         upright().disable();
         stopped = true;
         // The sound goes on; a new theme or language leaves the picture too only for a moment.
@@ -412,6 +427,7 @@ public final class MainActivity extends Activity implements Brain.Screen, VideoP
         String now = frame.getString("query"), filter = frame.isNull("find") ? null : frame.getString("find");
         state = frame.getString("state");
         over = frame.getBoolean("over");
+        feedDays = frame.getBoolean("feed_days");
         asking = frame.getBoolean("asking");
         searches = frame.getBoolean("searches");
         held = frame.getBoolean("held");

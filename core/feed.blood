@@ -20,6 +20,9 @@ struct New {
     /// The channel's id.
     channel: str
     video: Video
+    age: u64
+    /// The local release day estimated from its reply; none for an undated card.
+    day: Option<u64>
     /// Its place among them all, the newest first.
     order: u64 = 0
 }
@@ -78,23 +81,27 @@ fn send_more(mut a: App) {
 }
 
 /// One channel's answer for the feed.
-fn gather(mut a: App, id: u64, ok: bool, body: [u8]) {
+fn gather(mut a: App, e: Event, body: [u8], offset: (i64, i64) -> i64) {
     let channel = ""
-    for o in a.feed.out { if o.id == id { channel = o.channel.clone() } }
+    for o in a.feed.out { if o.id == e.id { channel = o.channel.clone() } }
     if channel.is_empty() { return }
-    a.feed.out.retain({ o => o.id != id })
-    let root: std.json.Value = if ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
+    a.feed.out.retain({ o => o.id != e.id })
+    let root: std.json.Value = if e.ok { std.json.Value.parse_bytes(body) ?? .Null } else { .Null }
     if !root.is_null() {
         a.feed.answered = true
         // Without a Videos tab YouTube answers with another, which is not what is new.
         if open_tab(root) is .Some(t) && words(t, "endpoint.browseEndpoint.params").starts_with("EgZ2aWRlb3") {
             let found = Found {}
             collect(t, mut found)
-            for v in found.videos { a.feed.came.push(New { channel: channel.clone(), video: v.clone() }) }
+            for v in found.videos {
+                let age = age(v.about)
+                let day: Option<u64> = if age == 0 { .None } else { .Some(release_day(e, age, offset)) }
+                a.feed.came.push(New { channel: channel.clone(), video: v.clone(), age, day })
+            }
         }
     } else {
         // What it had stays.
-        for n in a.feed.videos { if n.channel == channel { a.feed.came.push(New { channel: channel.clone(), video: n.video.clone() }) } }
+        for n in a.feed.videos { if n.channel == channel { a.feed.came.push(n.clone()) } }
     }
     send_more(mut a)
     if !a.feed.out.is_empty() { return }
@@ -103,22 +110,31 @@ fn gather(mut a: App, id: u64, ok: bool, body: [u8]) {
     newest_first(mut a.feed.videos, a.saved.followed)
 }
 
+fn release_day(e: Event, age: u64, offset: (i64, i64) -> i64) -> u64 {
+    let .Some(utc) = e.utc else { return (e.now - std.num.min(e.now, age)) / 86_400 }
+    if age > utc { return 0 }
+    let release = (utc - age).to_i64()
+    let local = release + offset(release, e.now.to_i64() - utc.to_i64())
+    std.num.max(0, local).to_u64() / 86_400
+}
+
 /// By age as YouTube writes it; of the same age, the channels take turns, each in its own order.
 fn newest_first(mut all: Vec<New>, followed: Vec<Followed>) {
     let turns: Map<u64, u64> = Map.new()
     for n in mut all {
         let place: u64 = 0
         for i in 0..followed.len() { if followed[i].id == n.channel { place = i } }
-        let age = age(n.video.about)
-        let turn = turns.lookup(age * 10_000 + place) ?? 0
-        turns.insert(age * 10_000 + place, turn + 1)
-        n.order = (age * 10_000 + turn) * 10_000 + place
+        let key = n.age * 10_000 + place
+        let turn = turns.lookup(key) ?? 0
+        turns.insert(key, turn + 1)
+        n.order = (n.age * 10_000 + turn) * 10_000 + place
     }
     all.sort_by_key({ n => n.order })
 }
 
 /// How long ago "… Streamed 3 hours ago" says, in seconds. What is on now or still to come has no age.
 fn age(about: str) -> u64 {
+    if about == "Live" || about.starts_with("Live · ") { return 0 }
     let w = std.text.split_whitespace(about)
     let n = w.len()
     if n < 3 || w[n - 1] != "ago" { return 0 }
@@ -168,14 +184,28 @@ fn feed_rows(a: App) -> Vec<Video> {
         out.sort_by({ x, y => std.text.cmp(x.title.lower(), y.title.lower()) })
         return out
     }
-    for n in a.feed.videos {
-        if out.len() >= FEED { break }
-        for f in a.saved.followed {
-            if f.id != n.channel { continue }
-            let v = n.video.clone()
-            v.channel = f.name.clone()
-            out.push(move v)
+    let today = a.now / 86_400
+    // Choose the same newest videos before grouping their possibly differently dated replies.
+    let shown: Vec<(u64, u64, u64)> = []
+    for i in 0..a.feed.videos.len() {
+        if shown.len() >= FEED { break }
+        let n: view New = a.feed.videos[i]
+        for j in 0..a.saved.followed.len() {
+            if a.saved.followed[j].id != n.channel { continue }
+            shown.push((std.num.min(n.day ?? today, today), i, j))
+            break
         }
+    }
+    shown.sort_by_key({ row => today - row.0 })
+    let day: u64 = 0
+    for (released, i, j) in shown {
+        if out.is_empty() || released != day {
+            day = released
+            out.push(Video { kind: "day", id: "day $day", title: day_name(day, today) })
+        }
+        let v = a.feed.videos[i].video.clone()
+        v.channel = a.saved.followed[j].name.clone()
+        out.push(move v)
     }
     out
 }
