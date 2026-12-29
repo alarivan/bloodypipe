@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key><string>Bloodypipe</string>
-    <key>CFBundleShortVersionString</key><string>1.9</string>
-    <key>CFBundleVersion</key><string>10</string>
+    <key>CFBundleShortVersionString</key><string>1.10</string>
+    <key>CFBundleVersion</key><string>11</string>
     <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
     <key>NSExtension</key>
     <dict>
