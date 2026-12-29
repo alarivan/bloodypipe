@@ -16,8 +16,8 @@ android {
         applicationId = "app.bloodypipe"
         minSdk = 30
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.10-beta1"
+        versionCode = 14
+        versionName = "1.10"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets["main"].apply {
