@@ -89,7 +89,9 @@ final class Brain {
             step("{\"t\":\"start\",\"text\":" + JSONObject.quote(read("saved.json")) + ",\"ok\":" + Hand.isNew(app) + "}", NOTHING);
             tell("history", read("history.json"));
             tell("playlists", read("playlists.json"));
-            tell("downloads", read("downloads.json"));
+            String downloads = read("downloads.json");
+            Pictures.restore(downloads);
+            tell("downloads", downloads);
             // Downloads wait until it is known what the network is.
             Playback.watch(app);
         }

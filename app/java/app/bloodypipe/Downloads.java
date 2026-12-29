@@ -60,8 +60,8 @@ final class Downloads {
         stop.set(true);
         if (want.isEmpty()) return;
         AtomicBoolean mine = stop = new AtomicBoolean();
-        CompletableFuture<Void> artwork = Pictures.keep(fetch.optString("image"));
-        work.execute(() -> get(app, fetch, mine, artwork));
+        CompletableFuture<Void> markerAttempted = Pictures.keep(fetch.optString("image"));
+        work.execute(() -> get(app, fetch, mine, markerAttempted));
     }
 
     /** Does an errand that needs no screen; false for the others. */
@@ -123,7 +123,7 @@ final class Downloads {
         if (all != null) for (File f : all) f.delete();
     }
 
-    private static void get(Context app, JSONObject fetch, AtomicBoolean stop, CompletableFuture<Void> artwork) {
+    private static void get(Context app, JSONObject fetch, AtomicBoolean stop, CompletableFuture<Void> markerAttempted) {
         long id = fetch.optLong("id");
         JSONArray parts = fetch.optJSONArray("parts");
         File folder = pieces(app);
@@ -158,7 +158,7 @@ final class Downloads {
             Brain.it.tell("got", Long.toString(got[0]), id);
             Uri made = Store.save(app, fetch, files, mark(folder, id), stop);
             if (made == null) return;
-            artwork.join();
+            markerAttempted.join();
             Brain.it.tell("kept", made.toString(), id);
             if (!MainActivity.isFront()) Downloader.done(app, id, fetch.optString("title"));
             drop(folder, id);

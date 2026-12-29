@@ -11,6 +11,10 @@ import android.util.LruCache;
 import android.view.View;
 import android.widget.ImageView;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.File;
@@ -24,7 +28,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -47,6 +53,8 @@ final class Pictures {
     // Disk thread only, so a cache hit never waits for a network request.
     private static final Map<String, Request> loading = new HashMap<>();
     private static final Map<String, Waiter> keeping = new HashMap<>();
+    // Written on disk; on bind, the main thread only checks whether a pin still needs repair.
+    private static final Set<String> needsPin = ConcurrentHashMap.newKeySet();
     private static PictureDisk files;
     private static File kept;
 
@@ -68,27 +76,54 @@ final class Pictures {
         return new File(kept, Integer.toHexString(url.hashCode()));
     }
 
-    /** Ready when the repair marker is on disk, without waiting for the picture itself. */
+    /** The saved download is the repair intent if even a marker could not be written. */
+    static void restore(String saved) {
+        if (saved.isEmpty()) return;
+        disk.execute(() -> {
+            try {
+                JSONArray rows = new JSONObject(saved).optJSONArray("list");
+                if (rows == null) return;
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null || !row.optString("state").equals("done")) continue;
+                    String url = row.optString("image");
+                    if (!url.isEmpty()) needsPin.add(url);
+                }
+            } catch (JSONException ignored) {
+                // Blood handles a damaged downloads file.
+            }
+        });
+    }
+
+    /** Completes after the marker attempt, not after the image or a guarantee of durability. */
     static CompletableFuture<Void> keep(String url) {
-        CompletableFuture<Void> marked = new CompletableFuture<>();
-        if (url.isEmpty()) marked.complete(null);
+        CompletableFuture<Void> attempted = new CompletableFuture<>();
+        if (url.isEmpty()) attempted.complete(null);
         else disk.execute(() -> {
             String name = PictureDisk.name(url);
             File file = new File(kept, name);
-            if (!file.exists() && !legacy(url).exists()) PictureDisk.write(file, PictureDisk.EMPTY, null);
-            marked.complete(null);
+            if (!file.exists() && !legacy(url).exists() && !PictureDisk.write(file, PictureDisk.EMPTY, null)) needsPin.add(url);
+            attempted.complete(null);
             if (keeping.containsKey(url) || local(url, name) != null) return;
             Waiter pin = new Waiter();
             keeping.put(url, pin);
             request(url, name, pin, reply -> keeping.remove(url));
         });
-        return marked;
+        return attempted;
+    }
+
+    /** Even a memory hit can still need to copy the list's artwork into retained storage. */
+    static void repin(String url) {
+        if (needsPin.contains(url)) disk.execute(() -> {
+            if (needsPin.contains(url)) local(url, PictureDisk.name(url));
+        });
     }
 
     static void drop(String url) {
         disk.execute(() -> {
             Waiter pin = keeping.remove(url);
             if (pin != null) pin.leave();
+            needsPin.remove(url);
             new File(kept, PictureDisk.name(url)).delete();
             legacy(url).delete();
         });
@@ -107,9 +142,14 @@ final class Pictures {
         still.setImageBitmap(frame);
     }
 
+    static void recycle(ImageView view) {
+        if (view != null && view.getTag() instanceof Binding binding) binding.scrap();
+    }
+
     /** Stops serving the old binding; a shared request still serves its other rows or download. */
     static void release(ImageView view) {
         if (view == null || !(view.getTag() instanceof Binding binding)) return;
+        binding.reclaim();
         view.removeOnAttachStateChangeListener(binding);
         view.setTag(null);
         binding.stop();
@@ -121,6 +161,7 @@ final class Pictures {
         if (other.equals(url)) other = "";
         boolean night = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         if (view.getTag() instanceof Binding old && old.url.equals(url) && old.other.equals(other) && old.night == night) {
+            old.reclaim();
             if (view.isAttachedToWindow()) old.start(view);
             return;
         }
@@ -159,6 +200,7 @@ final class Pictures {
         final boolean night;
         // Main thread only.
         Waiter current;
+        Runnable recycled;
         boolean complete;
         Bitmap shown;
 
@@ -175,6 +217,23 @@ final class Pictures {
 
         @Override public void onViewDetachedFromWindow(View view) {
             stop();
+        }
+
+        void scrap() {
+            if (recycled != null) return;
+            // ListView scraps visible rows during layout before asking the adapter for them again.
+            recycled = () -> {
+                recycled = null;
+                ImageView target = view.get();
+                if (target != null && target.getTag() == this) release(target);
+            };
+            main.post(recycled);
+        }
+
+        void reclaim() {
+            if (recycled == null) return;
+            main.removeCallbacks(recycled);
+            recycled = null;
         }
 
         void stop() {
@@ -252,18 +311,22 @@ final class Pictures {
         File file = new File(kept, name), old = legacy(url), list = files.file(name);
         Bitmap image = from(file);
         if (image == null) image = from(old);
-        if (image == null) {
+        if (image != null) needsPin.remove(url);
+        else {
             image = from(list);
             if (image == null) files.discard(list);
-            else repair(file, old, null, list);
+            else repair(url, file, old, null, list);
         }
         if (image != null) cache.put(url, image);
         return image;
     }
 
-    private static void repair(File file, File old, byte[] bytes, File from) {
-        // An empty marker and a damaged retained file are both replaced only by a valid picture.
-        if ((file.exists() || old.exists()) && PictureDisk.write(file, bytes, from)) old.delete();
+    private static void repair(String url, File file, File old, byte[] bytes, File from) {
+        if (!needsPin.contains(url) && !file.exists() && !old.exists()) return;
+        if (PictureDisk.write(file, bytes, from)) {
+            needsPin.remove(url);
+            old.delete();
+        } else needsPin.add(url);
     }
 
     private static void request(String url, String name, Waiter waiter, Consumer<Reply> answer) {
@@ -313,7 +376,7 @@ final class Pictures {
             loading.remove(url);
             if (reply.image() != null) {
                 files.save(name, reply.bytes());
-                repair(new File(kept, name), legacy(url), reply.bytes(), null);
+                repair(url, new File(kept, name), legacy(url), reply.bytes(), null);
                 cache.put(url, reply.image());
             } else if (reply.missing()) files.save(name + ".missing", PictureDisk.EMPTY);
             for (Waiter waiter : waiters) {

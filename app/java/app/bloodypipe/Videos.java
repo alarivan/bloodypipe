@@ -263,8 +263,8 @@ final class Videos extends BaseAdapter {
 
     static void recycle(View row) {
         if (row instanceof LinearLayout line && line.getTag() instanceof String) {
-            for (int i = 0; i < line.getChildCount(); i++) Pictures.release(line.getChildAt(i).findViewById(R.id.image));
-        } else Pictures.release(row.findViewById(R.id.image));
+            for (int i = 0; i < line.getChildCount(); i++) Pictures.recycle(line.getChildAt(i).findViewById(R.id.image));
+        } else Pictures.recycle(row.findViewById(R.id.image));
     }
 
     private View videosBeside(int i, LinearLayout line, ViewGroup list) {
@@ -312,7 +312,8 @@ final class Videos extends BaseAdapter {
         if (view instanceof Row) line.setMaxLines(video.optString("kind").equals("halted") ? Integer.MAX_VALUE : 1);
         write(line, about);
         ImageView image = view.findViewById(R.id.image);
-        String large = video.optString("large"), small = video.optString("image");
+        String large = video.optString("large"), small = video.optString("image"), kind = video.optString("kind");
+        if (kind.equals("file")) Pictures.repin(small);
         Pictures.show(image, large.isEmpty() ? small : large, small);
         view.setActivated(video.optBoolean("mark"));
         // So a screen reader says it.
@@ -321,7 +322,6 @@ final class Videos extends BaseAdapter {
         view.setTranslationY(0);
         view.setAlpha(1);
         if (image instanceof Thumbnail picture) picture.seen(video.optInt("seen"));
-        String kind = video.optString("kind");
         if (view instanceof Row row) {
             boolean drag = video.optBoolean("drag"), playlist = kind.equals("playlist") || kind.equals("mine");
             row.findViewById(R.id.handle).setVisibility(drag ? View.VISIBLE : View.GONE);
