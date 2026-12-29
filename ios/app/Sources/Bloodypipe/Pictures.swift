@@ -7,6 +7,7 @@ import UIKit
 @MainActor enum Pictures {
     private static let disk = PictureDisk()
     private static var keeping: [String: Task<Void, Never>] = [:]
+    private static var loading: [String: Task<Answer, Never>] = [:]
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.totalCostLimit = 96 << 20
@@ -25,7 +26,7 @@ import UIKit
     static func keep(_ url: String) {
         guard !url.isEmpty, keeping[url] == nil else { return }
         keeping[url] = Task {
-            if await !disk.keep(url), let (data, _) = await ask(url) { await disk.keep(url, data) }
+            if case .image(let file) = await load(url), file.source != .kept { await disk.keep(file.data, url) }
             if !Task.isCancelled { keeping[url] = nil }
         }
     }
@@ -37,26 +38,47 @@ import UIKit
 
     /// The picture as it is.
     static func fetch(_ url: String, _ done: @escaping @MainActor (UIImage?) -> Void) {
-        Task { done(await picture(url)) }
-    }
-
-    private static func ask(_ url: String) async -> (Data, UIImage)? {
-        guard !Task.isCancelled, let address = URL(string: url),
-              let (data, response) = try? await net.data(from: address),
-              (response as? HTTPURLResponse)?.statusCode == 200, let image = UIImage(data: data) else { return nil }
-        return (data, image)
-    }
-
-    private static func picture(_ url: String, or other: String = "") async -> UIImage? {
-        guard !Task.isCancelled, !url.isEmpty else { return nil }
-        if let image = await disk.read(url, or: other) { return image }
-        if let (data, image) = await ask(url) {
-            await disk.save(data, url)
-            return image
+        Task {
+            if case .image(let file) = await load(url) { done(file.image) } else { done(nil) }
         }
-        guard !other.isEmpty, other != url, let image = await picture(other) else { return nil }
-        await disk.remember(url, or: other)
-        return image
+    }
+
+    private enum Answer { case image(PictureFile), missing, failed }
+
+    private static func load(_ url: String) async -> Answer {
+        guard !Task.isCancelled, !url.isEmpty else { return .failed }
+        if let task = loading[url] { return await task.value }
+        // The request belongs to the cache, not any one row that may scroll off while waiting.
+        let task = Task<Answer, Never> {
+            defer { loading[url] = nil }
+            if let file = await disk.read(url) { return .image(file) }
+            guard let address = URL(string: url), let (data, response) = try? await net.data(from: address),
+                  let status = (response as? HTTPURLResponse)?.statusCode else { return .failed }
+            if status == 404 || status == 410 { return .missing }
+            guard status == 200, let image = UIImage(data: data) else { return .failed }
+            await disk.save(data, url)
+            return .image(PictureFile(data: data, image: image, source: .network))
+        }
+        loading[url] = task
+        return await task.value
+    }
+
+    private static func picture(_ url: String, or other: String) async -> (file: PictureFile, stable: Bool)? {
+        let alternate = !other.isEmpty && other != url
+        var known = false
+        if alternate, await disk.remembers(url, or: other) {
+            known = true
+            if let file = await disk.read(url) { return (file, true) }
+            if case .image(let file) = await load(other) { return (file, true) }
+        }
+        let answer = await load(url)
+        if case .image(let file) = answer { return (file, true) }
+        guard alternate, !known, case .image(let file) = await load(other) else { return nil }
+        if case .missing = answer {
+            await disk.remember(url, or: other)
+            return (file, true)
+        }
+        return (file, false)
     }
 
     /// Shows the picture at `url`, or `other` where there is none; `night` mutes it more.
@@ -68,20 +90,29 @@ import UIKit
         view.coming?.cancel()
         view.coming = nil
         view.image = cache.object(forKey: key as NSString)
-        guard view.image == nil, !url.isEmpty else { return }
+        if view.image != nil { view.alpha = view.strength; return }
+        guard !url.isEmpty else { return }
         view.coming = Task { [weak view] in
-            let image = await picture(url, or: other)
+            let result = await picture(url, or: other)
             guard !Task.isCancelled else { return }
-            guard let image else {
+            guard let (file, stable) = result else {
                 // Asked for again the next time the row is shown.
                 view?.shown = ""
                 return
             }
+            let image = file.image
             let made = await Task.detached { mute(image, night) }.value
-            cache.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
+            if stable {
+                cache.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
+            }
             guard !Task.isCancelled, let view, view.image == nil else { return }
-            view.image = made
+            if file.source != .network {
+                view.alpha = view.strength
+                view.image = made
+                return
+            }
             view.alpha = 0
+            view.image = made
             UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { view.alpha = view.strength }
         }
     }
@@ -102,6 +133,13 @@ import UIKit
     }
 }
 
+private struct PictureFile {
+    enum Source { case kept, list, network }
+    let data: Data
+    let image: UIImage
+    let source: Source
+}
+
 private actor PictureDisk {
     private let files = FileManager.default
     private let folder = URL.cachesDirectory.appending(path: "pictures")
@@ -109,42 +147,60 @@ private actor PictureDisk {
     private let kept = URL.applicationSupportDirectory.appending(path: "pictures")
     private let limit = 256 << 20
     private var used: Int?
+    private var repairing: Set<String> = []
 
     private func name(_ url: String) -> String {
         SHA256.hash(data: Data(url.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func image(_ name: String) -> UIImage? {
-        for place in [kept, folder] {
-            if let data = try? Data(contentsOf: place.appending(path: name)), let image = UIImage(data: data) { return image }
-        }
+    private func read(_ name: String, from source: PictureFile.Source) -> PictureFile? {
+        let file = (source == .kept ? kept : folder).appending(path: name)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let image = UIImage(data: data) { return PictureFile(data: data, image: image, source: source) }
+        if source == .kept { repairing.insert(name) }
+        if (try? files.removeItem(at: file)) != nil, source == .list { used = nil }
         return nil
     }
 
-    func read(_ url: String, or other: String) -> UIImage? {
-        if let image = image(name(url)) { return image }
-        guard !other.isEmpty, other != url, files.fileExists(atPath: folder.appending(path: choice(url, other)).path) else { return nil }
-        return image(name(other))
+    func read(_ url: String) -> PictureFile? {
+        let name = name(url)
+        if let file = read(name, from: .kept) { return file }
+        guard let file = read(name, from: .list) else { return nil }
+        if repairing.contains(name) { retain(file.data, as: name) }
+        return file
     }
 
     // Remember which pair fell back, so a new primary address still gets its own chance.
     private func choice(_ url: String, _ other: String) -> String { name("\(url)\n\(other)") + ".fallback" }
     func remember(_ url: String, or other: String) { write(Data(), as: choice(url, other)) }
-    func save(_ data: Data, _ url: String) { write(data, as: name(url)) }
-
-    @discardableResult func keep(_ url: String, _ data: Data? = nil) -> Bool {
-        guard !Task.isCancelled else { return false }
-        let name = name(url), file = kept.appending(path: name)
-        if files.fileExists(atPath: file.path) { return true }
-        do {
-            try files.createDirectory(at: kept, withIntermediateDirectories: true)
-            if let data { try data.write(to: file, options: .atomic) }
-            else { try files.copyItem(at: folder.appending(path: name), to: file) }
-            return true
-        } catch { return false }
+    func remembers(_ url: String, or other: String) -> Bool {
+        files.fileExists(atPath: folder.appending(path: choice(url, other)).path)
     }
 
-    func drop(_ url: String) { try? files.removeItem(at: kept.appending(path: name(url))) }
+    func save(_ data: Data, _ url: String) {
+        let name = name(url)
+        write(data, as: name)
+        if repairing.contains(name) { retain(data, as: name) }
+    }
+
+    func keep(_ data: Data, _ url: String) {
+        guard !Task.isCancelled else { return }
+        retain(data, as: name(url))
+    }
+
+    private func retain(_ data: Data, as name: String) {
+        do {
+            try files.createDirectory(at: kept, withIntermediateDirectories: true)
+            try data.write(to: kept.appending(path: name), options: .atomic)
+            repairing.remove(name)
+        } catch { }
+    }
+
+    func drop(_ url: String) {
+        let name = name(url)
+        repairing.remove(name)
+        try? files.removeItem(at: kept.appending(path: name))
+    }
 
     private func entries() -> [(file: URL, size: Int, date: Date)] {
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
