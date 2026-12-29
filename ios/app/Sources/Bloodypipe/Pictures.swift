@@ -7,7 +7,7 @@ import UIKit
 @MainActor enum Pictures {
     private static let disk = PictureDisk()
     private static var keeping: [String: Task<Void, Never>] = [:]
-    private static var loading: [String: Task<Answer, Never>] = [:]
+    private static var loading: [String: Flight] = [:]
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.totalCostLimit = 96 << 20
@@ -44,23 +44,46 @@ import UIKit
     }
 
     private enum Answer { case image(PictureFile), missing, failed }
+    private struct Flight {
+        let task: Task<Void, Never>
+        var waiters: [UUID: CheckedContinuation<Answer, Never>]
+    }
 
     private static func load(_ url: String) async -> Answer {
         guard !Task.isCancelled, !url.isEmpty else { return .failed }
-        if let task = loading[url] { return await task.value }
-        // The request belongs to the cache, not any one row that may scroll off while waiting.
-        let task = Task<Answer, Never> {
-            defer { loading[url] = nil }
-            if let file = await disk.read(url) { return .image(file) }
-            guard let address = URL(string: url), let (data, response) = try? await net.data(from: address),
-                  let status = (response as? HTTPURLResponse)?.statusCode else { return .failed }
-            if status == 404 || status == 410 { return .missing }
-            guard status == 200, let image = UIImage(data: data) else { return .failed }
-            await disk.save(data, url)
-            return .image(PictureFile(data: data, image: image, source: .network))
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { done in
+                guard !Task.isCancelled else { done.resume(returning: .failed); return }
+                if loading[url] != nil {
+                    loading[url]?.waiters[id] = done
+                    return
+                }
+                let task = Task {
+                    let answer = await request(url)
+                    // A cancelled flight may already have been replaced by a new one.
+                    guard !Task.isCancelled, let flight = loading.removeValue(forKey: url) else { return }
+                    for waiter in flight.waiters.values { waiter.resume(returning: answer) }
+                }
+                loading[url] = Flight(task: task, waiters: [id: done])
+            }
+        } onCancel: {
+            Task { @MainActor in
+                guard let waiter = loading[url]?.waiters.removeValue(forKey: id) else { return }
+                if loading[url]?.waiters.isEmpty == true { loading.removeValue(forKey: url)?.task.cancel() }
+                waiter.resume(returning: .failed)
+            }
         }
-        loading[url] = task
-        return await task.value
+    }
+
+    private static func request(_ url: String) async -> Answer {
+        if let file = await disk.read(url) { return .image(file) }
+        guard !Task.isCancelled, let address = URL(string: url), let (data, response) = try? await net.data(from: address),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return .failed }
+        if status == 404 || status == 410 { return .missing }
+        guard status == 200, let image = UIImage(data: data) else { return .failed }
+        await disk.save(data, url)
+        return .image(PictureFile(data: data, image: image, source: .network))
     }
 
     private static func picture(_ url: String, or other: String) async -> (file: PictureFile, stable: Bool)? {
@@ -84,20 +107,30 @@ import UIKit
     /// Shows the picture at `url`, or `other` where there is none; `night` mutes it more.
     static func show(_ view: Pictured, _ url: String, or other: String = "", night: Bool) {
         let key = "\(url)\n\(other) \(night)"
-        guard view.shown != key else { return }
+        let same = view.shown == key
+        guard !same || view.tryAgain else { return }
         // The row may show another video by the time this one's picture comes.
         view.shown = key
+        view.tryAgain = false
         view.coming?.cancel()
         view.coming = nil
-        view.image = cache.object(forKey: key as NSString)
-        if view.image != nil { view.alpha = view.strength; return }
+        if let image = cache.object(forKey: key as NSString) {
+            view.alpha = view.strength
+            view.image = image
+            return
+        }
+        if !same { view.image = nil }
         guard !url.isEmpty else { return }
         view.coming = Task { [weak view] in
+            defer { if !Task.isCancelled { view?.coming = nil } }
             let result = await picture(url, or: other)
             guard !Task.isCancelled else { return }
             guard let (file, stable) = result else {
-                // Asked for again the next time the row is shown.
-                view?.shown = ""
+                view?.tryAgain = true
+                return
+            }
+            if !stable, view?.image != nil {
+                view?.tryAgain = true
                 return
             }
             let image = file.image
@@ -105,8 +138,9 @@ import UIKit
             if stable {
                 cache.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
             }
-            guard !Task.isCancelled, let view, view.image == nil else { return }
-            if file.source != .network {
+            guard !Task.isCancelled, let view else { return }
+            view.tryAgain = !stable
+            if file.source != .network || view.image != nil {
                 view.alpha = view.strength
                 view.image = made
                 return
@@ -147,31 +181,31 @@ private actor PictureDisk {
     private let kept = URL.applicationSupportDirectory.appending(path: "pictures")
     private let limit = 256 << 20
     private var used: Int?
-    private var repairing: Set<String> = []
 
     private func name(_ url: String) -> String {
         SHA256.hash(data: Data(url.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func read(_ name: String, from source: PictureFile.Source) -> PictureFile? {
-        let file = (source == .kept ? kept : folder).appending(path: name)
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        if let image = UIImage(data: data) { return PictureFile(data: data, image: image, source: source) }
-        if source == .kept { repairing.insert(name) }
-        if (try? files.removeItem(at: file)) != nil, source == .list { used = nil }
-        return nil
-    }
-
     func read(_ url: String) -> PictureFile? {
         let name = name(url)
-        if let file = read(name, from: .kept) { return file }
-        guard let file = read(name, from: .list) else { return nil }
-        if repairing.contains(name) { retain(file.data, as: name) }
-        return file
+        let pinned = try? Data(contentsOf: kept.appending(path: name))
+        if let pinned, !pinned.isEmpty {
+            if let image = UIImage(data: pinned) { return PictureFile(data: pinned, image: image, source: .kept) }
+            // An empty retained file asks for repair even if the app ends before the network comes back.
+            retain(Data(), as: name)
+        }
+        let file = folder.appending(path: name)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let image = UIImage(data: data) else {
+            if (try? files.removeItem(at: file)) != nil { used = nil }
+            return nil
+        }
+        if pinned != nil { retain(data, as: name) }
+        return PictureFile(data: data, image: image, source: .list)
     }
 
-    // Remember which pair fell back, so a new primary address still gets its own chance.
-    private func choice(_ url: String, _ other: String) -> String { name("\(url)\n\(other)") + ".fallback" }
+    // The old .fallback files could also record a temporary failure.
+    private func choice(_ url: String, _ other: String) -> String { name("\(url)\n\(other)") + ".missing" }
     func remember(_ url: String, or other: String) { write(Data(), as: choice(url, other)) }
     func remembers(_ url: String, or other: String) -> Bool {
         files.fileExists(atPath: folder.appending(path: choice(url, other)).path)
@@ -180,7 +214,8 @@ private actor PictureDisk {
     func save(_ data: Data, _ url: String) {
         let name = name(url)
         write(data, as: name)
-        if repairing.contains(name) { retain(data, as: name) }
+        let file = kept.appending(path: name)
+        if (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 0 { retain(data, as: name) }
     }
 
     func keep(_ data: Data, _ url: String) {
@@ -192,15 +227,10 @@ private actor PictureDisk {
         do {
             try files.createDirectory(at: kept, withIntermediateDirectories: true)
             try data.write(to: kept.appending(path: name), options: .atomic)
-            repairing.remove(name)
         } catch { }
     }
 
-    func drop(_ url: String) {
-        let name = name(url)
-        repairing.remove(name)
-        try? files.removeItem(at: kept.appending(path: name))
-    }
+    func drop(_ url: String) { try? files.removeItem(at: kept.appending(path: name(url))) }
 
     private func entries() -> [(file: URL, size: Int, date: Date)] {
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
@@ -238,7 +268,8 @@ private actor PictureDisk {
 
 /// A view that shows one of the pictures.
 class Pictured: UIImageView {
-    fileprivate(set) var shown = ""
+    fileprivate var shown = ""
+    fileprivate var tryAgain = false
     fileprivate var coming: Task<Void, Never>?
     /// How clearly it is seen once it is there.
     var strength: CGFloat = 1 { didSet { if strength != oldValue { alpha = strength } } }
@@ -253,6 +284,8 @@ class Pictured: UIImageView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    deinit { coming?.cancel() }
 }
 
 /// A video's picture, with a thin line at its foot for how much of it was watched.
