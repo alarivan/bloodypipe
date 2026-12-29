@@ -261,6 +261,12 @@ final class Videos extends BaseAdapter {
         return row;
     }
 
+    static void recycle(View row) {
+        if (row instanceof LinearLayout line && line.getTag() instanceof String) {
+            for (int i = 0; i < line.getChildCount(); i++) Pictures.release(line.getChildAt(i).findViewById(R.id.image));
+        } else Pictures.release(row.findViewById(R.id.image));
+    }
+
     private View videosBeside(int i, LinearLayout line, ViewGroup list) {
         // One made for another layout holds other cells.
         if (line == null || !layout.equals(line.getTag()) || line.getChildCount() != across) {
@@ -281,7 +287,10 @@ final class Videos extends BaseAdapter {
             View cell = line.getChildAt(k);
             int at = starts[i] + k;
             cell.setVisibility(at < starts[i + 1] ? View.VISIBLE : View.INVISIBLE);
-            if (at >= starts[i + 1]) continue;
+            if (at >= starts[i + 1]) {
+                Pictures.release(cell.findViewById(R.id.image));
+                continue;
+            }
             JSONObject video = row(at);
             ((TextView) cell.findViewById(R.id.title)).setText(video.optString("title"));
             fill(cell, video, at);

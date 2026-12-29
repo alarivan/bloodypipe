@@ -18,13 +18,15 @@ final class PictureDisk {
     private static final String PART = ".part";
     private final File folder;
     private final long limit;
-    private long used = -1;
+    private long used;
 
     private record Entry(File file, long size, long date) {}
 
     PictureDisk(File folder, long limit) {
         this.folder = folder;
         this.limit = limit;
+        cleanPart(folder);
+        prune(null);
     }
 
     static String name(String url) {
@@ -41,7 +43,9 @@ final class PictureDisk {
     }
 
     void discard(File file) {
-        if (file.delete()) used = -1;
+        if (!file.isFile()) return;
+        long size = cost(file.length());
+        if (file.delete()) used -= size;
     }
 
     void save(String name, byte[] data) {
@@ -49,32 +53,40 @@ final class PictureDisk {
         if (size > limit) return;
         File file = file(name);
         long old = file.isFile() ? cost(file.length()) : 0;
-        if (used < 0 || used - old + size > limit) {
-            used = 0;
-            List<Entry> all = new ArrayList<>();
-            File[] onDisk = folder.listFiles();
-            if (onDisk != null) for (File entry : onDisk) {
-                if (entry.getName().equals(PART)) continue;
-                long bytes = cost(entry.length());
-                used += bytes;
-                all.add(new Entry(entry, bytes, entry.lastModified()));
-            }
-            if (used - old + size > limit) {
-                // Leave a little room so a full cache does not have to scan on every write.
-                long target = Math.max(size, limit - (limit >> 4));
-                all.sort(Comparator.comparingLong(Entry::date));
-                for (Entry entry : all) {
-                    if (!entry.file().equals(file) && entry.file().delete()) used -= entry.size();
-                    if (used - old + size <= target) break;
-                }
-            }
+        // Install first: a failed or interrupted write must not evict anything.
+        if (!write(file, data, null)) return;
+        used += size - old;
+        if (used > limit) prune(file);
+    }
+
+    private void prune(File newest) {
+        used = 0;
+        File[] onDisk = folder.listFiles();
+        if (onDisk == null) return;
+        List<Entry> all = new ArrayList<>(onDisk.length);
+        for (File entry : onDisk) {
+            if (!entry.isFile() || entry.getName().equals(PART)) continue;
+            long bytes = cost(entry.length());
+            used += bytes;
+            if (!entry.equals(newest)) all.add(new Entry(entry, bytes, entry.lastModified()));
         }
-        if (used - old + size <= limit && write(file, data, null)) used += size - old;
+        if (used <= limit) return;
+        // Leave a little room so a full cache does not have to scan on every write.
+        long target = Math.max(newest == null ? 0 : cost(newest.length()), limit - (limit >> 4));
+        all.sort(Comparator.comparingLong(Entry::date));
+        for (Entry entry : all) {
+            if (entry.file().delete()) used -= entry.size();
+            if (used <= target) break;
+        }
     }
 
     private static long cost(long size) {
         // Even an empty marker uses space on disk.
-        return Math.max(4096, size);
+        return Math.max(4096, (size + 4095) & ~4095L);
+    }
+
+    static void cleanPart(File folder) {
+        new File(folder, PART).delete();
     }
 
     /** Writes beside the destination so an interrupted write leaves the old picture alone. */

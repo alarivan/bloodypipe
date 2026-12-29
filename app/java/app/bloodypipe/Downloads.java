@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -59,8 +60,8 @@ final class Downloads {
         stop.set(true);
         if (want.isEmpty()) return;
         AtomicBoolean mine = stop = new AtomicBoolean();
-        Pictures.keep(fetch.optString("image"));
-        work.execute(() -> get(app, fetch, mine));
+        CompletableFuture<Void> artwork = Pictures.keep(fetch.optString("image"));
+        work.execute(() -> get(app, fetch, mine, artwork));
     }
 
     /** Does an errand that needs no screen; false for the others. */
@@ -122,7 +123,7 @@ final class Downloads {
         if (all != null) for (File f : all) f.delete();
     }
 
-    private static void get(Context app, JSONObject fetch, AtomicBoolean stop) {
+    private static void get(Context app, JSONObject fetch, AtomicBoolean stop, CompletableFuture<Void> artwork) {
         long id = fetch.optLong("id");
         JSONArray parts = fetch.optJSONArray("parts");
         File folder = pieces(app);
@@ -157,6 +158,7 @@ final class Downloads {
             Brain.it.tell("got", Long.toString(got[0]), id);
             Uri made = Store.save(app, fetch, files, mark(folder, id), stop);
             if (made == null) return;
+            artwork.join();
             Brain.it.tell("kept", made.toString(), id);
             if (!MainActivity.isFront()) Downloader.done(app, id, fetch.optString("title"));
             drop(folder, id);

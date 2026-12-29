@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
+import android.view.View;
 import android.widget.ImageView;
 
 import java.io.ByteArrayOutputStream;
@@ -21,13 +22,14 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.BiConsumer;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** Thumbnails: kept on disk and shown a little muted, so they sit quietly on the water. */
@@ -39,52 +41,57 @@ final class Pictures {
         }
     };
     private static final ExecutorService disk = Executors.newSingleThreadExecutor();
-    private static final ExecutorService net = Executors.newFixedThreadPool(6);
+    private static final ThreadPoolExecutor net = new ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+    private static final ExecutorService disconnects = Executors.newCachedThreadPool();
     private static final Handler main = new Handler(Looper.getMainLooper());
     // Disk thread only, so a cache hit never waits for a network request.
-    private static final Map<String, List<Consumer<Picture>>> loading = new HashMap<>();
-    private static final Set<String> keeping = new HashSet<>();
+    private static final Map<String, Request> loading = new HashMap<>();
+    private static final Map<String, Waiter> keeping = new HashMap<>();
     private static PictureDisk files;
     private static File kept;
 
-    private record Binding(String url, String other, boolean night) {}
-    private record Picture(Bitmap image, File file, byte[] bytes) {}
-    private record Reply(Picture picture, boolean missing) {}
+    private record Reply(Bitmap image, byte[] bytes, boolean missing) {}
+    private static final Reply FAILED = new Reply(null, null, false);
+    private static final Reply MISSING = new Reply(null, null, true);
 
     private Pictures() {}
 
     static void keptIn(File downloads, File lists) {
-        kept = downloads;
-        files = new PictureDisk(lists, 256L << 20);
+        disk.execute(() -> {
+            kept = downloads;
+            PictureDisk.cleanPart(kept);
+            files = new PictureDisk(lists, 256L << 20);
+        });
     }
 
     private static File legacy(String url) {
         return new File(kept, Integer.toHexString(url.hashCode()));
     }
 
-    /** A video without a picture is still downloaded; its artwork does not delay the video. */
-    static void keep(String url) {
-        if (url.isEmpty()) return;
-        disk.execute(() -> {
-            if (!keeping.add(url)) return;
-            load(url, picture -> {
-                if (!keeping.remove(url) || picture == null) return;
-                if (picture.file() != null && kept.equals(picture.file().getParentFile())) return;
-                retain(new File(kept, PictureDisk.name(url)), picture);
-            });
+    /** Ready when the repair marker is on disk, without waiting for the picture itself. */
+    static CompletableFuture<Void> keep(String url) {
+        CompletableFuture<Void> marked = new CompletableFuture<>();
+        if (url.isEmpty()) marked.complete(null);
+        else disk.execute(() -> {
+            String name = PictureDisk.name(url);
+            File file = new File(kept, name);
+            if (!file.exists() && !legacy(url).exists()) PictureDisk.write(file, PictureDisk.EMPTY, null);
+            marked.complete(null);
+            if (keeping.containsKey(url) || local(url, name) != null) return;
+            Waiter pin = new Waiter();
+            keeping.put(url, pin);
+            request(url, name, pin, reply -> keeping.remove(url));
         });
+        return marked;
     }
 
     static void drop(String url) {
         disk.execute(() -> {
-            keeping.remove(url);
+            Waiter pin = keeping.remove(url);
+            if (pin != null) pin.leave();
             new File(kept, PictureDisk.name(url)).delete();
             legacy(url).delete();
         });
-    }
-
-    private static void retain(File file, Picture picture) {
-        PictureDisk.write(file, picture.bytes(), picture.file());
     }
 
     static void show(ImageView view, String url) {
@@ -93,107 +100,253 @@ final class Pictures {
 
     /** A frame of the video, not muted, where its thumbnail would stand until the picture comes. */
     static void frame(ImageView still, Bitmap frame) {
+        release(still);
         still.animate().cancel();
         still.setAlpha(1f);
         still.clearColorFilter();
         still.setImageBitmap(frame);
-        still.setTag(null);
+    }
+
+    /** Stops serving the old binding; a shared request still serves its other rows or download. */
+    static void release(ImageView view) {
+        if (view == null || !(view.getTag() instanceof Binding binding)) return;
+        view.removeOnAttachStateChangeListener(binding);
+        view.setTag(null);
+        binding.stop();
     }
 
     /** As {@link #show(ImageView, String)}, taking {@code other} where there is no picture at {@code url}. */
     static void show(ImageView view, String url, String other) {
+        if (url.isEmpty()) url = other;
+        if (other.equals(url)) other = "";
         boolean night = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        Binding binding = new Binding(url, other, night);
-        if (binding.equals(view.getTag())) return;
+        if (view.getTag() instanceof Binding old && old.url.equals(url) && old.other.equals(other) && old.night == night) {
+            if (view.isAttachedToWindow()) old.start(view);
+            return;
+        }
+        release(view);
         view.animate().cancel();
         view.setAlpha(1f);
         ColorMatrix muted = new ColorMatrix();
         muted.setSaturation(night ? .78f : .82f);
         if (night) muted.postConcat(new ColorMatrix(new float[] {.86f, 0, 0, 0, 0, 0, .86f, 0, 0, 0, 0, 0, .86f, 0, 0, 0, 0, 0, 1, 0}));
         view.setColorFilter(new ColorMatrixColorFilter(muted));
+        view.setImageDrawable(null);
+        if (url.isEmpty()) return;
+        Binding binding = new Binding(view, url, other, night);
         view.setTag(binding);
-        Bitmap here = cache.get(url);
-        view.setImageBitmap(here);
-        if (here != null || url.isEmpty() && other.isEmpty()) return;
-        WeakReference<ImageView> ref = new WeakReference<>(view);
-        disk.execute(() -> draw(url, other, (image, fresh) -> main.post(() -> {
-            ImageView target = ref.get();
-            // A recycled row (even one that came back to this URL) owns a different binding.
-            if (target == null || target.getTag() != binding) return;
-            if (image == null) {
-                target.setTag(null);
+        view.addOnAttachStateChangeListener(binding);
+        if (view.isAttachedToWindow()) binding.start(view);
+    }
+
+    private static final class Waiter {
+        volatile boolean left;
+        Request request;
+        Consumer<Reply> answer;
+
+        void leave() {
+            if (request == null) return;
+            request.waiters.remove(this);
+            if (request.waiters.isEmpty()) request.cancel();
+            request = null;
+            answer = null;
+        }
+    }
+
+    private static final class Binding implements View.OnAttachStateChangeListener {
+        final WeakReference<ImageView> view;
+        final String url, other;
+        final boolean night;
+        // Main thread only.
+        Waiter current;
+        boolean complete;
+        Bitmap shown;
+
+        Binding(ImageView view, String url, String other, boolean night) {
+            this.view = new WeakReference<>(view);
+            this.url = url;
+            this.other = other;
+            this.night = night;
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            start((ImageView) view);
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            stop();
+        }
+
+        void stop() {
+            Waiter waiter = current;
+            current = null;
+            if (waiter == null) return;
+            waiter.left = true;
+            disk.execute(waiter::leave);
+        }
+
+        void start(ImageView target) {
+            if (current != null || complete) return;
+            Bitmap image = cache.get(url);
+            if (image != null) {
+                install(target, image, true, false);
                 return;
             }
+            Waiter waiter = current = new Waiter();
+            disk.execute(() -> look(waiter));
+        }
+
+        private void look(Waiter waiter) {
+            if (waiter.left) return;
+            String name = PictureDisk.name(url);
+            Bitmap image = available(url, name);
+            if (image != null) {
+                paint(waiter, image, true, true, false);
+                return;
+            }
+            if (other.isEmpty()) {
+                request(url, name, waiter, reply -> paint(waiter, reply.image(), reply.missing() || reply.image() != null, true, reply.bytes() != null));
+                return;
+            }
+            String alternate = PictureDisk.name(other);
+            Bitmap small = available(other, alternate);
+            if (small != null) paint(waiter, small, false, false, false);
+            request(url, name, waiter, reply -> {
+                if (reply.image() != null) paint(waiter, reply.image(), true, true, true);
+                else {
+                    Bitmap fallback = small != null ? small : available(other, alternate);
+                    if (fallback != null) paint(waiter, fallback, reply.missing(), true, false);
+                    else request(other, alternate, waiter, last -> paint(waiter, last.image(), reply.missing() && (last.missing() || last.image() != null), true, last.bytes() != null));
+                }
+            });
+        }
+
+        private void paint(Waiter waiter, Bitmap image, boolean finalImage, boolean done, boolean fresh) {
+            main.post(() -> {
+                ImageView target = view.get();
+                if (target == null || current != waiter) return;
+                if (done) current = null;
+                install(target, image, finalImage, fresh);
+            });
+        }
+
+        private void install(ImageView target, Bitmap image, boolean finalImage, boolean fresh) {
+            complete = finalImage;
+            if (image == null || image == shown) return;
+            boolean first = shown == null;
+            shown = image;
             target.setImageBitmap(image);
-            if (fresh) {
+            if (fresh && first) {
                 target.setAlpha(0f);
                 target.animate().alpha(1f).setDuration(250);
             }
-        })));
+        }
     }
 
-    private static void draw(String url, String other, BiConsumer<Bitmap, Boolean> done) {
-        Bitmap here = cache.get(url);
-        if (here != null || url.isEmpty()) {
-            if (here == null && !other.isEmpty()) draw(other, "", done);
-            else done.accept(here, false);
-            return;
-        }
-        load(url, picture -> {
-            if (picture != null) done.accept(picture.image(), picture.bytes() != null);
-            else if (!other.isEmpty() && !url.equals(other)) draw(other, "", done);
-            else done.accept(null, false);
-        });
+    private static Bitmap available(String url, String name) {
+        Bitmap image = cache.get(url);
+        return image != null ? image : local(url, name);
     }
 
-    private static void load(String url, Consumer<Picture> done) {
-        List<Consumer<Picture>> waiting = loading.get(url);
-        if (waiting != null) {
-            waiting.add(done);
-            return;
+    private static Bitmap local(String url, String name) {
+        File file = new File(kept, name), old = legacy(url), list = files.file(name);
+        Bitmap image = from(file);
+        if (image == null) image = from(old);
+        if (image == null) {
+            image = from(list);
+            if (image == null) files.discard(list);
+            else repair(file, old, null, list);
         }
-        String name = PictureDisk.name(url);
-        File keptFile = new File(kept, name), old = legacy(url), list = files.file(name);
-        Picture picture = read(keptFile);
-        if (picture == null) picture = read(old);
-        if (picture != null) {
-            cache.put(url, picture.image());
-            done.accept(picture);
-            return;
-        }
-        // A damaged retained file still tells us to restore it, even across a restart.
-        picture = read(list);
-        if (picture != null) {
-            if (keptFile.exists() || old.exists()) repair(keptFile, old, picture);
-            cache.put(url, picture.image());
-            done.accept(picture);
-            return;
-        }
-        files.discard(list);
+        if (image != null) cache.put(url, image);
+        return image;
+    }
+
+    private static void repair(File file, File old, byte[] bytes, File from) {
+        // An empty marker and a damaged retained file are both replaced only by a valid picture.
+        if ((file.exists() || old.exists()) && PictureDisk.write(file, bytes, from)) old.delete();
+    }
+
+    private static void request(String url, String name, Waiter waiter, Consumer<Reply> answer) {
+        if (waiter.left) return;
         if (files.file(name + ".missing").isFile()) {
-            done.accept(null);
+            answer.accept(MISSING);
             return;
         }
-        List<Consumer<Picture>> request = new ArrayList<>();
-        request.add(done);
-        loading.put(url, request);
-        net.execute(() -> {
-            Reply reply = fetch(url);
-            disk.execute(() -> {
-                Picture found = reply.picture();
-                if (found != null) {
-                    files.save(name, found.bytes());
-                    if (keptFile.exists() || old.exists()) repair(keptFile, old, found);
-                    cache.put(url, found.image());
-                } else if (reply.missing()) files.save(name + ".missing", PictureDisk.EMPTY);
-                loading.remove(url);
-                for (Consumer<Picture> one : request) one.accept(found);
-            });
-        });
+        Request task = loading.get(url);
+        if (task == null) {
+            task = new Request(url, name);
+            loading.put(url, task);
+            net.execute(task);
+        }
+        waiter.request = task;
+        waiter.answer = answer;
+        task.waiters.add(waiter);
     }
 
-    private static void repair(File file, File old, Picture picture) {
-        if (PictureDisk.write(file, picture.bytes(), picture.file())) old.delete();
+    private static final class Request implements Runnable {
+        final String url, name;
+        final List<Waiter> waiters = new ArrayList<>();
+        volatile boolean cancelled;
+        volatile HttpURLConnection connection;
+
+        Request(String url, String name) {
+            this.url = url;
+            this.name = name;
+        }
+
+        void cancel() {
+            loading.remove(url);
+            cancelled = true;
+            net.remove(this);
+            HttpURLConnection active = connection;
+            if (active != null) disconnects.execute(active::disconnect);
+        }
+
+        @Override public void run() {
+            if (cancelled) return;
+            Reply reply = fetch();
+            if (!cancelled) disk.execute(() -> finish(reply));
+        }
+
+        private void finish(Reply reply) {
+            if (cancelled) return;
+            loading.remove(url);
+            if (reply.image() != null) {
+                files.save(name, reply.bytes());
+                repair(new File(kept, name), legacy(url), reply.bytes(), null);
+                cache.put(url, reply.image());
+            } else if (reply.missing()) files.save(name + ".missing", PictureDisk.EMPTY);
+            for (Waiter waiter : waiters) {
+                Consumer<Reply> answer = waiter.answer;
+                waiter.request = null;
+                waiter.answer = null;
+                if (!waiter.left) answer.accept(reply);
+            }
+        }
+
+        private Reply fetch() {
+            try {
+                if (!(new URL(url).openConnection() instanceof HttpURLConnection c)) return FAILED;
+                connection = c;
+                if (cancelled) return FAILED;
+                c.setUseCaches(false);
+                c.setConnectTimeout(10_000);
+                c.setReadTimeout(20_000);
+                int status = c.getResponseCode();
+                if (status == 404 || status == 410) return MISSING;
+                if (status != 200) return FAILED;
+                int length = c.getContentLength();
+                if (length > MAX_IMAGE_BYTES) return FAILED;
+                try (InputStream in = c.getInputStream()) {
+                    byte[] bytes = readBytes(in, length);
+                    return new Reply(decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes))), bytes, false);
+                }
+            } catch (IOException e) {
+                return FAILED;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
     }
 
     private static Bitmap decode(ImageDecoder.Source source) throws IOException {
@@ -203,39 +356,12 @@ final class Pictures {
         });
     }
 
-    private static Picture read(File file) {
-        if (!file.isFile()) return null;
+    private static Bitmap from(File file) {
+        if (file.length() == 0) return null;
         try {
-            return new Picture(decode(ImageDecoder.createSource(file)), file, null);
+            return decode(ImageDecoder.createSource(file));
         } catch (IOException e) {
             return null;
-        }
-    }
-
-    private static final Reply FAILED = new Reply(null, false);
-    private static final Reply MISSING = new Reply(null, true);
-
-    private static Reply fetch(String url) {
-        HttpURLConnection c = null;
-        try {
-            if (!(new URL(url).openConnection() instanceof HttpURLConnection http)) return FAILED;
-            c = http;
-            c.setUseCaches(false);
-            c.setConnectTimeout(10_000);
-            c.setReadTimeout(20_000);
-            int status = c.getResponseCode();
-            if (status == 404 || status == 410) return MISSING;
-            if (status != 200) return FAILED;
-            int length = c.getContentLength();
-            if (length > MAX_IMAGE_BYTES) return FAILED;
-            try (InputStream in = c.getInputStream()) {
-                byte[] bytes = readBytes(in, length);
-                return new Reply(new Picture(decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes))), null, bytes), false);
-            }
-        } catch (IOException e) {
-            return FAILED;
-        } finally {
-            if (c != null) c.disconnect();
         }
     }
 
