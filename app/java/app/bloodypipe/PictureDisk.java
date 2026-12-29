@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Encoded pictures and missing markers, oldest writes first. Owned by the picture disk thread. */
 final class PictureDisk {
@@ -18,13 +19,15 @@ final class PictureDisk {
     private static final String PART = ".part";
     private final File folder;
     private final long limit;
+    private final Predicate<File> mayEvict;
     private long used;
 
     private record Entry(File file, long size, long date) {}
 
-    PictureDisk(File folder, long limit) {
+    PictureDisk(File folder, long limit, Predicate<File> mayEvict) {
         this.folder = folder;
         this.limit = limit;
+        this.mayEvict = mayEvict;
         cleanPart(folder);
         prune(null);
     }
@@ -52,11 +55,13 @@ final class PictureDisk {
         long size = cost(data.length);
         if (size > limit) return;
         File file = file(name);
-        long old = file.isFile() ? cost(file.length()) : 0;
         // Install first: a failed or interrupted write must not evict anything.
-        if (!write(file, data, null)) return;
-        used += size - old;
-        if (used > limit) prune(file);
+        if (file.isFile() || !write(file, data, null)) return;
+        used += size;
+        if (used > limit) {
+            prune(file);
+            if (used > limit) discard(file);
+        }
     }
 
     private void prune(File newest) {
@@ -74,9 +79,19 @@ final class PictureDisk {
         // Leave a little room so a full cache does not have to scan on every write.
         long target = Math.max(newest == null ? 0 : cost(newest.length()), limit - (limit >> 4));
         all.sort(Comparator.comparingLong(Entry::date));
+        // Only delete existing entries once we know the new one can fit without losing a pending pin.
+        long remaining = used;
+        int count = 0;
         for (Entry entry : all) {
+            if (!mayEvict.test(entry.file())) continue;
+            all.set(count++, entry);
+            remaining -= entry.size();
+            if (remaining <= target) break;
+        }
+        if (newest != null && remaining > limit) return;
+        for (int i = 0; i < count; i++) {
+            Entry entry = all.get(i);
             if (entry.file().delete()) used -= entry.size();
-            if (used <= target) break;
         }
     }
 

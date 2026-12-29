@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +53,7 @@ final class Pictures {
     private static final Map<String, Request> loading = new HashMap<>();
     private static final Map<String, Waiter> keeping = new HashMap<>();
     // Written on disk; on bind, the main thread only checks whether a pin still needs repair.
-    private static final Set<String> needsPin = ConcurrentHashMap.newKeySet();
+    private static final Map<String, String> needsPin = new ConcurrentHashMap<>();
     private static PictureDisk files;
     private static File kept;
 
@@ -64,11 +63,17 @@ final class Pictures {
 
     private Pictures() {}
 
-    static void keptIn(File downloads, File lists) {
+    static void keptIn(File downloads, File lists, String saved) {
         disk.execute(() -> {
             kept = downloads;
             PictureDisk.cleanPart(kept);
-            files = new PictureDisk(lists, 256L << 20);
+            restore(saved);
+            files = new PictureDisk(lists, 256L << 20, Pictures::mayEvict);
+            // Space may have recovered since the last run, even if the list cache isn't full now.
+            needsPin.forEach((name, url) -> {
+                File list = files.file(name);
+                if (list.isFile() && new File(kept, name).length() == 0 && legacy(url).length() == 0) mayEvict(list);
+            });
         });
     }
 
@@ -77,22 +82,20 @@ final class Pictures {
     }
 
     /** The saved download is the repair intent if even a marker could not be written. */
-    static void restore(String saved) {
+    private static void restore(String saved) {
         if (saved.isEmpty()) return;
-        disk.execute(() -> {
-            try {
-                JSONArray rows = new JSONObject(saved).optJSONArray("list");
-                if (rows == null) return;
-                for (int i = 0; i < rows.length(); i++) {
-                    JSONObject row = rows.optJSONObject(i);
-                    if (row == null || !row.optString("state").equals("done")) continue;
-                    String url = row.optString("image");
-                    if (!url.isEmpty()) needsPin.add(url);
-                }
-            } catch (JSONException ignored) {
-                // Blood handles a damaged downloads file.
+        try {
+            JSONArray rows = new JSONObject(saved).optJSONArray("list");
+            if (rows == null) return;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null || !row.optString("state").equals("done")) continue;
+                String url = row.optString("image");
+                if (!url.isEmpty()) needsPin.put(PictureDisk.name(url), url);
             }
-        });
+        } catch (JSONException ignored) {
+            // Blood handles a damaged downloads file.
+        }
     }
 
     /** Completes after the marker attempt, not after the image or a guarantee of durability. */
@@ -102,7 +105,8 @@ final class Pictures {
         else disk.execute(() -> {
             String name = PictureDisk.name(url);
             File file = new File(kept, name);
-            if (!file.exists() && !legacy(url).exists() && !PictureDisk.write(file, PictureDisk.EMPTY, null)) needsPin.add(url);
+            needsPin.put(name, url);
+            if (!file.exists() && !legacy(url).exists()) PictureDisk.write(file, PictureDisk.EMPTY, null);
             attempted.complete(null);
             if (keeping.containsKey(url) || local(url, name) != null) return;
             Waiter pin = new Waiter();
@@ -114,8 +118,10 @@ final class Pictures {
 
     /** Even a memory hit can still need to copy the list's artwork into retained storage. */
     static void repin(String url) {
-        if (needsPin.contains(url)) disk.execute(() -> {
-            if (needsPin.contains(url)) local(url, PictureDisk.name(url));
+        if (url.isEmpty() || needsPin.isEmpty()) return;
+        String name = PictureDisk.name(url);
+        if (needsPin.containsKey(name)) disk.execute(() -> {
+            if (needsPin.containsKey(name)) local(url, name);
         });
     }
 
@@ -123,8 +129,9 @@ final class Pictures {
         disk.execute(() -> {
             Waiter pin = keeping.remove(url);
             if (pin != null) pin.leave();
-            needsPin.remove(url);
-            new File(kept, PictureDisk.name(url)).delete();
+            String name = PictureDisk.name(url);
+            needsPin.remove(name);
+            new File(kept, name).delete();
             legacy(url).delete();
         });
     }
@@ -311,22 +318,36 @@ final class Pictures {
         File file = new File(kept, name), old = legacy(url), list = files.file(name);
         Bitmap image = from(file);
         if (image == null) image = from(old);
-        if (image != null) needsPin.remove(url);
+        if (image != null) needsPin.remove(name);
         else {
             image = from(list);
             if (image == null) files.discard(list);
-            else repair(url, file, old, null, list);
+            else repair(url, name, file, old, null, list);
         }
         if (image != null) cache.put(url, image);
         return image;
     }
 
-    private static void repair(String url, File file, File old, byte[] bytes, File from) {
-        if (!needsPin.contains(url) && !file.exists() && !old.exists()) return;
-        if (PictureDisk.write(file, bytes, from)) {
-            needsPin.remove(url);
-            old.delete();
-        } else needsPin.add(url);
+    private static boolean mayEvict(File list) {
+        String name = list.getName(), url = needsPin.get(name);
+        if (url == null) return true;
+        File file = new File(kept, name), old = legacy(url);
+        if (from(file) != null || from(old) != null) {
+            needsPin.remove(name);
+            return true;
+        }
+        return from(list) == null || repair(url, name, file, old, null, list);
+    }
+
+    private static boolean repair(String url, String name, File file, File old, byte[] bytes, File from) {
+        if (!needsPin.containsKey(name) && !file.exists() && !old.exists()) return true;
+        if (!PictureDisk.write(file, bytes, from)) {
+            needsPin.put(name, url);
+            return false;
+        }
+        needsPin.remove(name);
+        old.delete();
+        return true;
     }
 
     private static void request(String url, String name, Waiter waiter, Consumer<Reply> answer) {
@@ -376,7 +397,7 @@ final class Pictures {
             loading.remove(url);
             if (reply.image() != null) {
                 files.save(name, reply.bytes());
-                repair(url, new File(kept, name), legacy(url), reply.bytes(), null);
+                repair(url, name, new File(kept, name), legacy(url), reply.bytes(), null);
                 cache.put(url, reply.image());
             } else if (reply.missing()) files.save(name + ".missing", PictureDisk.EMPTY);
             for (Waiter waiter : waiters) {
