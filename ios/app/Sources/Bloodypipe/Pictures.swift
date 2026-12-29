@@ -3,8 +3,10 @@ import AVKit
 import CryptoKit
 import UIKit
 
-/// Thumbnails: fetched, kept in memory and shown a little muted, so they sit quietly on the water.
+/// Thumbnails: kept on disk and shown a little muted, so they sit quietly on the water.
 @MainActor enum Pictures {
+    private static let disk = PictureDisk()
+    private static var keeping: [String: Task<Void, Never>] = [:]
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.totalCostLimit = 96 << 20
@@ -14,71 +16,73 @@ import UIKit
         let how = URLSessionConfiguration.default
         how.httpMaximumConnectionsPerHost = 6
         how.httpCookieStorage = nil
+        how.urlCache = nil
         how.timeoutIntervalForRequest = 20
         return URLSession(configuration: how)
     }()
-    /// Where those of downloaded videos are kept, for when there is no network.
-    nonisolated private static let folder = URL.applicationSupportDirectory.appending(path: "pictures")
-
-    nonisolated private static func kept(_ url: String) -> URL {
-        folder.appending(path: SHA256.hash(data: Data(url.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined())
-    }
 
     /// Fetches a picture to be kept; a video without one is still downloaded.
     static func keep(_ url: String) {
-        guard let address = URL(string: url), !FileManager.default.fileExists(atPath: kept(url).path) else { return }
-        net.dataTask(with: address) { data, response, _ in
-            guard let data, (response as? HTTPURLResponse)?.statusCode == 200 else { return }
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? data.write(to: kept(url), options: .atomic)
-        }.resume()
+        guard !url.isEmpty, keeping[url] == nil else { return }
+        keeping[url] = Task {
+            if await !disk.keep(url), let (data, _) = await ask(url) { await disk.keep(url, data) }
+            if !Task.isCancelled { keeping[url] = nil }
+        }
     }
 
-    static func drop(_ url: String) { try? FileManager.default.removeItem(at: kept(url)) }
+    static func drop(_ url: String) {
+        keeping.removeValue(forKey: url)?.cancel()
+        Task { await disk.drop(url) }
+    }
 
     /// The picture as it is.
-    @discardableResult static func fetch(_ url: String, _ done: @escaping @MainActor (UIImage?) -> Void) -> URLSessionTask? {
-        guard let address = URL(string: url) else { done(nil); return nil }
-        if let data = try? Data(contentsOf: kept(url)) { done(UIImage(data: data)); return nil }
-        let task = net.dataTask(with: address) { data, response, error in
-            // Nobody waits for it, or asked anew since.
-            if (error as? URLError)?.code == .cancelled { return }
-            let image = (response as? HTTPURLResponse)?.statusCode == 200 ? data.flatMap(UIImage.init) : nil
-            main { done(image) }
+    static func fetch(_ url: String, _ done: @escaping @MainActor (UIImage?) -> Void) {
+        Task { done(await picture(url)) }
+    }
+
+    private static func ask(_ url: String) async -> (Data, UIImage)? {
+        guard !Task.isCancelled, let address = URL(string: url),
+              let (data, response) = try? await net.data(from: address),
+              (response as? HTTPURLResponse)?.statusCode == 200, let image = UIImage(data: data) else { return nil }
+        return (data, image)
+    }
+
+    private static func picture(_ url: String, or other: String = "") async -> UIImage? {
+        guard !Task.isCancelled, !url.isEmpty else { return nil }
+        if let image = await disk.read(url, or: other) { return image }
+        if let (data, image) = await ask(url) {
+            await disk.save(data, url)
+            return image
         }
-        task.resume()
-        return task
+        guard !other.isEmpty, other != url, let image = await picture(other) else { return nil }
+        await disk.remember(url, or: other)
+        return image
     }
 
     /// Shows the picture at `url`, or `other` where there is none; `night` mutes it more.
     static func show(_ view: Pictured, _ url: String, or other: String = "", night: Bool) {
-        let key = "\(url) \(night)"
+        let key = "\(url)\n\(other) \(night)"
         guard view.shown != key else { return }
         // The row may show another video by the time this one's picture comes.
         view.shown = key
-        // Scrolled past before it came.
         view.coming?.cancel()
         view.coming = nil
         view.image = cache.object(forKey: key as NSString)
         guard view.image == nil, !url.isEmpty else { return }
-        func arrived(_ image: UIImage?) {
+        view.coming = Task { [weak view] in
+            let image = await picture(url, or: other)
+            guard !Task.isCancelled else { return }
             guard let image else {
                 // Asked for again the next time the row is shown.
-                if view.shown == key { view.shown = "" }
+                view?.shown = ""
                 return
             }
-            Task {
-                let made = await Task.detached { mute(image, night) }.value
-                cache.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
-                guard view.shown == key, view.image == nil else { return }
-                view.image = made
-                view.alpha = 0
-                UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { view.alpha = view.strength }
-            }
-        }
-        view.coming = fetch(url) { image in
-            // Kept under the address asked for: what is not there is not asked for again.
-            if image == nil, !other.isEmpty, other != url, view.shown == key { view.coming = fetch(other, arrived) } else { arrived(image) }
+            let made = await Task.detached { mute(image, night) }.value
+            cache.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
+            guard !Task.isCancelled, let view, view.image == nil else { return }
+            view.image = made
+            view.alpha = 0
+            UIView.animate(withDuration: 0.25, delay: 0, options: .allowUserInteraction) { view.alpha = view.strength }
         }
     }
 
@@ -98,10 +102,88 @@ import UIKit
     }
 }
 
+private actor PictureDisk {
+    private let files = FileManager.default
+    private let folder = URL.cachesDirectory.appending(path: "pictures")
+    // Downloads keep their pictures even when old pictures from the lists are cleared.
+    private let kept = URL.applicationSupportDirectory.appending(path: "pictures")
+    private let limit = 256 << 20
+    private var used: Int?
+
+    private func name(_ url: String) -> String {
+        SHA256.hash(data: Data(url.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func image(_ name: String) -> UIImage? {
+        for place in [kept, folder] {
+            if let data = try? Data(contentsOf: place.appending(path: name)), let image = UIImage(data: data) { return image }
+        }
+        return nil
+    }
+
+    func read(_ url: String, or other: String) -> UIImage? {
+        if let image = image(name(url)) { return image }
+        guard !other.isEmpty, other != url, files.fileExists(atPath: folder.appending(path: choice(url, other)).path) else { return nil }
+        return image(name(other))
+    }
+
+    // Remember which pair fell back, so a new primary address still gets its own chance.
+    private func choice(_ url: String, _ other: String) -> String { name("\(url)\n\(other)") + ".fallback" }
+    func remember(_ url: String, or other: String) { write(Data(), as: choice(url, other)) }
+    func save(_ data: Data, _ url: String) { write(data, as: name(url)) }
+
+    @discardableResult func keep(_ url: String, _ data: Data? = nil) -> Bool {
+        guard !Task.isCancelled else { return false }
+        let name = name(url), file = kept.appending(path: name)
+        if files.fileExists(atPath: file.path) { return true }
+        do {
+            try files.createDirectory(at: kept, withIntermediateDirectories: true)
+            if let data { try data.write(to: file, options: .atomic) }
+            else { try files.copyItem(at: folder.appending(path: name), to: file) }
+            return true
+        } catch { return false }
+    }
+
+    func drop(_ url: String) { try? files.removeItem(at: kept.appending(path: name(url))) }
+
+    private func entries() -> [(file: URL, size: Int, date: Date)] {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let names = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? []
+        return names.compactMap { file in
+            guard let info = try? file.resourceValues(forKeys: keys), let size = info.fileSize else { return nil }
+            return (file, max(size, 4096), info.contentModificationDate ?? .distantPast)
+        }
+    }
+
+    private func write(_ data: Data, as name: String) {
+        let size = max(data.count, 4096)
+        guard size <= limit else { return }
+        let file = folder.appending(path: name)
+        let old = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { max($0, 4096) } ?? 0
+        var total = used ?? entries().reduce(0) { $0 + $1.size }
+        if total - old + size > limit {
+            // Leave a little room so a full cache doesn't have to count every file for each new picture.
+            let all = entries()
+            total = all.reduce(0) { $0 + $1.size }
+            for entry in all.sorted(by: { $0.date < $1.date }) where entry.file.lastPathComponent != name {
+                if total - old + size <= max(size, limit - (limit >> 4)) { break }
+                if (try? files.removeItem(at: entry.file)) != nil { total -= entry.size }
+            }
+        }
+        used = total
+        guard total - old + size <= limit else { return }
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+            used = total - old + size
+        } catch { }
+    }
+}
+
 /// A view that shows one of the pictures.
 class Pictured: UIImageView {
     fileprivate(set) var shown = ""
-    fileprivate var coming: URLSessionTask?
+    fileprivate var coming: Task<Void, Never>?
     /// How clearly it is seen once it is there.
     var strength: CGFloat = 1 { didSet { if strength != oldValue { alpha = strength } } }
 
